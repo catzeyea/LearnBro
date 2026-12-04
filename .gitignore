@@ -1,0 +1,31 @@
+# Rust
+/target/
+**/target/
+
+# Lokale Daten / Datenbanken
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+/data/
+/files/
+
+# Echte Moodle-Rohdaten (nie committen)
+fixtures/raw/
+
+# Geheimnisse
+.env
+.env.*
+*.token
+
+# Tauri / Node
+node_modules/
+dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

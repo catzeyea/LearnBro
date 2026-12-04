@@ -1,0 +1,59 @@
+# LearnBro
+
+> Privates Projekt – nur für den eigenen Gebrauch und Freunde. Nicht zum Verkauf.
+
+LearnBro holt Unterrichtsmaterial aus Schulplattformen wie **Moodle** (später auch weitere Quellen), macht daraus eine durchsuchbare Wissensbasis pro Fach und erstellt mit KI:
+
+- **Lernzettel** mit Quellenangabe (Datei + Seite)
+- **Aufgaben** und **neu generierte Prüfungen** im Stil alter IHK-Prüfungen (Zwischen- und Abschlussprüfung)
+- **Active-Recall-Karten** mit Wiederholungsplaner (SM-2, später FSRS)
+- einen **Fach-Chat** (RAG), der nur mit dem Material des Fachs antwortet
+
+Die KI läuft wahlweise **lokal** (Ollama auf dem PC) oder über ein **KI-Abo/API** (z.B. Claude).
+
+## Aufbau
+
+| Teil | Repo | Technik |
+|---|---|---|
+| PC (Import, KI, Generierung) | `LearnBro` (dieses Repo) | Rust, Tauri 2 |
+| Handy (Lernen unterwegs) | `LearnBroAndroid` (später) | Kotlin, Jetpack Compose, minSdk 33 |
+
+Der PC macht die schwere Arbeit und schickt ein **Lernpaket** aufs Handy, zuerst per USB (`adb push`), später per WLAN/Tailscale.
+
+```
+Moodle-API / Datei-Import
+        │
+        ▼
+   Importer ──► Parser (+OCR) ──► Wissensbasis (Chunks, Embeddings)
+                                          │
+                     ┌────────────────────┼────────────────────┐
+                     ▼                    ▼                    ▼
+                Fach-Chat          Lernzettel/Aufgaben    Karten + Scheduler
+                                          │
+                                          ▼
+                                 Lernpaket ──► Handy
+```
+
+Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-Modell, Scheduler, Transport.
+
+## Stand
+
+Noch in der Planung, es gibt noch keinen Code. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+
+## Bauen
+
+Folgt mit P0 (Repo-Gerüst). Geplant:
+
+```fish
+cargo build
+cargo test
+cargo run -p learnbro-cli -- --help
+```
+
+## Sicherheit und Datenschutz
+
+- Jeder Nutzer meldet sich mit **seinem eigenen** Account an. Daten bleiben lokal auf dem Gerät, es gibt keinen zentralen Server.
+- Gespeichert wird nur der Moodle-Token, und zwar im Schlüsselbund des Betriebssystems. Das Passwort wird nie gespeichert.
+- LearnBro ruft bei Moodle nur eine feste Liste **lesender** API-Funktionen auf.
+- Bei Cloud-KI gehen Textausschnitte des Materials an den Anbieter. Lokale KI (Ollama) vermeidet das.
+- Niemals Tokens, Passwörter oder echte Moodle-Rohdaten committen (`fixtures/raw/` ist gitignored).

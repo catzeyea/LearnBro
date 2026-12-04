@@ -1,0 +1,70 @@
+# LearnBro – Design
+
+Stand: Planung (Dez. 2026). Quelle: Planungschats, Moodle-Test vom 25.11.2026.
+
+## Ziel
+Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen, pro Fach eine Wissensbasis bauen und daraus mit KI Lernzettel, Aufgaben, neu generierte Prüfungen und Active-Recall-Karten erstellen. Nutzer: Alek und Freunde, privat. Start mit **LF7**, später alle Fächer. **Kern ist Active Recall.**
+
+## Entscheidungen
+- PC-Teil in Rust (Tauri 2), Android-Teil in Kotlin/Compose (minSdk 33), zwei Repos nach ThorBro-Vorbild.
+- Lokale KI (Ollama) auf dem PC **oder** beliebiges KI-Abo/API. Hardware-Check und Modell-Setup in der App.
+- Import zuerst am PC, Sync per USB (`adb push`), später WLAN/Tailscale (Transport austauschbar).
+- Teams: manueller Import (Datei/Teilen), kein Scraper.
+- Jeder Nutzer nutzt seinen eigenen Account, alle Daten lokal, kein zentraler Server.
+- Chat/RAG zunächst nur am PC.
+- Wiederholungsplaner: SM-2, FSRS später.
+- IHK-Prüfungen laden Nutzer selbst hoch (Zusatzfunktion).
+- Reihenfolge: Import → Fach-Chat (RAG) → Prüfungs-/Aufgaben-Generator → Active Recall.
+
+## Moodle-Fakten (an der echten Instanz bestätigt)
+- Instanz: `https://moodle.bildung.koblenz.de`
+- Token: `/login/token.php` mit **Benutzername** (nicht E-Mail) + Passwort und `service=moodle_mobile_app`. Doku: https://docs.moodle.org/dev/Creating_a_web_service_client
+- `core_webservice_get_site_info` listet erlaubte Funktionen. Für den Import nutzbar u.a.: `core_enrol_get_users_courses`, `core_course_get_contents`, `mod_resource_get_resources_by_courses`, `mod_folder_get_folders_by_courses`, `mod_page_get_pages_by_courses`, `mod_book_get_books_by_courses`, `mod_url_get_urls_by_courses`, `mod_assign_get_assignments`, `core_files_get_files`.
+- **Der Token kann auch schreiben** (z.B. `mod_assign_save_submission`, `core_message_send_instant_messages`, `tool_mobile_get_autologin_key`). Deshalb ruft LearnBro nur eine feste Whitelist lesender Funktionen auf.
+- Datei-Download: `fileurl` + `&token=<token>` funktioniert (getestet).
+- LF7-Kurs: 4 PDFs, 1 DOCX, 5 Aufgaben (`assign`, Text in der Aufgabe), Links, Labels, Foren; dazu `.msi` (18 MB) und `.zip` (12 MB), die nicht brauchbar sind. Mehrere Abschnitte leer. Teams-Material wird deshalb wichtig.
+- Noch offen: wo der `label`-Text steht (vermutlich `description`), Zuverlässigkeit von `timemodified`.
+
+## Module (austauschbar)
+Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings) · LLM-Provider · Hardware-Check · Chat (RAG) · Generator (Lernzettel, Aufgaben, Prüfungen) · Active Recall (Scheduler) · Transport
+
+## Leitprinzipien Datenmodell
+1. Rohmaterial (Items, Chunks) und Abgeleitetes (Embeddings, Fragen, Karten, Lernzettel) trennen. Abgeleitetes ist neu erzeugbar.
+2. Herkunft überall: jede Frage, Karte und jeder Lernzettel-Abschnitt hat mindestens einen Quell-Chunk.
+3. Änderungen erkennen: Content-Hash und `remoteModified` je Item.
+4. Austauschformat versioniert (`format` + `version`), unbekannte Versionen ablehnen.
+5. Keine Geheimnisse in DB oder Lernpaket.
+
+## Entitäten
+| Entität | Wichtige Felder |
+|---|---|
+| Source | id, type (`moodle`/`upload`/`share`), baseUrl |
+| Subject | id, name, sourceRefs |
+| Item | id, subjectId, sourceId, kind (`file`/`assignment`/`link`/`text`/`exam`), title, section, mime, contentHash, remoteModified, status (`new`/`parsed`/`skipped`/`error`), skipReason |
+| Chunk | id, itemId, ordinal, text, pageFrom, pageTo |
+| Embedding | chunkId, modelId, dim, vector |
+| Question | id, subjectId, type (`mc`/`free`/`calc`/`case`), prompt, solution, points, sourceChunkIds (≥1), origin, status (`ok`/`flagged`/`rejected`), generatorModel |
+| Exam | id, subjectIds, derivedFromItemId, questionIds, timeLimit |
+| Card | id, subjectId, front, back, sourceChunkIds (≥1) |
+| ReviewState | cardId, due, algoState, lastReview |
+| ReviewLog | cardId, timestamp, rating, answerText |
+| StudySheet (Lernzettel) | id, subjectId, title, sections[] (je Abschnitt: text, sourceChunkIds), generatorModel, createdAt |
+
+## Importer-Regeln
+- Datei-Whitelist (pdf, docx, pptx, txt, md, odt) und Größenlimit. Alles andere → `skipped` mit Grund.
+- `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (Feld prüfen), Foren vorerst überspringen.
+- Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
+
+## Qualität generierter Inhalte
+- Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.
+- Generieren → Kritik → Überarbeiten (https://arxiv.org/abs/2508.08314v1). Kleine Modelle machen mehr Fehler (https://arxiv.org/pdf/2506.12066).
+- Rechenaufgaben per Code prüfen, zu kurze Chunks ausfiltern, Knopf „Frage fehlerhaft“.
+
+## Lernpaket (PC → Handy)
+Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. Inhalt v1: Fächer, Questions, Exams, Cards, StudySheets und die Texte der zitierten Chunks. Keine Embeddings, keine Zugangsdaten. Die Android-App validiert streng (wie ThorBroAndroid).
+
+## Recherche-Kandidaten (nicht entschieden)
+- Embeddings: EmbeddingGemma (https://ai.google.dev/gemma/docs/embeddinggemma), Deutsch-Qualität testen.
+- Vektor-DB: sqlite-vec (https://github.com/asg017/sqlite-vec).
+- OCR Android: ML Kit Text Recognition. Desktop-OCR offen.
+- Browser-Agent als Fallback für Plattformen ohne API: browser-use (https://github.com/browser-use/browser-use).
