@@ -7,7 +7,9 @@ pub mod db;
 pub mod error;
 pub mod ids;
 pub mod model;
+pub mod moodle;
 pub mod paths;
+pub mod redact;
 pub mod secret;
 
 pub use db::Db;

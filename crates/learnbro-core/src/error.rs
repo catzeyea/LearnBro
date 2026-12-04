@@ -29,6 +29,26 @@ pub enum Error {
     #[error("Nicht gefunden: {0}")]
     NotFound(String),
 
+    /// Netzwerk-/HTTP-Fehler (Text ist geschwärzt).
+    #[error("Verbindungsfehler: {0}")]
+    Http(String),
+
+    /// Fehler, den Moodle gemeldet hat (z.B. `invalidlogin`, `invalidtoken`).
+    #[error("Moodle meldet {errorcode}: {message}")]
+    Moodle { errorcode: String, message: String },
+
+    /// Download aus Sicherheitsgründen oder wegen falscher Antwort abgelehnt.
+    #[error("Download abgelehnt: {0}")]
+    DownloadRejected(String),
+
+    /// Datei größer als erlaubt.
+    #[error("Datei größer als das Limit von {limit} Bytes")]
+    TooLarge { limit: u64 },
+
+    /// Schlüsselbund nicht verfügbar oder Fehler beim Zugriff.
+    #[error("Schlüsselbund: {0}")]
+    Keyring(String),
+
     /// Abgeleiteter Inhalt ohne Quell-Chunk (Grounding-Regel).
     #[error("{0} hat keine Quelle – ohne Quelle wird nichts gespeichert")]
     MissingSource(String),

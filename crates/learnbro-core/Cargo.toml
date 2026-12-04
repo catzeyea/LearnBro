@@ -14,6 +14,14 @@ sqlite-vec.workspace = true
 sha2.workspace = true
 uuid.workspace = true
 directories.workspace = true
+ureq.workspace = true
+url.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+keyring.workspace = true
+
+[dev-dependencies]
+mockito.workspace = true
 
 [lints]
 workspace = true

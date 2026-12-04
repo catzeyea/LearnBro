@@ -4,6 +4,8 @@
 //! Logging mit tracing-subscriber, Level über `RUST_LOG` (Standard: info)
 //! oder `-v`/`-vv`.
 
+mod moodle_cmd;
+
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -37,6 +39,9 @@ enum Command {
     /// Lokale Datenbank
     #[command(subcommand)]
     Db(DbCommand),
+    /// Moodle (nur lesender Zugriff)
+    #[command(subcommand)]
+    Moodle(moodle_cmd::MoodleCommand),
 }
 
 #[derive(Subcommand)]
@@ -58,17 +63,28 @@ fn init_logging(verbose: u8) {
         .init();
 }
 
-fn main() -> Result<()> {
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            // {:#} zeigt die Kontext-Kette in einer Zeile, ohne Backtrace.
+            eprintln!("Fehler: {e:#}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
     let cli = Cli::parse();
     init_logging(cli.verbose);
+    let data_dir = || paths::data_dir(cli.data_dir.as_deref());
 
     match cli.command {
         Some(Command::Info) => {
             println!("learnbro {}", learnbro_core::VERSION);
         }
         Some(Command::Db(DbCommand::Init)) => {
-            let dir = paths::data_dir(cli.data_dir.as_deref())?;
-            let path = paths::db_path(&dir);
+            let path = paths::db_path(&data_dir()?);
             let db = Db::open(&path).with_context(|| {
                 format!("Datenbank {} konnte nicht geöffnet werden", path.display())
             })?;
@@ -76,6 +92,7 @@ fn main() -> Result<()> {
             println!("Schema-Version: {}", db.schema_version()?);
             println!("sqlite-vec:     {}", db.vec_version()?);
         }
+        Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
         None => {
             tracing::info!("Kein Befehl angegeben. Siehe `learnbro --help`.");
         }

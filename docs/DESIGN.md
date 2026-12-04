@@ -23,6 +23,8 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 - **Der Token kann auch schreiben** (z.B. `mod_assign_save_submission`, `core_message_send_instant_messages`, `tool_mobile_get_autologin_key`). Deshalb ruft LearnBro nur eine feste Whitelist lesender Funktionen auf.
 - Datei-Download: `fileurl` + `&token=<token>` funktioniert (getestet).
 - LF7-Kurs: 4 PDFs, 1 DOCX, 5 Aufgaben (`assign`, Text in der Aufgabe), Links, Labels, Foren; dazu `.msi` (18 MB) und `.zip` (12 MB), die nicht brauchbar sind. Mehrere Abschnitte leer. Teams-Material wird deshalb wichtig.
+- LearnBro ruft `server.php` per **POST** auf (Token im Body statt in der URL). An der echten Instanz noch zu bestätigen.
+- Datei-Downloads folgen keinen Weiterleitungen (Token-Schutz). Falls Moodle bei manchen Dateien weiterleitet, fällt das beim Test auf.
 - Noch offen: wo der `label`-Text steht (vermutlich `description`), Zuverlässigkeit von `timemodified`.
 
 ## Module (austauschbar)

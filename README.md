@@ -38,7 +38,7 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-P0 (Gerüst) und P1 (Datenbank) stehen: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
 ## Bauen
 
@@ -57,6 +57,18 @@ Datenbank anlegen:
 ```fish
 cargo run -p learnbro-cli -- db init
 ```
+
+Moodle (nur lesend):
+
+```fish
+learnbro moodle login            # URL, Benutzername, Passwort → Token in den Schlüsselbund
+learnbro moodle courses          # deine Kurse mit ID
+learnbro moodle contents <id>    # Abschnitte, Module, Dateien
+learnbro moodle dump <id>        # rohe API-Antworten nach fixtures/raw/ (gitignored)
+learnbro moodle logout
+```
+
+Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 
 Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.
 
