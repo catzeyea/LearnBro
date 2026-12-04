@@ -38,7 +38,7 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-P0 (Gerüst) steht: Workspace mit `learnbro-core` (Bibliothek) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+P0 (Gerüst) und P1 (Datenbank) stehen: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
 ## Bauen
 
@@ -51,6 +51,14 @@ cargo run -p learnbro-cli -- --help
 ```
 
 Mehr Log-Ausgabe: `-v` / `-vv` oder z.B. `set -x RUST_LOG debug`.
+
+Datenbank anlegen:
+
+```fish
+cargo run -p learnbro-cli -- db init
+```
+
+Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.
 
 ## Sicherheit und Datenschutz
 

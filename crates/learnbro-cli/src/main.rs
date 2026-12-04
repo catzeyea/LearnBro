@@ -4,8 +4,11 @@
 //! Logging mit tracing-subscriber, Level über `RUST_LOG` (Standard: info)
 //! oder `-v`/`-vv`.
 
-use anyhow::Result;
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use learnbro_core::{paths, Db};
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
@@ -19,6 +22,10 @@ struct Cli {
     #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
 
+    /// Datenordner (Standard: LEARNBRO_DATA_DIR oder ~/.local/share/learnbro)
+    #[arg(long, global = true, value_name = "PFAD")]
+    data_dir: Option<PathBuf>,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -27,6 +34,15 @@ struct Cli {
 enum Command {
     /// Zeigt Versions- und Build-Infos
     Info,
+    /// Lokale Datenbank
+    #[command(subcommand)]
+    Db(DbCommand),
+}
+
+#[derive(Subcommand)]
+enum DbCommand {
+    /// Legt die Datenbank an bzw. migriert sie und zeigt den Pfad
+    Init,
 }
 
 fn init_logging(verbose: u8) {
@@ -50,8 +66,18 @@ fn main() -> Result<()> {
         Some(Command::Info) => {
             println!("learnbro {}", learnbro_core::VERSION);
         }
+        Some(Command::Db(DbCommand::Init)) => {
+            let dir = paths::data_dir(cli.data_dir.as_deref())?;
+            let path = paths::db_path(&dir);
+            let db = Db::open(&path).with_context(|| {
+                format!("Datenbank {} konnte nicht geöffnet werden", path.display())
+            })?;
+            println!("Datenbank:      {}", path.display());
+            println!("Schema-Version: {}", db.schema_version()?);
+            println!("sqlite-vec:     {}", db.vec_version()?);
+        }
         None => {
-            tracing::info!("Noch keine Befehle außer `info`. Siehe `learnbro --help`.");
+            tracing::info!("Kein Befehl angegeben. Siehe `learnbro --help`.");
         }
     }
     Ok(())

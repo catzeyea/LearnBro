@@ -3,9 +3,14 @@
 //! Enthält die gesamte Logik (Import, Wissensbasis, Generierung) und kennt
 //! keine Oberfläche. CLI und App binden diese Bibliothek ein.
 
+pub mod db;
 pub mod error;
+pub mod ids;
+pub mod model;
+pub mod paths;
 pub mod secret;
 
+pub use db::Db;
 pub use error::{Error, Result};
 pub use secret::Secret;
 

@@ -9,8 +9,7 @@
 
 use thiserror::Error;
 
-/// Fehler aus learnbro-core. Varianten kommen mit den Modulen dazu
-/// (Datenbank, Moodle, Parser, ...).
+/// Fehler aus learnbro-core. Varianten kommen mit den Modulen dazu.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -18,9 +17,21 @@ pub enum Error {
     #[error("Ein-/Ausgabefehler: {0}")]
     Io(#[from] std::io::Error),
 
+    /// Fehler der Datenbank.
+    #[error("Datenbankfehler: {0}")]
+    Db(#[from] rusqlite::Error),
+
     /// Ungültige Konfiguration oder Eingabe.
     #[error("Ungültige Eingabe: {0}")]
     InvalidInput(String),
+
+    /// Objekt nicht gefunden.
+    #[error("Nicht gefunden: {0}")]
+    NotFound(String),
+
+    /// Abgeleiteter Inhalt ohne Quell-Chunk (Grounding-Regel).
+    #[error("{0} hat keine Quelle – ohne Quelle wird nichts gespeichert")]
+    MissingSource(String),
 }
 
 /// Kurzform für Ergebnisse aus learnbro-core.
