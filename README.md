@@ -38,17 +38,19 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-Noch in der Planung, es gibt noch keinen Code. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+P0 (Gerüst) steht: Workspace mit `learnbro-core` (Bibliothek) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
 ## Bauen
 
-Folgt mit P0 (Repo-Gerüst). Geplant:
+Voraussetzung: Rust (stable) über rustup.
 
 ```fish
 cargo build
 cargo test
 cargo run -p learnbro-cli -- --help
 ```
+
+Mehr Log-Ausgabe: `-v` / `-vv` oder z.B. `set -x RUST_LOG debug`.
 
 ## Sicherheit und Datenschutz
 
