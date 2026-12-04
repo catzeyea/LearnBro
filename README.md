@@ -64,6 +64,7 @@ Moodle (nur lesend):
 learnbro moodle login            # URL, Benutzername, Passwort → Token in den Schlüsselbund
 learnbro moodle courses          # deine Kurse mit ID
 learnbro moodle contents <id>    # Abschnitte, Module, Dateien
+learnbro moodle download <id> "<datei>"   # eine Datei herunterladen
 learnbro moodle dump <id>        # rohe API-Antworten nach fixtures/raw/ (gitignored)
 learnbro moodle logout
 ```

@@ -27,6 +27,18 @@ pub enum MoodleCommand {
         /// Kurs-ID (siehe `learnbro moodle courses`)
         course_id: i64,
     },
+    /// Lädt eine Datei aus einem Kurs herunter (zum Testen)
+    Download {
+        course_id: i64,
+        /// Dateiname wie bei `contents` angezeigt
+        filename: String,
+        /// Zielordner
+        #[arg(long, default_value = ".")]
+        out: PathBuf,
+        /// Größenlimit in MB
+        #[arg(long, default_value_t = 50)]
+        max_mb: u64,
+    },
     /// Schreibt die rohen API-Antworten eines Kurses als Testdaten (nicht committen!)
     Dump {
         course_id: i64,
@@ -42,6 +54,12 @@ pub fn run(cmd: MoodleCommand, data_dir: &Path) -> Result<()> {
         MoodleCommand::Logout => logout(data_dir),
         MoodleCommand::Courses => courses(&connect(data_dir)?),
         MoodleCommand::Contents { course_id } => contents(&connect(data_dir)?, course_id),
+        MoodleCommand::Download {
+            course_id,
+            filename,
+            out,
+            max_mb,
+        } => download(&connect(data_dir)?, course_id, &filename, &out, max_mb),
         MoodleCommand::Dump { course_id, out } => dump(&connect(data_dir)?, course_id, &out),
     }
 }
@@ -188,6 +206,36 @@ fn contents(c: &MoodleClient, course_id: i64) -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+fn download(
+    c: &MoodleClient,
+    course_id: i64,
+    filename: &str,
+    out: &Path,
+    max_mb: u64,
+) -> Result<()> {
+    let file = c
+        .course_contents(course_id)?
+        .into_iter()
+        .flat_map(|s| s.modules)
+        .flat_map(|m| m.contents)
+        .find(|f| f.content_type == "file" && f.filename.as_deref() == Some(filename))
+        .with_context(|| format!("Datei „{filename}“ nicht im Kurs {course_id} gefunden"))?;
+    let url = file.fileurl.context("Datei hat keine fileurl")?;
+    // Nur den Dateinamen verwenden, keine Pfade vom Server übernehmen.
+    let safe = Path::new(filename)
+        .file_name()
+        .context("ungültiger Dateiname")?;
+    let dest = out.join(safe);
+    let d = c.download_file(&url, &dest, max_mb * 1024 * 1024)?;
+    println!(
+        "{} ({}, SHA-256 {})",
+        dest.display(),
+        human_size(d.bytes),
+        &d.sha256[..16]
+    );
     Ok(())
 }
 
