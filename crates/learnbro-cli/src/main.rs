@@ -4,6 +4,7 @@
 //! Logging mit tracing-subscriber, Level über `RUST_LOG` (Standard: info)
 //! oder `-v`/`-vv`.
 
+mod import_cmd;
 mod moodle_cmd;
 
 use std::path::PathBuf;
@@ -42,6 +43,26 @@ enum Command {
     /// Moodle (nur lesender Zugriff)
     #[command(subcommand)]
     Moodle(moodle_cmd::MoodleCommand),
+    /// Material importieren (Dateien holen und Text auslesen)
+    #[command(subcommand)]
+    Import(import_cmd::ImportCommand),
+    /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
+    Items {
+        /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
+        subject: Option<String>,
+    },
+    /// Zeigt den gespeicherten Text eines Eintrags
+    Text {
+        /// Fach, z.B. LF7
+        subject: String,
+        /// Titel bzw. Dateiname (oder ein eindeutiger Teil davon)
+        title: String,
+    },
+    /// Liest eine lokale Datei aus (Parser testen, ohne Datenbank)
+    Extract {
+        /// Pfad zur Datei (pdf, docx, txt, md)
+        path: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -93,6 +114,10 @@ fn run() -> Result<()> {
             println!("sqlite-vec:     {}", db.vec_version()?);
         }
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
+        Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
+        Some(Command::Extract { path }) => import_cmd::extract(&path)?,
         None => {
             tracing::info!("Kein Befehl angegeben. Siehe `learnbro --help`.");
         }

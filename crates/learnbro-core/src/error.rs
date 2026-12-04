@@ -49,6 +49,10 @@ pub enum Error {
     #[error("Schlüsselbund: {0}")]
     Keyring(String),
 
+    /// Datei konnte nicht gelesen bzw. kein Text extrahiert werden.
+    #[error("Parser: {0}")]
+    Parse(String),
+
     /// Abgeleiteter Inhalt ohne Quell-Chunk (Grounding-Regel).
     #[error("{0} hat keine Quelle – ohne Quelle wird nichts gespeichert")]
     MissingSource(String),

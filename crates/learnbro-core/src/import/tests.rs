@@ -1,0 +1,462 @@
+//! Importer-Tests mit einer Fake-Quelle und einem Moodle-Mock-Server.
+//! Alle Daten sind SYNTHETISCH.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::Duration;
+
+use mockito::{Matcher, Server};
+
+use super::*;
+use crate::moodle::{parse_base_url, ClientOptions, MoodleClient};
+use crate::parse::tests::{synthetic_docx, synthetic_pdf};
+use crate::secret::Secret;
+
+// ---------- Fake-Quelle ----------
+
+struct FakeSource {
+    listing: RefCell<Listing>,
+    /// url → Inhalt
+    files: RefCell<HashMap<String, Vec<u8>>>,
+    fetched: RefCell<Vec<String>>,
+}
+
+impl FakeSource {
+    fn new() -> Self {
+        Self {
+            listing: RefCell::new(Listing::default()),
+            files: RefCell::new(HashMap::new()),
+            fetched: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn add_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+        let url = format!("fake://{name}");
+        self.listing
+            .borrow_mut()
+            .entries
+            .push(RemoteEntry::File(RemoteFile {
+                remote_id: format!("cm1:/{name}"),
+                filename: name.into(),
+                section: Some("Abschnitt 1".into()),
+                size: Some(bytes.len() as u64),
+                modified: Some(modified),
+                mime: None,
+                url: url.clone(),
+            }));
+        self.files.borrow_mut().insert(url, bytes);
+    }
+
+    fn set_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+        let url = format!("fake://{name}");
+        for e in self.listing.borrow_mut().entries.iter_mut() {
+            if let RemoteEntry::File(f) = e {
+                if f.filename == name {
+                    f.modified = Some(modified);
+                    f.size = Some(bytes.len() as u64);
+                }
+            }
+        }
+        self.files.borrow_mut().insert(url, bytes);
+    }
+
+    fn fetch_count(&self) -> usize {
+        self.fetched.borrow().len()
+    }
+}
+
+impl MaterialSource for FakeSource {
+    fn source(&self) -> Source {
+        Source {
+            id: "src_fake".into(),
+            source_type: crate::model::SourceType::Upload,
+            base_url: None,
+            name: "Fake".into(),
+        }
+    }
+
+    fn list(&self) -> Result<Listing> {
+        Ok(self.listing.borrow().clone())
+    }
+
+    fn fetch(&self, file: &RemoteFile, dest: &Path, max_bytes: u64) -> Result<Download> {
+        self.fetched.borrow_mut().push(file.filename.clone());
+        let bytes = self.files.borrow()[&file.url].clone();
+        if bytes.len() as u64 > max_bytes {
+            return Err(Error::TooLarge { limit: max_bytes });
+        }
+        std::fs::create_dir_all(dest.parent().unwrap())?;
+        std::fs::write(dest, &bytes)?;
+        Ok(Download {
+            bytes: bytes.len() as u64,
+            sha256: sha256_hex(&bytes),
+            content_type: Some("application/octet-stream".into()),
+        })
+    }
+}
+
+fn tmpdir() -> PathBuf {
+    let d = std::env::temp_dir().join(ids::new_id("lbimp"));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn setup() -> (Db, Subject, PathBuf) {
+    let db = Db::open_in_memory().unwrap();
+    let subject = db.create_subject("LF7-SYNTH").unwrap();
+    (db, subject, tmpdir())
+}
+
+fn outcome_of<'a>(r: &'a ImportReport, title: &str) -> &'a EntryReport {
+    r.entries.iter().find(|e| e.title == title).unwrap()
+}
+
+fn item_by_title(db: &Db, subject: &Subject, title: &str) -> Item {
+    db.list_items(&subject.id)
+        .unwrap()
+        .into_iter()
+        .find(|i| i.title == title)
+        .unwrap()
+}
+
+#[test]
+fn first_import_downloads_filters_and_parses() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    src.add_file(
+        "Protokolle.pdf",
+        100,
+        synthetic_pdf(&["OPC UA Synthetik", "Seite zwei"]),
+    );
+    src.add_file(
+        "Aufgabe.docx",
+        100,
+        synthetic_docx("<w:p><w:r><w:t>Synthetische Aufgabe zu MQTT</w:t></w:r></w:p>"),
+    );
+    src.add_file("Notizen.TXT", 100, b"Synthetische Notiz".to_vec());
+    src.add_file("Setup.msi", 100, vec![0u8; 10]);
+    src.add_file("Folien.pptx", 100, b"synthetisch".to_vec());
+    src.add_file("Riesig.pdf", 100, vec![b'x'; 2048]);
+    src.listing
+        .borrow_mut()
+        .entries
+        .push(RemoteEntry::Text(RemoteText {
+            remote_id: "assign7".into(),
+            title: "Aufgabe 1".into(),
+            section: None,
+            kind: ItemKind::Assignment,
+            html: "<p>Beschreiben Sie <b>synthetisch</b> das Protokoll.</p>".into(),
+            modified: Some(5),
+        }));
+
+    let opts = ImportOptions {
+        max_bytes: 1024,
+        ..Default::default()
+    };
+    // PDF und DOCX sind klein genug, „Riesig.pdf“ nicht
+    assert!(synthetic_pdf(&["OPC UA Synthetik", "Seite zwei"]).len() < 1024);
+    let r = import(&mut db, &src, &subject, &dir, &opts).unwrap();
+
+    // Übersprungenes wird gar nicht erst heruntergeladen
+    let mut fetched = src.fetched.borrow().clone();
+    fetched.sort();
+    assert_eq!(
+        fetched,
+        [
+            "Aufgabe.docx",
+            "Folien.pptx",
+            "Notizen.TXT",
+            "Protokolle.pdf"
+        ]
+    );
+
+    let pdf = outcome_of(&r, "Protokolle.pdf");
+    assert_eq!(pdf.outcome, Outcome::New);
+    assert!(pdf.chunks >= 1);
+    let item = item_by_title(&db, &subject, "Protokolle.pdf");
+    assert_eq!(item.status, ItemStatus::Parsed);
+    let chunks = db.list_chunks(&item.id).unwrap();
+    assert!(chunks[0].text.contains("OPC UA Synthetik"));
+    assert_eq!(chunks[0].page_from, Some(1));
+    assert_eq!(chunks.last().unwrap().page_to, Some(2));
+    // Datei liegt unter files/<fach-id>/<sha256>.pdf
+    let hash = item.content_hash.unwrap();
+    assert!(dir.join(&subject.id).join(format!("{hash}.pdf")).is_file());
+    // keine Reste vom Download
+    assert_eq!(std::fs::read_dir(dir.join(".incoming")).unwrap().count(), 0);
+
+    assert_eq!(outcome_of(&r, "Aufgabe.docx").outcome, Outcome::New);
+    assert_eq!(
+        item_by_title(&db, &subject, "Aufgabe.docx").status,
+        ItemStatus::Parsed
+    );
+    assert_eq!(
+        item_by_title(&db, &subject, "Notizen.TXT").status,
+        ItemStatus::Parsed
+    );
+
+    let msi = item_by_title(&db, &subject, "Setup.msi");
+    assert_eq!(msi.status, ItemStatus::Skipped);
+    assert!(msi.skip_reason.unwrap().contains(".msi"));
+    let big = item_by_title(&db, &subject, "Riesig.pdf");
+    assert_eq!(big.status, ItemStatus::Skipped);
+    assert!(big.skip_reason.unwrap().contains("zu groß"));
+
+    let pptx = outcome_of(&r, "Folien.pptx");
+    assert!(pptx.note.as_deref().unwrap().contains("kein Parser"));
+    assert_eq!(
+        item_by_title(&db, &subject, "Folien.pptx").status,
+        ItemStatus::New
+    );
+
+    let a = item_by_title(&db, &subject, "Aufgabe 1");
+    assert_eq!(a.kind, ItemKind::Assignment);
+    assert_eq!(a.status, ItemStatus::Parsed);
+    assert_eq!(
+        db.list_chunks(&a.id).unwrap()[0].text,
+        "Beschreiben Sie synthetisch das Protokoll."
+    );
+}
+
+#[test]
+fn second_run_downloads_nothing() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    src.add_file("A.pdf", 100, synthetic_pdf(&["Synthetisch A"]));
+    src.add_file("B.txt", 100, b"Synthetisch B".to_vec());
+    let opts = ImportOptions::default();
+    import(&mut db, &src, &subject, &dir, &opts).unwrap();
+    assert_eq!(src.fetch_count(), 2);
+    let chunk_ids_before: Vec<String> = db
+        .list_chunks(&item_by_title(&db, &subject, "A.pdf").id)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+
+    let r = import(&mut db, &src, &subject, &dir, &opts).unwrap();
+    assert_eq!(src.fetch_count(), 2, "zweiter Lauf lädt nichts");
+    assert!(r.entries.iter().all(|e| e.outcome == Outcome::Unchanged));
+    assert!(r.entries.iter().all(|e| e.chunks > 0));
+    // Chunks bleiben dieselben (wichtig für Quellenverweise)
+    let chunk_ids_after: Vec<String> = db
+        .list_chunks(&item_by_title(&db, &subject, "A.pdf").id)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(chunk_ids_before, chunk_ids_after);
+
+    // --force lädt neu, erkennt aber gleichen Inhalt
+    let forced = ImportOptions {
+        force: true,
+        ..Default::default()
+    };
+    let r = import(&mut db, &src, &subject, &dir, &forced).unwrap();
+    assert_eq!(src.fetch_count(), 4);
+    assert!(r.entries.iter().all(|e| e.outcome == Outcome::Unchanged));
+}
+
+#[test]
+fn changed_file_is_detected_and_reparsed() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    src.add_file("A.txt", 100, b"Alte synthetische Version".to_vec());
+    import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+
+    // Nur der Zeitstempel ändert sich → neu laden, Inhalt gleich
+    src.set_file("A.txt", 200, b"Alte synthetische Version".to_vec());
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(src.fetch_count(), 2);
+    assert_eq!(r.entries[0].outcome, Outcome::Unchanged);
+
+    // Inhalt ändert sich
+    src.set_file("A.txt", 300, b"Neue synthetische Version".to_vec());
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries[0].outcome, Outcome::Changed);
+    let item = item_by_title(&db, &subject, "A.txt");
+    assert_eq!(item.remote_modified, Some(300));
+    assert_eq!(
+        db.list_chunks(&item.id).unwrap()[0].text,
+        "Neue synthetische Version"
+    );
+}
+
+#[test]
+fn broken_file_does_not_stop_the_rest() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    src.add_file("Kaputt.pdf", 100, b"%PDF-1.4 synthetisch kaputt".to_vec());
+    src.add_file("Leer.pdf", 100, synthetic_pdf(&[""]));
+    src.add_file("Gut.txt", 100, b"Synthetisch gut".to_vec());
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+
+    assert!(matches!(
+        outcome_of(&r, "Kaputt.pdf").outcome,
+        Outcome::Failed(_)
+    ));
+    let broken = item_by_title(&db, &subject, "Kaputt.pdf");
+    assert_eq!(broken.status, ItemStatus::Error);
+    assert!(broken.skip_reason.is_some());
+
+    // PDF ohne Text (wie ein Scan)
+    let empty = item_by_title(&db, &subject, "Leer.pdf");
+    assert_eq!(empty.status, ItemStatus::Error);
+    assert!(empty.skip_reason.unwrap().contains("kein Text"));
+
+    assert_eq!(
+        item_by_title(&db, &subject, "Gut.txt").status,
+        ItemStatus::Parsed
+    );
+
+    // Beim nächsten Lauf wird der Fehler erneut versucht, ohne neu zu laden
+    let before = src.fetch_count();
+    import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(src.fetch_count(), before);
+}
+
+#[test]
+fn unchanged_assignment_is_not_rewritten() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    let text = |html: &str| {
+        RemoteEntry::Text(RemoteText {
+            remote_id: "assign1".into(),
+            title: "Aufgabe".into(),
+            section: None,
+            kind: ItemKind::Assignment,
+            html: html.into(),
+            modified: None,
+        })
+    };
+    src.listing
+        .borrow_mut()
+        .entries
+        .push(text("<p>Synthetisch</p>"));
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries[0].outcome, Outcome::New);
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries[0].outcome, Outcome::Unchanged);
+    src.listing.borrow_mut().entries[0] = text("<p>Synthetisch geändert</p>");
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries[0].outcome, Outcome::Changed);
+    // leerer Aufgabentext → übersprungen
+    src.listing.borrow_mut().entries[0] = text("<p> </p>");
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert!(matches!(r.entries[0].outcome, Outcome::Skipped(_)));
+}
+
+// ---------- Moodle-Quelle gegen Mock-Server ----------
+
+const TOKEN: &str = "SYNTH-token-import-0123456789";
+
+fn rest_mock(server: &mut Server, function: &str, body: &str) -> mockito::Mock {
+    server
+        .mock("POST", "/webservice/rest/server.php")
+        .match_body(Matcher::AllOf(vec![
+            Matcher::UrlEncoded("wstoken".into(), TOKEN.into()),
+            Matcher::UrlEncoded("wsfunction".into(), function.into()),
+        ]))
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(body)
+        .create()
+}
+
+#[test]
+fn moodle_course_import_end_to_end() {
+    let mut server = Server::new();
+    let base = server.url();
+    let contents = serde_json::json!([
+        {"id": 1, "name": "Protokolle", "modules": [
+            {"id": 11, "name": "Skript", "modname": "resource", "contents": [
+                {"type": "file", "filename": "Synth OPC-UA.pdf", "filepath": "/", "filesize": 900,
+                 "fileurl": format!("{base}/webservice/pluginfile.php/1/mod_resource/content/1/Synth%20OPC-UA.pdf?forcedownload=1"),
+                 "timemodified": 1700000000, "mimetype": "application/pdf"}]},
+            {"id": 12, "name": "Tool", "modname": "resource", "contents": [
+                {"type": "file", "filename": "tool.zip", "filepath": "/", "filesize": 12000000,
+                 "fileurl": format!("{base}/webservice/pluginfile.php/1/mod_resource/content/1/tool.zip"),
+                 "timemodified": 1700000000, "mimetype": "application/zip"}]},
+            {"id": 13, "name": "Linksammlung", "modname": "url", "contents": []},
+            {"id": 14, "name": "Abgabe 1", "modname": "assign", "contents": []}
+        ]},
+        {"id": 2, "name": "Leer", "modules": []}
+    ]);
+    let assignments = serde_json::json!({"courses": [{"id": 4052, "assignments": [
+        {"id": 77, "cmid": 14, "name": "Abgabe 1", "intro": "<p>Synthetische Aufgabe</p>", "timemodified": 1}
+    ]}]});
+    let m_contents = rest_mock(
+        &mut server,
+        "core_course_get_contents",
+        &contents.to_string(),
+    )
+    .expect(2);
+    let m_assign = rest_mock(
+        &mut server,
+        "mod_assign_get_assignments",
+        &assignments.to_string(),
+    )
+    .expect(2);
+    let pdf = synthetic_pdf(&["Synthetischer Moodle-Inhalt"]);
+    let m_file = server
+        .mock(
+            "GET",
+            "/webservice/pluginfile.php/1/mod_resource/content/1/Synth%20OPC-UA.pdf",
+        )
+        .match_query(Matcher::AllOf(vec![
+            Matcher::UrlEncoded("token".into(), TOKEN.into()),
+            Matcher::UrlEncoded("forcedownload".into(), "1".into()),
+        ]))
+        .with_status(200)
+        .with_header("content-type", "application/pdf")
+        .with_body(&pdf)
+        .expect(1)
+        .create();
+    let m_zip = server
+        .mock("GET", Matcher::Regex("tool.zip".into()))
+        .expect(0)
+        .create();
+
+    let client = MoodleClient::new(
+        parse_base_url(&base).unwrap(),
+        Secret::new(TOKEN.into()),
+        ClientOptions {
+            request_delay: Duration::ZERO,
+            timeout: Duration::from_secs(5),
+            use_env_proxy: false,
+        },
+    );
+    let (mut db, subject, dir) = setup();
+    let src = MoodleSource::new(&client, 4052);
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+
+    assert_eq!(outcome_of(&r, "Synth OPC-UA.pdf").outcome, Outcome::New);
+    assert!(matches!(
+        outcome_of(&r, "tool.zip").outcome,
+        Outcome::Skipped(_)
+    ));
+    assert_eq!(outcome_of(&r, "Abgabe 1").kind, ItemKind::Assignment);
+    assert_eq!(r.ignored, vec!["url: Linksammlung".to_string()]);
+
+    let item = item_by_title(&db, &subject, "Synth OPC-UA.pdf");
+    assert_eq!(item.section.as_deref(), Some("Protokolle"));
+    assert_eq!(item.remote_modified, Some(1700000000));
+    assert!(db.list_chunks(&item.id).unwrap()[0]
+        .text
+        .contains("Synthetischer Moodle-Inhalt"));
+    // Quelle ohne Token gespeichert
+    let source = db.get_source(&item.source_id).unwrap().unwrap();
+    assert!(!source.base_url.unwrap().contains(TOKEN));
+
+    // Zweiter Lauf: kein Download
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    assert_eq!(
+        outcome_of(&r, "Synth OPC-UA.pdf").outcome,
+        Outcome::Unchanged
+    );
+
+    m_contents.assert();
+    m_assign.assert();
+    m_file.assert();
+    m_zip.assert();
+}

@@ -57,6 +57,12 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (Feld prüfen), Foren vorerst überspringen.
 - Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
 
+## Import und Parser (Stand Dez. 2026)
+- `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`. Andere Modularten nur im Bericht als „ignoriert“.
+- Unverändert = gleiches `timemodified` und Datei liegt lokal → kein Download. Sonst Download und SHA-256-Vergleich. Ablage `files/<fach-id>/<sha256>.<endung>`.
+- Parser (vorläufig, bis #11 entschieden ist): PDF über `pdf-extract` 0.12 (seitenweise, Paniken werden abgefangen), DOCX über `zip` + `quick-xml` (`word/document.xml`), TXT/MD direkt. PPTX/ODT: nur Download, Status `new`.
+- Chunking vorläufig (#12): Absätze bis ca. 1200 Zeichen, max. 2000, mit Seitenbereich. PDF ohne Text (Scan) → Status `error` „kein Text gefunden“.
+
 ## Qualität generierter Inhalte
 - Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.
 - Generieren → Kritik → Überarbeiten (https://arxiv.org/abs/2508.08314v1). Kleine Modelle machen mehr Fehler (https://arxiv.org/pdf/2506.12066).
