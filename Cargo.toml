@@ -27,6 +27,10 @@ serde_json = "1.0"
 keyring = "4.2"
 rpassword = "7.5"
 mockito = "1.7"
+# Textextraktion (P4): https://docs.rs/pdf-extract, https://docs.rs/zip, https://docs.rs/quick-xml
+pdf-extract = { version = "0.12", default-features = false }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.42"
 
 [workspace.lints.rust]
 # deny statt forbid: genau ein Modul (db/vec.rs) darf unsafe mit Begründung erlauben

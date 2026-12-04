@@ -6,8 +6,10 @@
 pub mod db;
 pub mod error;
 pub mod ids;
+pub mod import;
 pub mod model;
 pub mod moodle;
+pub mod parse;
 pub mod paths;
 pub mod redact;
 pub mod secret;

@@ -143,7 +143,7 @@ fn logout(data_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn connect(data_dir: &Path) -> Result<MoodleClient> {
+pub(crate) fn connect(data_dir: &Path) -> Result<MoodleClient> {
     let Some(cfg) = MoodleConfig::load(data_dir)? else {
         bail!("Noch nicht angemeldet – zuerst `learnbro moodle login`");
     };
@@ -172,7 +172,7 @@ fn courses(c: &MoodleClient) -> Result<()> {
     Ok(())
 }
 
-fn human_size(b: u64) -> String {
+pub(crate) fn human_size(b: u64) -> String {
     match b {
         b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1u64 << 20) as f64),
         b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / 1024.0),

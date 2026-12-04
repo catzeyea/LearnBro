@@ -38,7 +38,7 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen, dazu der erste Teil von P3/P4 (Kurs-Import mit Textextraktion): `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
 ## Bauen
 
@@ -68,6 +68,18 @@ learnbro moodle download <id> "<datei>"   # eine Datei herunterladen
 learnbro moodle dump <id>        # rohe API-Antworten nach fixtures/raw/ (gitignored)
 learnbro moodle logout
 ```
+
+Kurs importieren (Dateien holen, Text auslesen, in der Datenbank speichern):
+
+```fish
+learnbro import moodle <id> --subject LF7   # PDF, DOCX, TXT, MD (+ PPTX/ODT nur Download) und Aufgabentexte
+learnbro items                    # Fächer
+learnbro items LF7                # Einträge mit Status (ausgelesen, übersprungen, Fehler)
+learnbro text LF7 "<datei>"       # gespeicherter Text eines Eintrags, in Stücken mit Seitenzahlen
+learnbro extract <datei.pdf>      # Parser an einer lokalen Datei testen (ohne Datenbank)
+```
+
+Ein zweiter `import` lädt nur Neues bzw. Geändertes (`--force` lädt alles neu). Dateien liegen unter `files/<fach-id>/<sha256>.<endung>` im Datenordner. Andere Dateitypen (z.B. `.msi`, `.zip`) und Dateien über 50 MB (`--max-mb`) werden mit Grund als übersprungen vermerkt und nicht heruntergeladen.
 
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 

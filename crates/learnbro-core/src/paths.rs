@@ -29,6 +29,14 @@ pub fn data_dir(explicit: Option<&Path>) -> Result<PathBuf> {
         .ok_or_else(|| Error::InvalidInput("kein Home-Verzeichnis gefunden".into()))
 }
 
+/// Unterordner für heruntergeladene Dateien.
+pub const FILES_DIR: &str = "files";
+
+/// Ordner für heruntergeladene Dateien im Datenordner.
+pub fn files_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(FILES_DIR)
+}
+
 /// Pfad der Datenbank im Datenordner.
 pub fn db_path(data_dir: &Path) -> PathBuf {
     data_dir.join(DB_FILE)
