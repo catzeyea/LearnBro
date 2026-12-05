@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::claude::{self, ClaudeProvider};
-use super::ollama::{self, OllamaProvider};
+use super::ollama::{self, OllamaEmbedder, OllamaProvider};
 use super::{LlmProvider, DEFAULT_TIMEOUT};
 use crate::error::{Error, Result};
 use crate::moodle::token_store::TokenStore;
@@ -27,6 +27,9 @@ pub struct OllamaSettings {
     pub url: String,
     /// Noch nicht gewählt: `None`.
     pub model: Option<String>,
+    /// Embedding-Modell für die Suche im Material (P6).
+    #[serde(default)]
+    pub embed_model: Option<String>,
 }
 
 impl Default for OllamaSettings {
@@ -34,6 +37,7 @@ impl Default for OllamaSettings {
         Self {
             url: ollama::DEFAULT_URL.into(),
             model: None,
+            embed_model: None,
         }
     }
 }
@@ -93,6 +97,16 @@ impl AiConfig {
             )
         })?;
         OllamaProvider::new(&self.ollama.url, model, DEFAULT_TIMEOUT)
+    }
+
+    /// Embedding-Modell (immer über Ollama).
+    pub fn embedder(&self) -> Result<OllamaEmbedder> {
+        let model = self.ollama.embed_model.as_deref().ok_or_else(|| {
+            Error::InvalidInput(
+                "kein Embedding-Modell gewählt – z.B. `ollama pull qwen3-embedding`, dann `learnbro ai setup ollama`".into(),
+            )
+        })?;
+        OllamaEmbedder::new(&self.ollama.url, model, DEFAULT_TIMEOUT)
     }
 
     /// Den gewählten Anbieter bauen. Für Claude wird der Key aus `store` gelesen.

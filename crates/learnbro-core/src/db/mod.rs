@@ -11,8 +11,10 @@
 
 mod repo;
 mod vec;
+mod vectors;
 
 pub use repo::{NewChunk, NewItem};
+pub use vectors::{EmbeddingSpace, Hit};
 
 use std::path::Path;
 
@@ -25,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_init.sql"),
     include_str!("migrations/0002_links_superseded.sql"),
     include_str!("migrations/0003_cloud_ai.sql"),
+    include_str!("migrations/0004_embeddings.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

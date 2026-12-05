@@ -2,10 +2,14 @@
 //! - `POST /api/chat` mit `model`, `messages`, `stream: false`, optional
 //!   `format` (JSON Schema). Antwort: `message.content`, `done_reason`.
 //! - `GET /api/tags`: lokal vorhandene Modelle (`models[].name`, `size`).
+//! - Streaming: `stream: true` liefert eine JSON-Zeile je Stück
+//!   (`message.content`), die letzte mit `done: true`.
+//! - `POST /api/embed` mit `model`, `input` (Liste) → `embeddings` (Liste).
 //!
 //! Läuft Ollama nicht auf diesem Rechner (Host ist nicht localhost), gilt es
 //! für den Datenschutz-Check als Cloud.
 
+use std::io::{BufRead, BufReader};
 use std::net::IpAddr;
 use std::time::Duration;
 
@@ -13,7 +17,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use url::Url;
 
-use super::{agent, http_err, read_json, ChatRequest, ChatResponse, LlmProvider, Locality};
+use super::{
+    agent, http_err, read_json, ChatRequest, ChatResponse, Embedder, LlmProvider, Locality,
+};
 use crate::error::{Error, Result};
 
 /// Standardadresse von Ollama.
@@ -130,32 +136,7 @@ impl LlmProvider for OllamaProvider {
     }
 
     fn chat(&self, req: &ChatRequest) -> Result<ChatResponse> {
-        let mut messages = Vec::with_capacity(req.messages.len() + 1);
-        if let Some(s) = &req.system {
-            messages.push(json!({"role": "system", "content": s}));
-        }
-        for m in &req.messages {
-            messages.push(json!({"role": m.role, "content": m.content}));
-        }
-        let mut body = json!({
-            "model": self.model,
-            "messages": messages,
-            "stream": false,
-        });
-        if let Some(schema) = &req.json_schema {
-            body["format"] = schema.clone();
-        }
-        let resp = self
-            .agent
-            .post(self.endpoint("/api/chat")?.as_str())
-            .send_json(&body)
-            .map_err(|e| {
-                Error::Llm(format!(
-                    "Ollama unter {} nicht erreichbar ({})",
-                    self.base,
-                    http_err(e)
-                ))
-            })?;
+        let resp = self.post_chat(req, false)?;
         let (status, v) = read_json(resp)?;
         let v = check(status, v)?;
         let text = v
@@ -171,5 +152,148 @@ impl LlmProvider for OllamaProvider {
                 .to_string(),
             truncated: v.get("done_reason").and_then(Value::as_str) == Some("length"),
         })
+    }
+
+    fn chat_stream(
+        &self,
+        req: &ChatRequest,
+        on_text: &mut dyn FnMut(&str),
+    ) -> Result<ChatResponse> {
+        let mut resp = self.post_chat(req, true)?;
+        let status = resp.status().as_u16();
+        if !(200..300).contains(&status) {
+            let (_, v) = read_json(resp)?;
+            check(status, v)?;
+            return Err(Error::Llm(format!("Ollama: HTTP-Status {status}")));
+        }
+        let reader = BufReader::new(
+            resp.body_mut()
+                .with_config()
+                .limit(super::MAX_RESPONSE_BYTES)
+                .reader(),
+        );
+        let mut text = String::new();
+        let mut truncated = false;
+        let mut model = self.model.clone();
+        for line in reader.lines() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let v: Value = serde_json::from_str(&line)
+                .map_err(|e| Error::Llm(format!("Ollama: ungültige Stream-Zeile: {e}")))?;
+            let v = check(200, Some(v))?;
+            if let Some(piece) = v.pointer("/message/content").and_then(Value::as_str) {
+                if !piece.is_empty() {
+                    on_text(piece);
+                    text.push_str(piece);
+                }
+            }
+            if v.get("done").and_then(Value::as_bool) == Some(true) {
+                truncated = v.get("done_reason").and_then(Value::as_str) == Some("length");
+                if let Some(m) = v.get("model").and_then(Value::as_str) {
+                    model = m.to_string();
+                }
+                break;
+            }
+        }
+        Ok(ChatResponse {
+            text,
+            model,
+            truncated,
+        })
+    }
+}
+
+impl OllamaProvider {
+    fn post_chat(
+        &self,
+        req: &ChatRequest,
+        stream: bool,
+    ) -> Result<ureq::http::Response<ureq::Body>> {
+        let mut messages = Vec::with_capacity(req.messages.len() + 1);
+        if let Some(s) = &req.system {
+            messages.push(json!({"role": "system", "content": s}));
+        }
+        for m in &req.messages {
+            messages.push(json!({"role": m.role, "content": m.content}));
+        }
+        let mut body = json!({
+            "model": self.model,
+            "messages": messages,
+            "stream": stream,
+        });
+        if let Some(schema) = &req.json_schema {
+            body["format"] = schema.clone();
+        }
+        self.agent
+            .post(self.endpoint("/api/chat")?.as_str())
+            .send_json(&body)
+            .map_err(|e| {
+                Error::Llm(format!(
+                    "Ollama unter {} nicht erreichbar ({})",
+                    self.base,
+                    http_err(e)
+                ))
+            })
+    }
+}
+
+/// Embeddings über Ollama (`/api/embed`).
+pub struct OllamaEmbedder {
+    inner: OllamaProvider,
+}
+
+impl OllamaEmbedder {
+    pub fn new(url: &str, model: &str, timeout: Duration) -> Result<Self> {
+        Ok(Self {
+            inner: OllamaProvider::new(url, model, timeout)?,
+        })
+    }
+}
+
+impl Embedder for OllamaEmbedder {
+    fn model_id(&self) -> String {
+        format!("ollama:{}", self.inner.model)
+    }
+
+    fn locality(&self) -> Locality {
+        self.inner.locality()
+    }
+
+    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let body = json!({"model": self.inner.model, "input": texts});
+        let resp = self
+            .inner
+            .agent
+            .post(self.inner.endpoint("/api/embed")?.as_str())
+            .send_json(&body)
+            .map_err(|e| {
+                Error::Llm(format!(
+                    "Ollama unter {} nicht erreichbar ({})",
+                    self.inner.base,
+                    http_err(e)
+                ))
+            })?;
+        let (status, v) = read_json(resp)?;
+        let v = check(status, v)?;
+        let out: Vec<Vec<f32>> = v
+            .get("embeddings")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| Error::Llm(format!("Ollama: unerwartete Embeddings: {e}")))?
+            .ok_or_else(|| Error::Llm("Ollama: Antwort ohne embeddings".into()))?;
+        if out.len() != texts.len() {
+            return Err(Error::Llm(format!(
+                "Ollama: {} Vektoren für {} Texte",
+                out.len(),
+                texts.len()
+            )));
+        }
+        Ok(out)
     }
 }

@@ -12,6 +12,7 @@ pub mod model;
 pub mod moodle;
 pub mod parse;
 pub mod paths;
+pub mod rag;
 pub mod redact;
 pub mod secret;
 

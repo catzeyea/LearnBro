@@ -101,6 +101,16 @@ learnbro ai use ollama                   # zurück zur lokalen KI
 learnbro ai allow-cloud LF7              # Material von LF7 darf an Cloud-KI gehen (Standard: nein)
 ```
 
+Fach-Chat (antwortet nur mit dem Material des Fachs und nennt die Quellen):
+
+```fish
+ollama pull qwen3-embedding              # Embedding-Modell für die Suche
+learnbro ai setup ollama                 # erkennt das Embedding-Modell automatisch
+learnbro index LF7                       # Suchindex bauen (danach nur Neues/Geändertes)
+learnbro chat LF7 "Wie funktioniert das Client-Server-Prinzip bei OPC UA?"
+learnbro chat LF7                        # fortlaufender Chat, leere Zeile beendet
+```
+
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 
 Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.
