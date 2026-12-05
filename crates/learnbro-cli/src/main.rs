@@ -5,6 +5,7 @@
 //! oder `-v`/`-vv`.
 
 mod ai_cmd;
+mod chat_cmd;
 mod import_cmd;
 mod moodle_cmd;
 
@@ -50,6 +51,24 @@ enum Command {
     /// KI einrichten und testen (Ollama lokal oder Claude-API)
     #[command(subcommand)]
     Ai(ai_cmd::AiCommand),
+    /// Baut den Suchindex eines Fachs (Embeddings über Ollama), nur Neues
+    Index {
+        /// Fach, z.B. LF7
+        subject: String,
+        /// Index komplett neu berechnen
+        #[arg(long)]
+        rebuild: bool,
+    },
+    /// Fach-Chat: beantwortet Fragen nur mit dem Material des Fachs, mit Quellen
+    Chat {
+        /// Fach, z.B. LF7
+        subject: String,
+        /// Frage (ohne: fortlaufender Chat)
+        question: Option<String>,
+        /// Anzahl Quellen pro Frage
+        #[arg(long, default_value_t = learnbro_core::rag::DEFAULT_K)]
+        k: usize,
+    },
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -120,6 +139,14 @@ fn run() -> Result<()> {
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Ai(cmd)) => ai_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Index { subject, rebuild }) => {
+            chat_cmd::index(&data_dir()?, &subject, rebuild)?
+        }
+        Some(Command::Chat {
+            subject,
+            question,
+            k,
+        }) => chat_cmd::chat(&data_dir()?, &subject, question, k)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,

@@ -71,6 +71,12 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Claude: `POST /v1/messages`, `anthropic-version: 2026-10-21`, `output_config.format`/`effort` (Standard `claude-opus-5-5`, effort `high`), bei Ablehnung serverseitiger Fallback (`fallbacks: "default"`). Key nur im Schlüsselbund (`anthropic:api-key`).
 - Einstellungen in `ai.json` im Datenordner (ohne Key). Cloud-KI pro Fach: Spalte `subjects.cloud_ai` (Migration 0003, Standard aus), geprüft von `llm::ensure_allowed`.
 
+## Fach-Chat (Stand Dez. 2026)
+- Trait `Embedder`, Implementierung über Ollama `POST /api/embed`. Modell frei wählbar (`ai.json` → `ollama.embed_model`), Vorschlag `qwen3-embedding`; Vergleich an deutschem Material offen (#16).
+- Vektoren in sqlite-vec: je Modell ein Raum (`embedding_spaces`, Migration 0004) und eine Tabelle `vec_chunks_<id>` mit `subject_id` als Partitionsschlüssel, Kosinus-Abstand, `+chunk_id` als Hilfsspalte. KNN-Abfrage als `MATERIALIZED`-CTE, weil vec0 keine weiteren Bedingungen auf Hilfsspalten erlaubt.
+- `learnbro index FACH`: nur fehlende Vektoren, entfernt Vektoren zu ersetzten/gelöschten Chunks; `--rebuild` rechnet alles neu.
+- `learnbro chat FACH [FRAGE]`: top-k Chunks (Standard 6) als nummerierte Quellen in die Systemanweisung, Antwort nur aus den Quellen mit `[n]`; zitierte Nummern werden geprüft und als Quellenliste (Datei, Seite) ausgegeben. Antwort wird gestreamt (Ollama NDJSON). Verlauf: letzte 3 Fragen/Antworten.
+
 ## Qualität generierter Inhalte
 - Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.
 - Generieren → Kritik → Überarbeiten (https://arxiv.org/abs/2508.08314v1). Kleine Modelle machen mehr Fehler (https://arxiv.org/pdf/2506.12066).

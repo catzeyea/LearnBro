@@ -309,3 +309,68 @@ fn cloud_needs_permission_per_subject() {
     assert!(ensure_allowed(&db, &lf7, &FakeCloud).is_err());
     assert!(db.set_cloud_ai("sub_gibtsnicht", true).is_err());
 }
+
+// ---------- Ollama: Streaming und Embeddings ----------
+
+#[test]
+fn ollama_streams_ndjson() {
+    let mut server = Server::new();
+    let body = [
+        r#"{"model":"m","message":{"role":"assistant","content":"Ein "},"done":false}"#,
+        r#"{"model":"m","message":{"role":"assistant","content":"Standard."},"done":false}"#,
+        r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}"#,
+    ]
+    .join("\n");
+    let m = server
+        .mock("POST", "/api/chat")
+        .match_body(Matcher::PartialJson(json!({"stream": true})))
+        .with_header("content-type", "application/x-ndjson")
+        .with_body(body)
+        .create();
+    let p = OllamaProvider::new(&server.url(), "m", T).unwrap();
+    let mut pieces = Vec::new();
+    let r = p
+        .chat_stream(&ChatRequest::simple("x"), &mut |t| {
+            pieces.push(t.to_string())
+        })
+        .unwrap();
+    assert_eq!(pieces, ["Ein ", "Standard."]);
+    assert_eq!(r.text, "Ein Standard.");
+    assert!(!r.truncated);
+    m.assert();
+}
+
+#[test]
+fn ollama_stream_error_line_is_reported() {
+    let mut server = Server::new();
+    server
+        .mock("POST", "/api/chat")
+        .with_body(r#"{"error":"synthetischer Abbruch"}"#)
+        .create();
+    let p = OllamaProvider::new(&server.url(), "m", T).unwrap();
+    let err = p
+        .chat_stream(&ChatRequest::simple("x"), &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("synthetischer Abbruch"), "{err}");
+}
+
+#[test]
+fn ollama_embeds_batches() {
+    use super::ollama::OllamaEmbedder;
+    let mut server = Server::new();
+    let m = server
+        .mock("POST", "/api/embed")
+        .match_body(Matcher::Json(
+            json!({"model": "synth-embed", "input": ["a", "b"]}),
+        ))
+        .with_body(r#"{"model":"synth-embed","embeddings":[[0.1,0.2],[0.3,0.4]]}"#)
+        .create();
+    let e = OllamaEmbedder::new(&server.url(), "synth-embed", T).unwrap();
+    assert_eq!(e.model_id(), "ollama:synth-embed");
+    assert_eq!(e.locality(), Locality::Local);
+    let v = e.embed(&["a".into(), "b".into()]).unwrap();
+    assert_eq!(v, vec![vec![0.1f32, 0.2], vec![0.3, 0.4]]);
+    m.assert();
+    assert!(e.embed(&[]).unwrap().is_empty());
+}

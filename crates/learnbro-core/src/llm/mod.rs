@@ -100,6 +100,18 @@ pub trait LlmProvider {
     /// Eine Antwort erzeugen.
     fn chat(&self, req: &ChatRequest) -> Result<ChatResponse>;
 
+    /// Wie [`chat`](Self::chat), gibt den Text aber stückweise an `on_text`,
+    /// sobald er ankommt. Standard: alles auf einmal am Ende.
+    fn chat_stream(
+        &self,
+        req: &ChatRequest,
+        on_text: &mut dyn FnMut(&str),
+    ) -> Result<ChatResponse> {
+        let resp = self.chat(req)?;
+        on_text(&resp.text);
+        Ok(resp)
+    }
+
     /// Antwort als JSON nach `schema` erzeugen und parsen.
     fn chat_json(&self, req: &ChatRequest, schema: &Value) -> Result<Value> {
         let mut req = req.clone();
@@ -115,10 +127,24 @@ pub trait LlmProvider {
     }
 }
 
+/// Erzeugt Vektoren (Embeddings) für Texte.
+pub trait Embedder {
+    /// Eindeutiger Modellname, z.B. `ollama:qwen3-embedding:4b`.
+    fn model_id(&self) -> String;
+    fn locality(&self) -> Locality;
+    /// Ein Vektor je Text, in derselben Reihenfolge.
+    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
+}
+
 /// Prüft, ob Material von `subject` an `provider` gehen darf.
 /// Lokale Modelle dürfen immer, Cloud nur mit Erlaubnis für das Fach.
 pub fn ensure_allowed(db: &Db, subject: &Subject, provider: &dyn LlmProvider) -> Result<()> {
-    if provider.locality() == Locality::Local || db.cloud_ai_allowed(&subject.id)? {
+    ensure_locality(db, subject, provider.locality())
+}
+
+/// Wie [`ensure_allowed`], für beliebige Dienste (z.B. [`Embedder`]).
+pub fn ensure_locality(db: &Db, subject: &Subject, locality: Locality) -> Result<()> {
+    if locality == Locality::Local || db.cloud_ai_allowed(&subject.id)? {
         return Ok(());
     }
     Err(Error::CloudNotAllowed(subject.name.clone()))
@@ -129,7 +155,7 @@ pub fn ensure_allowed(db: &Db, subject: &Subject, provider: &dyn LlmProvider) ->
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Größte akzeptierte Antwort (Bytes).
-const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// HTTP-Client. `env_proxy = false` für Verbindungen zu diesem Rechner, damit
 /// ein System-Proxy lokale Anfragen nicht umleitet.

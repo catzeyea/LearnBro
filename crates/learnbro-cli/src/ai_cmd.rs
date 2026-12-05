@@ -50,6 +50,9 @@ pub enum SetupCommand {
         /// Modell (Standard: gpt-oss:20b, falls vorhanden, sonst das erste)
         #[arg(long)]
         model: Option<String>,
+        /// Embedding-Modell für den Fach-Chat (Standard: erstes Modell mit „embed“ im Namen)
+        #[arg(long)]
+        embed_model: Option<String>,
     },
     /// Claude über die Anthropic-API (fragt nach dem API-Key)
     Claude {
@@ -72,7 +75,11 @@ const PREFERRED: &[&str] = &["gpt-oss:20b", "qwen3:8b"];
 
 pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
     match cmd {
-        AiCommand::Setup(SetupCommand::Ollama { url, model }) => setup_ollama(data_dir, url, model),
+        AiCommand::Setup(SetupCommand::Ollama {
+            url,
+            model,
+            embed_model,
+        }) => setup_ollama(data_dir, url, model, embed_model),
         AiCommand::Setup(SetupCommand::Claude { model, effort }) => {
             setup_claude(data_dir, model, effort)
         }
@@ -105,7 +112,12 @@ fn open_db(data_dir: &Path) -> Result<Db> {
         .with_context(|| format!("Datenbank {} konnte nicht geöffnet werden", path.display()))
 }
 
-fn setup_ollama(data_dir: &Path, url: Option<String>, model: Option<String>) -> Result<()> {
+fn setup_ollama(
+    data_dir: &Path,
+    url: Option<String>,
+    model: Option<String>,
+    embed_model: Option<String>,
+) -> Result<()> {
     let mut cfg = AiConfig::load(data_dir)?;
     if let Some(u) = url {
         cfg.ollama.url = u;
@@ -120,6 +132,23 @@ fn setup_ollama(data_dir: &Path, url: Option<String>, model: Option<String>) -> 
     for m in &models {
         println!("  {}  ({})", m.name, human_size(m.size));
     }
+    let is_embed = |n: &str| {
+        let n = n.to_lowercase();
+        n.contains("embed") || n.contains("bge") || n.contains("minilm")
+    };
+    let chosen_embed = match embed_model {
+        Some(m) => {
+            if !models.iter().any(|x| x.name == m) {
+                bail!("Modell „{m}“ ist nicht in Ollama – erst `ollama pull {m}`");
+            }
+            Some(m)
+        }
+        None => models
+            .iter()
+            .find(|m| is_embed(&m.name))
+            .map(|m| m.name.clone())
+            .or(cfg.ollama.embed_model.clone()),
+    };
     let chosen = match model {
         Some(m) => {
             if !models.iter().any(|x| x.name == m) {
@@ -131,13 +160,26 @@ fn setup_ollama(data_dir: &Path, url: Option<String>, model: Option<String>) -> 
             .iter()
             .find(|p| models.iter().any(|m| m.name == **p))
             .map(|p| p.to_string())
+            .or_else(|| {
+                models
+                    .iter()
+                    .find(|m| !is_embed(&m.name))
+                    .map(|m| m.name.clone())
+            })
             .unwrap_or_else(|| models[0].name.clone()),
     };
+    cfg.ollama.embed_model = chosen_embed;
     cfg.ollama.model = Some(chosen);
     cfg.provider = ProviderChoice::Ollama;
     let p = cfg.ollama()?;
     cfg.save(data_dir)?;
     println!("\nKI: {}", p.name());
+    match &cfg.ollama.embed_model {
+        Some(e) => println!("Embeddings (Fach-Chat): {e}"),
+        None => println!(
+            "Für den Fach-Chat fehlt noch ein Embedding-Modell, z.B.:\n  ollama pull qwen3-embedding\n  learnbro ai setup ollama"
+        ),
+    }
     if p.locality() == Locality::Cloud {
         println!("Achtung: Ollama läuft nicht auf diesem Rechner, es gilt als Cloud-KI.");
     }
@@ -187,6 +229,13 @@ fn status(data_dir: &Path) -> Result<()> {
         Some(m) => println!("Ollama: {} – Modell {m}", cfg.ollama.url),
         None => println!("Ollama: {} – noch kein Modell gewählt", cfg.ollama.url),
     }
+    println!(
+        "        Embeddings: {}",
+        cfg.ollama
+            .embed_model
+            .as_deref()
+            .unwrap_or("noch keins gewählt")
+    );
     let probe = llm::ollama::OllamaProvider::new(&cfg.ollama.url, "-", DEFAULT_TIMEOUT)?;
     match probe.list_models() {
         Ok(ms) => println!(
