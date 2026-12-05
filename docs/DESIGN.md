@@ -76,6 +76,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Vektoren in sqlite-vec: je Modell ein Raum (`embedding_spaces`, Migration 0004) und eine Tabelle `vec_chunks_<id>` mit `subject_id` als Partitionsschlüssel, Kosinus-Abstand, `+chunk_id` als Hilfsspalte. KNN-Abfrage als `MATERIALIZED`-CTE, weil vec0 keine weiteren Bedingungen auf Hilfsspalten erlaubt.
 - `learnbro index FACH`: nur fehlende Vektoren, entfernt Vektoren zu ersetzten/gelöschten Chunks; `--rebuild` rechnet alles neu.
 - `learnbro chat FACH [FRAGE]`: top-k Chunks (Standard 6) als nummerierte Quellen in die Systemanweisung, Antwort nur aus den Quellen mit `[n]`; zitierte Nummern werden geprüft und als Quellenliste (Datei, Seite) ausgegeben. Antwort wird gestreamt (Ollama NDJSON). Verlauf: letzte 3 Fragen/Antworten.
+- Belege streng: Eine Nummer nur für Aussagen, die so in der Quelle stehen. Nennt das Material einen Begriff nur, sagt die Antwort das; eigenes Modellwissen darf nur in einem Absatz „Ergänzung (nicht aus dem Material):“ ohne Nummern stehen, Nummern darin zählen nicht als Beleg.
 
 ## Lernzettel (Stand Dez. 2026)
 - Vorlage und Recherche: [LERNZETTEL.md](LERNZETTEL.md) (Überblick, Kernbegriffe, Zusammenhänge, Prüfungsfallen, Merksätze, Selbsttest).

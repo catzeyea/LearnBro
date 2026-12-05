@@ -222,6 +222,21 @@ fn ask_builds_grounded_prompt_and_checks_citations() {
 }
 
 #[test]
+fn extra_paragraph_is_not_a_citation() {
+    let (mut db, subject, _) = setup();
+    let e = FakeEmbedder::new();
+    index_subject(&mut db, &subject, &e, false, &mut |_, _| {}).unwrap();
+    let model = llm(&format!(
+        "Das Material nennt den Sensor nur [1].\n\n{EXTRA_LABEL} Ein Sensor wandelt Größen um [2]."
+    ));
+    let a = ask(&db, &subject, &e, &model, "Sensor?", &[], 2, &mut |_| {}).unwrap();
+    assert_eq!(a.cited, vec![1]);
+    let system = model.seen.borrow().clone().unwrap().system.unwrap();
+    assert!(system.contains(EXTRA_LABEL));
+    assert!(system.contains("nur, ohne ihn zu erklären"));
+}
+
+#[test]
 fn not_indexed_and_cloud_are_refused() {
     let (db, subject, _) = setup();
     let e = FakeEmbedder::new();
