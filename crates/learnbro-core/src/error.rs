@@ -53,6 +53,14 @@ pub enum Error {
     #[error("Parser: {0}")]
     Parse(String),
 
+    /// Fehler des Sprachmodells bzw. seiner API (Text ohne Geheimnisse).
+    #[error("KI: {0}")]
+    Llm(String),
+
+    /// Cloud-KI ist für dieses Fach nicht erlaubt (#34).
+    #[error("Cloud-KI ist für das Fach „{0}“ nicht erlaubt – lokal arbeiten oder mit `learnbro ai allow-cloud {0}` erlauben")]
+    CloudNotAllowed(String),
+
     /// Abgeleiteter Inhalt ohne Quell-Chunk (Grounding-Regel).
     #[error("{0} hat keine Quelle – ohne Quelle wird nichts gespeichert")]
     MissingSource(String),

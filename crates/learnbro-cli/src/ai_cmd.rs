@@ -1,0 +1,265 @@
+//! `learnbro ai …` – KI einrichten (Ollama lokal oder Claude-API) und testen.
+
+use std::path::Path;
+
+use anyhow::{bail, Context, Result};
+use clap::Subcommand;
+use learnbro_core::llm::claude;
+use learnbro_core::llm::config::{AiConfig, ProviderChoice};
+use learnbro_core::llm::{self, ChatRequest, LlmProvider, Locality, DEFAULT_TIMEOUT};
+use learnbro_core::moodle::token_store::{KeyringStore, TokenStore};
+use learnbro_core::{paths, Db, Secret};
+
+use crate::moodle_cmd::human_size;
+
+#[derive(Subcommand)]
+pub enum AiCommand {
+    /// KI einrichten
+    #[command(subcommand)]
+    Setup(SetupCommand),
+    /// Zeigt Anbieter, Modell, Erreichbarkeit und Cloud-Erlaubnis der Fächer
+    Status,
+    /// Wechselt den Anbieter (ohne neu einzurichten)
+    Use {
+        #[arg(value_enum)]
+        provider: Choice,
+    },
+    /// Testfrage an die KI. Mit --subject gilt die Cloud-Erlaubnis des Fachs.
+    Ask {
+        /// Die Frage
+        prompt: String,
+        /// Fach, dessen Datenschutz-Einstellung gilt
+        #[arg(long)]
+        subject: Option<String>,
+    },
+    /// Erlaubt Cloud-KI für ein Fach (Textausschnitte gehen an den Anbieter)
+    AllowCloud { subject: String },
+    /// Verbietet Cloud-KI für ein Fach wieder (Standard)
+    DenyCloud { subject: String },
+    /// Löscht den Claude-API-Key aus dem Schlüsselbund
+    ForgetKey,
+}
+
+#[derive(Subcommand)]
+pub enum SetupCommand {
+    /// Lokale KI über Ollama (empfohlen, nichts verlässt den Rechner)
+    Ollama {
+        /// Adresse von Ollama
+        #[arg(long)]
+        url: Option<String>,
+        /// Modell (Standard: gpt-oss:20b, falls vorhanden, sonst das erste)
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Claude über die Anthropic-API (fragt nach dem API-Key)
+    Claude {
+        #[arg(long, default_value = claude::DEFAULT_MODEL)]
+        model: String,
+        /// Denktiefe: low, medium, high, xhigh, max
+        #[arg(long, default_value = claude::DEFAULT_EFFORT)]
+        effort: String,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Choice {
+    Ollama,
+    Claude,
+}
+
+/// Bevorzugte lokale Modelle, in dieser Reihenfolge.
+const PREFERRED: &[&str] = &["gpt-oss:20b", "qwen3:8b"];
+
+pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
+    match cmd {
+        AiCommand::Setup(SetupCommand::Ollama { url, model }) => setup_ollama(data_dir, url, model),
+        AiCommand::Setup(SetupCommand::Claude { model, effort }) => {
+            setup_claude(data_dir, model, effort)
+        }
+        AiCommand::Status => status(data_dir),
+        AiCommand::Use { provider } => {
+            let mut cfg = AiConfig::load(data_dir)?;
+            cfg.provider = match provider {
+                Choice::Ollama => ProviderChoice::Ollama,
+                Choice::Claude => ProviderChoice::Claude,
+            };
+            let p = cfg.provider(&KeyringStore)?;
+            cfg.save(data_dir)?;
+            println!("KI: {}", p.name());
+            Ok(())
+        }
+        AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
+        AiCommand::AllowCloud { subject } => set_cloud(data_dir, &subject, true),
+        AiCommand::DenyCloud { subject } => set_cloud(data_dir, &subject, false),
+        AiCommand::ForgetKey => {
+            KeyringStore.delete(claude::KEYRING_KEY)?;
+            println!("Claude-API-Key gelöscht.");
+            Ok(())
+        }
+    }
+}
+
+fn open_db(data_dir: &Path) -> Result<Db> {
+    let path = paths::db_path(data_dir);
+    Db::open(&path)
+        .with_context(|| format!("Datenbank {} konnte nicht geöffnet werden", path.display()))
+}
+
+fn setup_ollama(data_dir: &Path, url: Option<String>, model: Option<String>) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    if let Some(u) = url {
+        cfg.ollama.url = u;
+    }
+    // Erst mit Platzhalter verbinden, um die Modelle zu sehen.
+    let probe = llm::ollama::OllamaProvider::new(&cfg.ollama.url, "-", DEFAULT_TIMEOUT)?;
+    let models = probe.list_models()?;
+    if models.is_empty() {
+        bail!("Ollama läuft, hat aber keine Modelle – z.B. `ollama pull qwen3:8b`");
+    }
+    println!("Modelle in Ollama:");
+    for m in &models {
+        println!("  {}  ({})", m.name, human_size(m.size));
+    }
+    let chosen = match model {
+        Some(m) => {
+            if !models.iter().any(|x| x.name == m) {
+                bail!("Modell „{m}“ ist nicht in Ollama – erst `ollama pull {m}`");
+            }
+            m
+        }
+        None => PREFERRED
+            .iter()
+            .find(|p| models.iter().any(|m| m.name == **p))
+            .map(|p| p.to_string())
+            .unwrap_or_else(|| models[0].name.clone()),
+    };
+    cfg.ollama.model = Some(chosen);
+    cfg.provider = ProviderChoice::Ollama;
+    let p = cfg.ollama()?;
+    cfg.save(data_dir)?;
+    println!("\nKI: {}", p.name());
+    if p.locality() == Locality::Cloud {
+        println!("Achtung: Ollama läuft nicht auf diesem Rechner, es gilt als Cloud-KI.");
+    }
+    println!("Test: learnbro ai ask \"Erkläre OPC UA in einem Satz.\"");
+    Ok(())
+}
+
+fn setup_claude(data_dir: &Path, model: String, effort: String) -> Result<()> {
+    if !claude::EFFORTS.contains(&effort.as_str()) {
+        bail!(
+            "effort „{effort}“ unbekannt, erlaubt: {}",
+            claude::EFFORTS.join(", ")
+        );
+    }
+    println!("Claude-API-Key (aus der Claude Console, beginnt mit sk-ant-). Er wird im");
+    println!("Schlüsselbund gespeichert, nie in Dateien. Abrechnung pro Anfrage.");
+    let key = Secret::new(
+        rpassword::prompt_password("API-Key: ")
+            .context("Key-Eingabe braucht ein Terminal")?
+            .trim()
+            .to_string(),
+    );
+    if key.expose().is_empty() {
+        bail!("API-Key ist leer");
+    }
+    KeyringStore.set(claude::KEYRING_KEY, &key)?;
+    let mut cfg = AiConfig::load(data_dir)?;
+    cfg.claude.model = model;
+    cfg.claude.effort = effort;
+    cfg.provider = ProviderChoice::Claude;
+    let p = cfg.provider(&KeyringStore)?;
+    cfg.save(data_dir)?;
+    println!("KI: {}", p.name());
+    println!("Hinweis: Material eines Fachs geht erst an Claude, wenn du es erlaubst:");
+    println!("  learnbro ai allow-cloud <FACH>");
+    Ok(())
+}
+
+fn status(data_dir: &Path) -> Result<()> {
+    let cfg = AiConfig::load(data_dir)?;
+    let active = match cfg.provider {
+        ProviderChoice::Ollama => "Ollama",
+        ProviderChoice::Claude => "Claude",
+    };
+    println!("Aktiv: {active}");
+    match cfg.ollama.model.as_deref() {
+        Some(m) => println!("Ollama: {} – Modell {m}", cfg.ollama.url),
+        None => println!("Ollama: {} – noch kein Modell gewählt", cfg.ollama.url),
+    }
+    let probe = llm::ollama::OllamaProvider::new(&cfg.ollama.url, "-", DEFAULT_TIMEOUT)?;
+    match probe.list_models() {
+        Ok(ms) => println!(
+            "        erreichbar, Modelle: {}",
+            ms.iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Err(e) => println!("        {e}"),
+    }
+    let has_key = KeyringStore
+        .get(claude::KEYRING_KEY)
+        .ok()
+        .flatten()
+        .is_some();
+    println!(
+        "Claude: {} (effort {}) – API-Key {}",
+        cfg.claude.model,
+        cfg.claude.effort,
+        if has_key { "gespeichert" } else { "fehlt" }
+    );
+    let db = open_db(data_dir)?;
+    let subjects = db.list_subjects()?;
+    if !subjects.is_empty() {
+        println!("\nCloud-KI pro Fach:");
+        for s in subjects {
+            let ok = db.cloud_ai_allowed(&s.id)?;
+            println!("  {}: {}", s.name, if ok { "erlaubt" } else { "nur lokal" });
+        }
+    }
+    Ok(())
+}
+
+fn ask(data_dir: &Path, prompt: &str, subject: Option<String>) -> Result<()> {
+    let cfg = AiConfig::load(data_dir)?;
+    let p = cfg.provider(&KeyringStore)?;
+    if let Some(name) = subject {
+        let db = open_db(data_dir)?;
+        let s = db
+            .subject_by_name(&name)?
+            .with_context(|| format!("Fach „{name}“ gibt es nicht"))?;
+        llm::ensure_allowed(&db, &s, p.as_ref())?;
+    }
+    eprintln!("{} denkt nach …", p.name());
+    let resp = p.chat(&ChatRequest::simple(prompt))?;
+    println!("{}", resp.text.trim());
+    if resp.truncated {
+        eprintln!("(Antwort wurde abgeschnitten)");
+    }
+    Ok(())
+}
+
+fn set_cloud(data_dir: &Path, name: &str, allowed: bool) -> Result<()> {
+    let db = open_db(data_dir)?;
+    let s = db
+        .subject_by_name(name)?
+        .with_context(|| format!("Fach „{name}“ gibt es nicht"))?;
+    db.set_cloud_ai(&s.id, allowed)?;
+    if allowed {
+        println!(
+            "Cloud-KI für {} erlaubt. Textausschnitte aus dem Material dieses Fachs gehen",
+            s.name
+        );
+        println!(
+            "an den gewählten Anbieter (z.B. Anthropic). Zurücknehmen: learnbro ai deny-cloud {}",
+            s.name
+        );
+    } else {
+        println!(
+            "Cloud-KI für {} verboten, es wird nur lokal gearbeitet.",
+            s.name
+        );
+    }
+    Ok(())
+}

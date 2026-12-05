@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod ids;
 pub mod import;
+pub mod llm;
 pub mod model;
 pub mod moodle;
 pub mod parse;

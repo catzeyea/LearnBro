@@ -90,6 +90,17 @@ Es gelten dieselbe Whitelist und dasselbe Größenlimit wie bei Moodle. Versteck
 
 Ein zweiter `import` lädt nur Neues bzw. Geändertes (`--force` lädt alles neu). Dateien liegen unter `files/<fach-id>/<sha256>.<endung>` im Datenordner. Links (Moodle-Modul „URL“) werden nur mit Titel und Adresse gespeichert, nie aufgerufen. Ändert sich eine Datei, werden Fragen, Karten und Lernzettel dazu als veraltet (`stale`) markiert; ihre Quellen bleiben lesbar. Andere Dateitypen (z.B. `.msi`, `.zip`) und Dateien über 50 MB (`--max-mb`) werden mit Grund als übersprungen vermerkt und nicht heruntergeladen.
 
+KI einrichten (lokal über [Ollama](https://ollama.com) oder Claude-API):
+
+```fish
+learnbro ai setup ollama                 # nimmt gpt-oss:20b, falls vorhanden (--model wählt ein anderes)
+learnbro ai ask "Erkläre OPC UA in einem Satz."
+learnbro ai status                       # Anbieter, Modelle, Cloud-Erlaubnis pro Fach
+learnbro ai setup claude                 # optional: fragt nach dem API-Key (Schlüsselbund)
+learnbro ai use ollama                   # zurück zur lokalen KI
+learnbro ai allow-cloud LF7              # Material von LF7 darf an Cloud-KI gehen (Standard: nein)
+```
+
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 
 Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.
@@ -99,5 +110,5 @@ Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <
 - Jeder Nutzer meldet sich mit **seinem eigenen** Account an. Daten bleiben lokal auf dem Gerät, es gibt keinen zentralen Server.
 - Gespeichert wird nur der Moodle-Token, und zwar im Schlüsselbund des Betriebssystems. Das Passwort wird nie gespeichert.
 - LearnBro ruft bei Moodle nur eine feste Liste **lesender** API-Funktionen auf.
-- Bei Cloud-KI gehen Textausschnitte des Materials an den Anbieter. Lokale KI (Ollama) vermeidet das.
+- Bei Cloud-KI gehen Textausschnitte des Materials an den Anbieter. Lokale KI (Ollama) vermeidet das. Pro Fach ist Cloud-KI deshalb aus, bis man sie mit `learnbro ai allow-cloud <FACH>` erlaubt. Der Claude-API-Key liegt nur im Schlüsselbund.
 - Niemals Tokens, Passwörter oder echte Moodle-Rohdaten committen (`fixtures/raw/` ist gitignored).
