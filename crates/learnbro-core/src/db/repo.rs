@@ -379,6 +379,31 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Ein Chunk (auch ersetzte) samt Titel seines Items.
+    pub fn chunk_with_title(&self, chunk_id: &str) -> Result<Option<(Chunk, String)>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT c.id, c.item_id, c.ordinal, c.text, c.page_from, c.page_to, i.title
+                 FROM chunks c JOIN items i ON i.id = c.item_id WHERE c.id = ?1",
+                [chunk_id],
+                |r| {
+                    Ok((
+                        Chunk {
+                            id: r.get(0)?,
+                            item_id: r.get(1)?,
+                            ordinal: r.get(2)?,
+                            text: r.get(3)?,
+                            page_from: r.get(4)?,
+                            page_to: r.get(5)?,
+                        },
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .optional()?)
+    }
+
     // ---------- Questions ----------
 
     /// Speichert eine Frage samt Quellen. Ohne Quelle: Fehler, nichts gespeichert.
@@ -514,6 +539,18 @@ impl Db {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Lernzettel eines Fachs (neueste zuerst): (id, Titel, erstellt, stale).
+    pub fn list_study_sheets(&self, subject_id: &str) -> Result<Vec<(String, String, i64, bool)>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, title, created_at, stale FROM study_sheets
+             WHERE subject_id = ?1 ORDER BY created_at DESC, rowid DESC",
+        )?;
+        let rows = st.query_map([subject_id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? == 1))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Lädt einen Lernzettel samt Abschnitten und Quellen.
