@@ -382,7 +382,11 @@ fn moodle_course_import_end_to_end() {
             {"id": 15, "name": "Synth-Doku", "modname": "url", "contents": [
                 {"type": "url", "filename": "Synth-Doku", "filepath": null, "filesize": 0,
                  "fileurl": "https://example.org/synth-doku", "timemodified": 1700000001}]},
-            {"id": 14, "name": "Abgabe 1", "modname": "assign", "contents": []}
+            {"id": 14, "name": "Abgabe 1", "modname": "assign", "contents": []},
+            {"id": 16, "name": "Textfeld", "modname": "label",
+             "description": "<div class=\"no-overflow\"><hr></div>"},
+            {"id": 17, "name": "\nSynth Software", "modname": "label",
+             "description": "<div class=\"no-overflow\"><hr>\n<strong>Synth Software</strong></div>"}
         ]},
         {"id": 2, "name": "Leer", "modules": []}
     ]);
@@ -443,6 +447,15 @@ fn moodle_course_import_end_to_end() {
     assert_eq!(
         r.ignored,
         vec!["url: Linksammlung (keine Adresse)".to_string()]
+    );
+    // Label mit Text → Item text, Trennlinie ohne Text taucht nicht auf
+    assert_eq!(outcome_of(&r, "Synth Software").kind, ItemKind::Text);
+    assert_eq!(
+        r.entries
+            .iter()
+            .filter(|e| e.kind == ItemKind::Text)
+            .count(),
+        1
     );
     // Link gespeichert, nie abgerufen (example.org ist kein Mock)
     assert_eq!(outcome_of(&r, "Synth-Doku").outcome, Outcome::New);

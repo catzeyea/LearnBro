@@ -10,8 +10,12 @@
 //! (https://github.com/moodle/moodle/blob/main/mod/url/lib.php). Die Adresse
 //! wird nie abgerufen und bekommt kein Token.
 //!
-//! Alle anderen Modularten (label, forum, page, ...) werden vorerst nur
-//! im Bericht als „ignoriert“ aufgeführt (siehe #4 und #7).
+//! `label`-Module (Text- und Medienfeld) haben ihren Text als HTML in
+//! `modules[].description` (an LF7 bestätigt, #4) und kein `timemodified`.
+//! Labels ohne Text (nur Trennlinien o.ä.) werden still ausgelassen.
+//!
+//! Alle anderen Modularten (forum, page, book, ...) werden vorerst nur
+//! im Bericht als „ignoriert“ aufgeführt (siehe #7).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,6 +24,7 @@ use super::{Listing, MaterialSource, RemoteEntry, RemoteFile, RemoteLink, Remote
 use crate::error::Result;
 use crate::model::{ItemKind, Source, SourceType};
 use crate::moodle::{Download, MoodleClient};
+use crate::parse::html::html_to_text;
 
 /// Ein Moodle-Kurs als Quelle.
 pub struct MoodleSource<'a> {
@@ -94,6 +99,26 @@ impl MaterialSource for MoodleSource<'_> {
                             }
                             None => listing.ignored.push(format!("url: {name} (keine Adresse)")),
                         }
+                    }
+                    "label" => {
+                        let html = m.description.clone().unwrap_or_default();
+                        let text = html_to_text(&html);
+                        let text = text.trim();
+                        if text.is_empty() {
+                            continue;
+                        }
+                        let title = match name.trim() {
+                            "" | "Textfeld" => text.lines().next().unwrap_or(text).trim(),
+                            t => t,
+                        };
+                        listing.entries.push(RemoteEntry::Text(RemoteText {
+                            remote_id: format!("cm{}", m.id),
+                            title: title.chars().take(80).collect(),
+                            section: s.name.clone(),
+                            kind: ItemKind::Text,
+                            html,
+                            modified: None,
+                        }));
                     }
                     "assign" => {
                         assign_sections.insert(m.id, s.name.clone());

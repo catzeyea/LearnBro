@@ -25,7 +25,7 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 - LF7-Kurs: 4 PDFs, 1 DOCX, 5 Aufgaben (`assign`, Text in der Aufgabe), Links, Labels, Foren; dazu `.msi` (18 MB) und `.zip` (12 MB), die nicht brauchbar sind. Mehrere Abschnitte leer. Teams-Material wird deshalb wichtig.
 - LearnBro ruft `server.php` per **POST** auf (Token im Body statt in der URL). An der echten Instanz bestätigt (Dez. 2026: login, courses, contents, download).
 - Datei-Downloads folgen keinen Weiterleitungen (Token-Schutz). Beim Test mit LF7 (Kurs 4052) gab es keine Weiterleitung.
-- Noch offen: wo der `label`-Text steht (vermutlich `description`), Zuverlässigkeit von `timemodified`.
+- `label`-Text steht in `modules[].description` (HTML), Labels haben kein `timemodified` (bestätigt an LF7, #4). Offen: Zuverlässigkeit von `timemodified` bei Dateien.
 
 ## Module (austauschbar)
 Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings) · LLM-Provider · Hardware-Check · Chat (RAG) · Generator (Lernzettel, Aufgaben, Prüfungen) · Active Recall (Scheduler) · Transport
@@ -54,11 +54,11 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 
 ## Importer-Regeln
 - Datei-Whitelist (pdf, docx, pptx, txt, md, odt) und Größenlimit. Alles andere → `skipped` mit Grund.
-- `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (Feld prüfen), Foren vorerst überspringen.
+- `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (`description`), Foren vorerst überspringen.
 - Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
 
 ## Import und Parser (Stand Dez. 2026)
-- `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`, Links aus `url` (Item `link` mit `items.url`, Feld `contents[].fileurl` bei `type = "url"`, siehe [`url_export_contents`](https://github.com/moodle/moodle/blob/main/mod/url/lib.php)). Andere Modularten nur im Bericht als „ignoriert“ (`label` wartet auf #4).
+- `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`, Links aus `url` (Item `link` mit `items.url`, Feld `contents[].fileurl` bei `type = "url"`, siehe [`url_export_contents`](https://github.com/moodle/moodle/blob/main/mod/url/lib.php)). Labels (`label`) als Item `text` aus `modules[].description` (HTML, an LF7 bestätigt; leere Labels wie Trennlinien werden ausgelassen). Andere Modularten nur im Bericht als „ignoriert“.
 - `learnbro import file <pfad> --subject <fach> [--kind file|exam]`: Datei oder Ordner (rekursiv, ohne versteckte Dateien und Symlinks). Quelle `src_upload_local`, Kennung = absoluter Pfad.
 - Geänderte Datei: alte Chunks ohne Abgeleitetes werden gelöscht, zitierte Chunks bleiben als `superseded` erhalten und das Abgeleitete (Fragen, Karten, Lernzettel) wird `stale` (Migration 0002).
 - Unverändert = gleiches `timemodified` und Datei liegt lokal → kein Download. Sonst Download und SHA-256-Vergleich. Ablage `files/<fach-id>/<sha256>.<endung>`.
