@@ -1,0 +1,118 @@
+//! KI-Einstellungen im Datenordner (`ai.json`). Enthält **nie** den API-Key,
+//! der liegt im Schlüsselbund ([`super::claude::KEYRING_KEY`]).
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::claude::{self, ClaudeProvider};
+use super::ollama::{self, OllamaProvider};
+use super::{LlmProvider, DEFAULT_TIMEOUT};
+use crate::error::{Error, Result};
+use crate::moodle::token_store::TokenStore;
+
+pub const CONFIG_FILE: &str = "ai.json";
+
+/// Welcher Anbieter benutzt wird.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderChoice {
+    #[default]
+    Ollama,
+    Claude,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OllamaSettings {
+    pub url: String,
+    /// Noch nicht gewählt: `None`.
+    pub model: Option<String>,
+}
+
+impl Default for OllamaSettings {
+    fn default() -> Self {
+        Self {
+            url: ollama::DEFAULT_URL.into(),
+            model: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaudeSettings {
+    pub model: String,
+    pub effort: String,
+}
+
+impl Default for ClaudeSettings {
+    fn default() -> Self {
+        Self {
+            model: claude::DEFAULT_MODEL.into(),
+            effort: claude::DEFAULT_EFFORT.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AiConfig {
+    pub provider: ProviderChoice,
+    pub ollama: OllamaSettings,
+    pub claude: ClaudeSettings,
+}
+
+pub fn config_path(data_dir: &Path) -> PathBuf {
+    data_dir.join(CONFIG_FILE)
+}
+
+impl AiConfig {
+    /// Lädt `ai.json`, sonst Standardwerte (Ollama lokal).
+    pub fn load(data_dir: &Path) -> Result<Self> {
+        let p = config_path(data_dir);
+        if !p.exists() {
+            return Ok(Self::default());
+        }
+        let s = std::fs::read_to_string(&p)?;
+        serde_json::from_str(&s)
+            .map_err(|e| Error::InvalidInput(format!("{} ist ungültig: {e}", p.display())))
+    }
+
+    pub fn save(&self, data_dir: &Path) -> Result<()> {
+        std::fs::create_dir_all(data_dir)?;
+        let s =
+            serde_json::to_string_pretty(self).map_err(|e| Error::InvalidInput(e.to_string()))?;
+        std::fs::write(config_path(data_dir), s)?;
+        Ok(())
+    }
+
+    /// Ollama-Anbindung nach diesen Einstellungen.
+    pub fn ollama(&self) -> Result<OllamaProvider> {
+        let model = self.ollama.model.as_deref().ok_or_else(|| {
+            Error::InvalidInput(
+                "kein Ollama-Modell gewählt – `learnbro ai setup ollama` ausführen".into(),
+            )
+        })?;
+        OllamaProvider::new(&self.ollama.url, model, DEFAULT_TIMEOUT)
+    }
+
+    /// Den gewählten Anbieter bauen. Für Claude wird der Key aus `store` gelesen.
+    pub fn provider(&self, store: &dyn TokenStore) -> Result<Box<dyn LlmProvider>> {
+        match self.provider {
+            ProviderChoice::Ollama => Ok(Box::new(self.ollama()?)),
+            ProviderChoice::Claude => {
+                let key = store.get(claude::KEYRING_KEY)?.ok_or_else(|| {
+                    Error::InvalidInput(
+                        "kein Claude-API-Key gespeichert – `learnbro ai setup claude` ausführen"
+                            .into(),
+                    )
+                })?;
+                Ok(Box::new(ClaudeProvider::new(
+                    key,
+                    &self.claude.model,
+                    &self.claude.effort,
+                    DEFAULT_TIMEOUT,
+                )?))
+            }
+        }
+    }
+}

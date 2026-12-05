@@ -65,6 +65,12 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Parser (vorläufig, bis #11 entschieden ist): PDF über `pdf-extract` 0.12 (seitenweise, Paniken werden abgefangen), DOCX über `zip` + `quick-xml` (`word/document.xml`), TXT/MD direkt. PPTX/ODT: nur Download, Status `new`.
 - Chunking vorläufig (#12): Absätze bis ca. 1200 Zeichen, max. 2000, mit Seitenbereich. PDF ohne Text (Scan) → Status `error` „kein Text gefunden“.
 
+## KI-Anbindung (Stand Dez. 2026)
+- Trait `LlmProvider` (`chat`, `chat_json` mit JSON Schema), Streaming folgt mit dem Fach-Chat (P6).
+- Ollama: `POST /api/chat` (`stream: false`, `format` = Schema), `GET /api/tags` ([API-Doku](https://github.com/ollama/ollama/blob/main/docs/api.md)). Nicht-lokale Ollama-Adressen gelten als Cloud.
+- Claude: `POST /v1/messages`, `anthropic-version: 2026-10-21`, `output_config.format`/`effort` (Standard `claude-opus-5-5`, effort `high`), bei Ablehnung serverseitiger Fallback (`fallbacks: "default"`). Key nur im Schlüsselbund (`anthropic:api-key`).
+- Einstellungen in `ai.json` im Datenordner (ohne Key). Cloud-KI pro Fach: Spalte `subjects.cloud_ai` (Migration 0003, Standard aus), geprüft von `llm::ensure_allowed`.
+
 ## Qualität generierter Inhalte
 - Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.
 - Generieren → Kritik → Überarbeiten (https://arxiv.org/abs/2508.08314v1). Kleine Modelle machen mehr Fehler (https://arxiv.org/pdf/2506.12066).

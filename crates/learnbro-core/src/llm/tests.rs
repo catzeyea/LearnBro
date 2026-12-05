@@ -1,0 +1,311 @@
+//! Tests der KI-Anbindung gegen Mock-Server. Alle Daten SYNTHETISCH, keine
+//! echten Zugriffe.
+
+use std::time::Duration;
+
+use mockito::{Matcher, Server};
+use serde_json::json;
+
+use super::claude::ClaudeProvider;
+use super::config::{AiConfig, ProviderChoice};
+use super::ollama::{is_loopback, parse_url, OllamaProvider};
+use super::*;
+use crate::moodle::token_store::{MemoryTokenStore, TokenStore};
+use crate::secret::Secret;
+
+const KEY: &str = "sk-ant-SYNTH-test-key-0123456789";
+const T: Duration = Duration::from_secs(5);
+
+fn schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"antwort": {"type": "string"}},
+        "required": ["antwort"],
+        "additionalProperties": false
+    })
+}
+
+// ---------- Ollama ----------
+
+#[test]
+fn ollama_chat_sends_system_schema_and_parses_json() {
+    let mut server = Server::new();
+    let m = server
+        .mock("POST", "/api/chat")
+        .match_body(Matcher::PartialJson(json!({
+            "model": "synth-model:1b",
+            "stream": false,
+            "messages": [
+                {"role": "system", "content": "Du bist ein Lehrer."},
+                {"role": "user", "content": "Was ist OPC UA?"}
+            ],
+            "format": schema()
+        })))
+        .with_status(200)
+        .with_body(
+            json!({
+                "model": "synth-model:1b",
+                "message": {"role": "assistant", "content": "{\"antwort\": \"Ein Standard\"}"},
+                "done": true,
+                "done_reason": "stop"
+            })
+            .to_string(),
+        )
+        .create();
+    let p = OllamaProvider::new(&server.url(), "synth-model:1b", T).unwrap();
+    let req = ChatRequest {
+        system: Some("Du bist ein Lehrer.".into()),
+        messages: vec![ChatMessage::user("Was ist OPC UA?")],
+        json_schema: None,
+    };
+    let v = p.chat_json(&req, &schema()).unwrap();
+    assert_eq!(v["antwort"], "Ein Standard");
+    m.assert();
+}
+
+#[test]
+fn ollama_reports_errors_and_truncation() {
+    let mut server = Server::new();
+    server
+        .mock("POST", "/api/chat")
+        .with_status(404)
+        .with_body(r#"{"error":"model 'fehlt:1b' not found"}"#)
+        .create();
+    let p = OllamaProvider::new(&server.url(), "fehlt:1b", T).unwrap();
+    let err = p
+        .chat(&ChatRequest::simple("Hallo"))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("not found"), "{err}");
+
+    let mut server = Server::new();
+    server
+        .mock("POST", "/api/chat")
+        .with_body(r#"{"model":"m","message":{"role":"assistant","content":"{\"antw"},"done":true,"done_reason":"length"}"#)
+        .create();
+    let p = OllamaProvider::new(&server.url(), "m", T).unwrap();
+    assert!(p.chat(&ChatRequest::simple("x")).unwrap().truncated);
+    assert!(p.chat_json(&ChatRequest::simple("x"), &schema()).is_err());
+}
+
+#[test]
+fn ollama_lists_models() {
+    let mut server = Server::new();
+    server
+        .mock("GET", "/api/tags")
+        .with_body(r#"{"models":[{"name":"synth-a:8b","size":5200000000,"details":{}},{"name":"synth-b:20b","size":13000000000}]}"#)
+        .create();
+    let p = OllamaProvider::new(&server.url(), "synth-a:8b", T).unwrap();
+    let names: Vec<_> = p
+        .list_models()
+        .unwrap()
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(names, ["synth-a:8b", "synth-b:20b"]);
+}
+
+#[test]
+fn ollama_unreachable_is_a_clear_error() {
+    // Port 9 (discard) auf localhost: hier läuft kein Ollama.
+    let p = OllamaProvider::new("http://127.0.0.1:9", "m", Duration::from_secs(2)).unwrap();
+    let err = p.list_models().unwrap_err().to_string();
+    assert!(err.contains("nicht erreichbar"), "{err}");
+}
+
+#[test]
+fn ollama_locality_depends_on_host() {
+    for (url, local) in [
+        ("http://localhost:11434", true),
+        ("http://127.0.0.1:11434", true),
+        ("http://[::1]:11434", true),
+        ("http://192.168.1.20:11434", false),
+        ("https://ollama.example.org", false),
+    ] {
+        assert_eq!(is_loopback(&parse_url(url).unwrap()), local, "{url}");
+    }
+    let remote = OllamaProvider::new("http://192.168.1.20:11434", "m", T).unwrap();
+    assert_eq!(remote.locality(), Locality::Cloud);
+    assert!(parse_url("ftp://localhost").is_err());
+}
+
+// ---------- Claude ----------
+
+fn claude(server: &Server) -> ClaudeProvider {
+    ClaudeProvider::with_base(
+        &server.url(),
+        Secret::new(KEY.into()),
+        "claude-opus-5-5",
+        "high",
+        T,
+    )
+    .unwrap()
+}
+
+#[test]
+fn claude_request_shape_and_text_blocks() {
+    let mut server = Server::new();
+    let m = server
+        .mock("POST", "/v1/messages")
+        .match_header("x-api-key", KEY)
+        .match_header("anthropic-version", "2026-10-21")
+        .match_header("anthropic-beta", "server-side-fallback-2026-07-01")
+        .match_body(Matcher::PartialJson(json!({
+            "model": "claude-opus-5-5",
+            "system": "Du bist ein Lehrer.",
+            "messages": [{"role": "user", "content": "Frage (synthetisch)"}],
+            "output_config": {
+                "effort": "high",
+                "format": {"type": "json_schema", "schema": schema()}
+            },
+            "fallbacks": "default"
+        })))
+        .with_status(200)
+        .with_body(
+            json!({
+                "model": "claude-opus-5-5",
+                "stop_reason": "end_turn",
+                "content": [
+                    {"type": "thinking", "thinking": ""},
+                    {"type": "text", "text": "{\"antwort\":"},
+                    {"type": "text", "text": " \"Synthetisch\"}"}
+                ]
+            })
+            .to_string(),
+        )
+        .create();
+    let p = claude(&server);
+    assert_eq!(p.locality(), Locality::Cloud);
+    let req = ChatRequest {
+        system: Some("Du bist ein Lehrer.".into()),
+        messages: vec![ChatMessage::user("Frage (synthetisch)")],
+        json_schema: None,
+    };
+    let v = p.chat_json(&req, &schema()).unwrap();
+    assert_eq!(v["antwort"], "Synthetisch");
+    m.assert();
+}
+
+#[test]
+fn claude_errors_never_contain_the_key() {
+    let mut server = Server::new();
+    server
+        .mock("POST", "/v1/messages")
+        .with_status(401)
+        .with_body(
+            json!({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
+                .to_string(),
+        )
+        .create();
+    let err = claude(&server)
+        .chat(&ChatRequest::simple("x"))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("401") && err.contains("authentication_error"),
+        "{err}"
+    );
+    assert!(!err.contains(KEY));
+    // Auch Debug-Ausgaben enthalten den Key nicht.
+    let p = claude(&server);
+    assert!(!format!("{:?}", p.name()).contains(KEY));
+}
+
+#[test]
+fn claude_refusal_is_an_error() {
+    let mut server = Server::new();
+    server
+        .mock("POST", "/v1/messages")
+        .with_body(
+            json!({"model": "claude-opus-5-5", "stop_reason": "refusal",
+                   "stop_details": {"type": "refusal", "category": "cyber"}, "content": []})
+            .to_string(),
+        )
+        .create();
+    let err = claude(&server)
+        .chat(&ChatRequest::simple("x"))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("abgelehnt") && err.contains("cyber"), "{err}");
+}
+
+#[test]
+fn claude_without_fallback_model_sends_no_beta() {
+    let mut server = Server::new();
+    let m = server
+        .mock("POST", "/v1/messages")
+        .match_header("anthropic-beta", Matcher::Missing)
+        .with_body(r#"{"model":"claude-haiku-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"OK"}]}"#)
+        .create();
+    let p = ClaudeProvider::with_base(
+        &server.url(),
+        Secret::new(KEY.into()),
+        "claude-haiku-5-5",
+        "low",
+        T,
+    )
+    .unwrap();
+    assert_eq!(p.chat(&ChatRequest::simple("x")).unwrap().text, "OK");
+    m.assert();
+    assert!(
+        ClaudeProvider::with_base(&server.url(), Secret::new(KEY.into()), "m", "extrem", T)
+            .is_err()
+    );
+    assert!(
+        ClaudeProvider::with_base(&server.url(), Secret::new(" ".into()), "m", "low", T).is_err()
+    );
+}
+
+// ---------- Einstellungen und Datenschutz ----------
+
+#[test]
+fn config_roundtrip_has_no_secret_and_builds_provider() {
+    let dir = std::env::temp_dir().join(crate::ids::new_id("lbai"));
+    let mut cfg = AiConfig::load(&dir).unwrap();
+    assert_eq!(cfg.provider, ProviderChoice::Ollama);
+    let store = MemoryTokenStore::default();
+    // Ohne Modell: klare Meldung
+    assert!(cfg.provider(&store).is_err());
+    cfg.ollama.model = Some("synth:8b".into());
+    assert_eq!(cfg.provider(&store).unwrap().locality(), Locality::Local);
+
+    cfg.provider = ProviderChoice::Claude;
+    assert!(cfg.provider(&store).is_err());
+    store
+        .set(claude::KEYRING_KEY, &Secret::new(KEY.into()))
+        .unwrap();
+    assert_eq!(cfg.provider(&store).unwrap().locality(), Locality::Cloud);
+    cfg.save(&dir).unwrap();
+    let saved = std::fs::read_to_string(config::config_path(&dir)).unwrap();
+    assert!(!saved.contains(KEY));
+    assert_eq!(AiConfig::load(&dir).unwrap(), cfg);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+struct FakeCloud;
+impl LlmProvider for FakeCloud {
+    fn name(&self) -> String {
+        "Fake".into()
+    }
+    fn locality(&self) -> Locality {
+        Locality::Cloud
+    }
+    fn chat(&self, _: &ChatRequest) -> Result<ChatResponse> {
+        unreachable!()
+    }
+}
+
+#[test]
+fn cloud_needs_permission_per_subject() {
+    let db = Db::open_in_memory().unwrap();
+    let lf7 = db.create_subject("LF7").unwrap();
+    let local = OllamaProvider::new("http://localhost:11434", "m", T).unwrap();
+    assert!(ensure_allowed(&db, &lf7, &local).is_ok());
+    let err = ensure_allowed(&db, &lf7, &FakeCloud).unwrap_err();
+    assert!(matches!(err, Error::CloudNotAllowed(_)));
+    db.set_cloud_ai(&lf7.id, true).unwrap();
+    assert!(ensure_allowed(&db, &lf7, &FakeCloud).is_ok());
+    db.set_cloud_ai(&lf7.id, false).unwrap();
+    assert!(ensure_allowed(&db, &lf7, &FakeCloud).is_err());
+    assert!(db.set_cloud_ai("sub_gibtsnicht", true).is_err());
+}

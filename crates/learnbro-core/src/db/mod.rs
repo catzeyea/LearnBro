@@ -24,6 +24,7 @@ use crate::error::{Error, Result};
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_init.sql"),
     include_str!("migrations/0002_links_superseded.sql"),
+    include_str!("migrations/0003_cloud_ai.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

@@ -1,0 +1,165 @@
+//! KI-Anbindung (P5): austauschbare Sprachmodelle hinter [`LlmProvider`].
+//!
+//! Implementierungen:
+//! - [`ollama::OllamaProvider`]: lokal über die Ollama-HTTP-API
+//!   (https://github.com/ollama/ollama/blob/main/docs/api.md).
+//! - [`claude::ClaudeProvider`]: Claude über die Messages-API
+//!   (https://platform.claude.com/docs/en/api/messages), API-Key als
+//!   [`Secret`](crate::Secret) im Schlüsselbund.
+//!
+//! Datenschutz (#34): Bei Cloud-KI gehen Textausschnitte des Materials an den
+//! Anbieter. Pro Fach ist Cloud-KI deshalb standardmäßig aus und muss
+//! ausdrücklich erlaubt werden ([`Db::set_cloud_ai`]). [`ensure_allowed`] prüft
+//! das vor jedem Aufruf mit Material eines Fachs.
+//!
+//! Streaming kommt mit dem Fach-Chat (P6).
+
+pub mod claude;
+pub mod config;
+pub mod ollama;
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::db::Db;
+use crate::error::{Error, Result};
+use crate::model::Subject;
+
+/// Rolle einer Nachricht.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    User,
+    Assistant,
+}
+
+/// Eine Nachricht im Gespräch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatMessage {
+    pub role: Role,
+    pub content: String,
+}
+
+impl ChatMessage {
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::User,
+            content: content.into(),
+        }
+    }
+}
+
+/// Anfrage an ein Sprachmodell.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChatRequest {
+    /// Systemanweisung (Rolle, Regeln).
+    pub system: Option<String>,
+    pub messages: Vec<ChatMessage>,
+    /// Antwort als JSON nach diesem Schema (JSON Schema, Objekte mit
+    /// `additionalProperties: false`).
+    pub json_schema: Option<Value>,
+}
+
+impl ChatRequest {
+    /// Einzelne Frage ohne Systemanweisung.
+    pub fn simple(prompt: impl Into<String>) -> Self {
+        Self {
+            system: None,
+            messages: vec![ChatMessage::user(prompt)],
+            json_schema: None,
+        }
+    }
+}
+
+/// Antwort eines Sprachmodells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatResponse {
+    pub text: String,
+    /// Modell, das tatsächlich geantwortet hat.
+    pub model: String,
+    /// Antwort wurde wegen des Längenlimits abgeschnitten.
+    pub truncated: bool,
+}
+
+/// Wo das Modell läuft – entscheidet über den Datenschutz-Check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Locality {
+    /// Auf diesem Rechner, nichts verlässt das Gerät.
+    Local,
+    /// Bei einem Anbieter bzw. auf einem anderen Rechner.
+    Cloud,
+}
+
+/// Ein Sprachmodell.
+pub trait LlmProvider {
+    /// Anzeigename, z.B. `Ollama (gpt-oss:20b)`.
+    fn name(&self) -> String;
+    fn locality(&self) -> Locality;
+    /// Eine Antwort erzeugen.
+    fn chat(&self, req: &ChatRequest) -> Result<ChatResponse>;
+
+    /// Antwort als JSON nach `schema` erzeugen und parsen.
+    fn chat_json(&self, req: &ChatRequest, schema: &Value) -> Result<Value> {
+        let mut req = req.clone();
+        req.json_schema = Some(schema.clone());
+        let resp = self.chat(&req)?;
+        if resp.truncated {
+            return Err(Error::Llm(
+                "Antwort wurde abgeschnitten (Längenlimit), JSON unvollständig".into(),
+            ));
+        }
+        serde_json::from_str(resp.text.trim())
+            .map_err(|e| Error::Llm(format!("Antwort ist kein gültiges JSON: {e}")))
+    }
+}
+
+/// Prüft, ob Material von `subject` an `provider` gehen darf.
+/// Lokale Modelle dürfen immer, Cloud nur mit Erlaubnis für das Fach.
+pub fn ensure_allowed(db: &Db, subject: &Subject, provider: &dyn LlmProvider) -> Result<()> {
+    if provider.locality() == Locality::Local || db.cloud_ai_allowed(&subject.id)? {
+        return Ok(());
+    }
+    Err(Error::CloudNotAllowed(subject.name.clone()))
+}
+
+/// Zeitlimit für KI-Anfragen. Lokale Modelle brauchen bei langen Texten
+/// mehrere Minuten.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Größte akzeptierte Antwort (Bytes).
+const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// HTTP-Client. `env_proxy = false` für Verbindungen zu diesem Rechner, damit
+/// ein System-Proxy lokale Anfragen nicht umleitet.
+fn agent(timeout: Duration, env_proxy: bool) -> ureq::Agent {
+    let mut b = ureq::Agent::config_builder()
+        .user_agent(concat!("LearnBro/", env!("CARGO_PKG_VERSION")))
+        .timeout_global(Some(timeout))
+        .http_status_as_error(false)
+        .max_redirects(0);
+    if !env_proxy {
+        b = b.proxy(None);
+    }
+    b.build().into()
+}
+
+fn http_err(e: ureq::Error) -> Error {
+    Error::Http(crate::redact::redact(&e.to_string()))
+}
+
+/// Liest eine JSON-Antwort (auch bei Fehlerstatus) und gibt Status + JSON zurück.
+fn read_json(mut resp: ureq::http::Response<ureq::Body>) -> Result<(u16, Option<Value>)> {
+    let status = resp.status().as_u16();
+    let body = resp
+        .body_mut()
+        .with_config()
+        .limit(MAX_RESPONSE_BYTES)
+        .read_to_vec()
+        .map_err(http_err)?;
+    Ok((status, serde_json::from_slice(&body).ok()))
+}
+
+#[cfg(test)]
+mod tests;

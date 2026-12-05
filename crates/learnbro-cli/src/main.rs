@@ -4,6 +4,7 @@
 //! Logging mit tracing-subscriber, Level über `RUST_LOG` (Standard: info)
 //! oder `-v`/`-vv`.
 
+mod ai_cmd;
 mod import_cmd;
 mod moodle_cmd;
 
@@ -46,6 +47,9 @@ enum Command {
     /// Material importieren (Dateien holen und Text auslesen)
     #[command(subcommand)]
     Import(import_cmd::ImportCommand),
+    /// KI einrichten und testen (Ollama lokal oder Claude-API)
+    #[command(subcommand)]
+    Ai(ai_cmd::AiCommand),
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -115,6 +119,7 @@ fn run() -> Result<()> {
         }
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Ai(cmd)) => ai_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,

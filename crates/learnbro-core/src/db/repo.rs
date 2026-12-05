@@ -176,6 +176,31 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Darf Material dieses Fachs an Cloud-KI gehen? Standard: nein (#34).
+    pub fn cloud_ai_allowed(&self, subject_id: &str) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT cloud_ai FROM subjects WHERE id = ?1",
+                [subject_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .map(|v| v == 1)
+            .ok_or_else(|| Error::NotFound(format!("Fach {subject_id}")))
+    }
+
+    /// Cloud-KI für ein Fach erlauben oder verbieten.
+    pub fn set_cloud_ai(&self, subject_id: &str, allowed: bool) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE subjects SET cloud_ai = ?2 WHERE id = ?1",
+            params![subject_id, allowed as i64],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound(format!("Fach {subject_id}")));
+        }
+        Ok(())
+    }
+
     /// Verknüpft ein Fach mit einem entfernten Objekt (z.B. Moodle-Kurs-ID).
     pub fn add_subject_ref(
         &self,
