@@ -8,6 +8,7 @@ mod ai_cmd;
 mod chat_cmd;
 mod import_cmd;
 mod moodle_cmd;
+mod sheet_cmd;
 
 use std::path::PathBuf;
 
@@ -69,6 +70,9 @@ enum Command {
         #[arg(long, default_value_t = learnbro_core::rag::DEFAULT_K)]
         k: usize,
     },
+    /// Lernzettel erstellen, auflisten und anzeigen (nur aus dem Material, mit Quellen)
+    #[command(subcommand)]
+    Sheet(sheet_cmd::SheetCommand),
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -147,6 +151,7 @@ fn run() -> Result<()> {
             question,
             k,
         }) => chat_cmd::chat(&data_dir()?, &subject, question, k)?,
+        Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,

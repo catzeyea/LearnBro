@@ -66,7 +66,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Chunking vorläufig (#12): Absätze bis ca. 1200 Zeichen, max. 2000, mit Seitenbereich. PDF ohne Text (Scan) → Status `error` „kein Text gefunden“.
 
 ## KI-Anbindung (Stand Dez. 2026)
-- Trait `LlmProvider` (`chat`, `chat_json` mit JSON Schema), Streaming folgt mit dem Fach-Chat (P6).
+- Trait `LlmProvider` (`chat`, `chat_json` mit JSON Schema), Streaming über `chat_stream` (Fach-Chat).
 - Ollama: `POST /api/chat` (`stream: false`, `format` = Schema), `GET /api/tags` ([API-Doku](https://github.com/ollama/ollama/blob/main/docs/api.md)). Nicht-lokale Ollama-Adressen gelten als Cloud.
 - Claude: `POST /v1/messages`, `anthropic-version: 2026-10-21`, `output_config.format`/`effort` (Standard `claude-opus-5-5`, effort `high`), bei Ablehnung serverseitiger Fallback (`fallbacks: "default"`). Key nur im Schlüsselbund (`anthropic:api-key`).
 - Einstellungen in `ai.json` im Datenordner (ohne Key). Cloud-KI pro Fach: Spalte `subjects.cloud_ai` (Migration 0003, Standard aus), geprüft von `llm::ensure_allowed`.
@@ -76,6 +76,12 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Vektoren in sqlite-vec: je Modell ein Raum (`embedding_spaces`, Migration 0004) und eine Tabelle `vec_chunks_<id>` mit `subject_id` als Partitionsschlüssel, Kosinus-Abstand, `+chunk_id` als Hilfsspalte. KNN-Abfrage als `MATERIALIZED`-CTE, weil vec0 keine weiteren Bedingungen auf Hilfsspalten erlaubt.
 - `learnbro index FACH`: nur fehlende Vektoren, entfernt Vektoren zu ersetzten/gelöschten Chunks; `--rebuild` rechnet alles neu.
 - `learnbro chat FACH [FRAGE]`: top-k Chunks (Standard 6) als nummerierte Quellen in die Systemanweisung, Antwort nur aus den Quellen mit `[n]`; zitierte Nummern werden geprüft und als Quellenliste (Datei, Seite) ausgegeben. Antwort wird gestreamt (Ollama NDJSON). Verlauf: letzte 3 Fragen/Antworten.
+
+## Lernzettel (Stand Dez. 2026)
+- Vorlage und Recherche: [LERNZETTEL.md](LERNZETTEL.md) (Überblick, Kernbegriffe, Zusammenhänge, Prüfungsfallen, Merksätze, Selbsttest).
+- `sheet::generate`: Quellen wählen (Thema per Suche mit k=12, ein Eintrag oder das ganze Fach bis 24 000 Zeichen) → Entwurf per `chat_json` → Kritik (`ok`, `problems`) → bei Problemen Überarbeitung.
+- Grounding: Quellennummern werden auf Chunk-IDs abgebildet; Abschnitte ohne gültige Quelle werden verworfen und angezeigt. Bleibt nichts übrig, wird nichts gespeichert.
+- Speicherung in `study_sheets` (vorhandenes Schema, keine Migration). Export als Markdown mit Fußnoten (Datei, Seite). Wird Material ersetzt, wird der Lernzettel `stale` und `sheet list` zeigt „veraltet“.
 
 ## Qualität generierter Inhalte
 - Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.

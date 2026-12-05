@@ -1,0 +1,279 @@
+//! Tests des Lernzettel-Generators mit Fake-Modell. Alle Daten SYNTHETISCH.
+
+use std::cell::RefCell;
+
+use super::*;
+use crate::db::{NewChunk, NewItem};
+use crate::llm::{ChatResponse, Locality};
+use crate::model::{ItemKind, Source as SourceRow, SourceType};
+
+/// Gibt der Reihe nach feste Antworten zurück und merkt sich die Anfragen.
+struct ScriptedLlm {
+    replies: RefCell<Vec<String>>,
+    locality: Locality,
+    seen: RefCell<Vec<ChatRequest>>,
+}
+
+impl ScriptedLlm {
+    fn new(replies: &[&str]) -> Self {
+        Self {
+            replies: RefCell::new(replies.iter().rev().map(|s| s.to_string()).collect()),
+            locality: Locality::Local,
+            seen: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl LlmProvider for ScriptedLlm {
+    fn name(&self) -> String {
+        "Fake".into()
+    }
+    fn locality(&self) -> Locality {
+        self.locality
+    }
+    fn chat(&self, req: &ChatRequest) -> Result<ChatResponse> {
+        self.seen.borrow_mut().push(req.clone());
+        let text = self
+            .replies
+            .borrow_mut()
+            .pop()
+            .expect("mehr Anfragen als Antworten");
+        Ok(ChatResponse {
+            text,
+            model: "fake".into(),
+            truncated: false,
+        })
+    }
+}
+
+fn setup() -> (Db, Subject, String) {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_source(&SourceRow {
+        id: "src_s".into(),
+        source_type: SourceType::Upload,
+        base_url: None,
+        name: "synthetisch".into(),
+    })
+    .unwrap();
+    let subject = db.create_subject("LF7").unwrap();
+    let item = db
+        .upsert_item(&NewItem {
+            subject_id: subject.id.clone(),
+            source_id: "src_s".into(),
+            remote_id: "r1".into(),
+            kind: ItemKind::File,
+            title: "Protokolle.pdf".into(),
+            section: None,
+            mime: None,
+            content_hash: None,
+            remote_modified: None,
+            url: None,
+        })
+        .unwrap();
+    let mut db = db;
+    let chunks = [
+        "OPC UA arbeitet nach dem Client-Server-Prinzip.",
+        "MQTT nutzt einen Broker (Publish/Subscribe).",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, t)| NewChunk {
+        text: t.to_string(),
+        page_from: Some(i as i64 + 1),
+        page_to: Some(i as i64 + 1),
+    })
+    .collect::<Vec<_>>();
+    db.replace_chunks(&item.id, &chunks).unwrap();
+    (db, subject, item.id)
+}
+
+const DRAFT: &str = r#"{"title":"Protokolle","sections":[
+ {"heading":"Überblick","body":"OPC UA ist Client-Server.","sources":[1]},
+ {"heading":"Erfunden","body":"Etwas ohne Quelle.","sources":[]},
+ {"heading":"Falsche Nummer","body":"Quelle 9 gibt es nicht.","sources":[9]},
+ {"heading":"Kernbegriffe","body":"- Broker: Vermittler bei MQTT","sources":[2,2,1]}
+]}"#;
+
+fn run(
+    db: &mut Db,
+    s: &Subject,
+    m: &ScriptedLlm,
+    scope: &Scope,
+    critic: bool,
+) -> Result<(Generated, Vec<Step>)> {
+    let mut steps = Vec::new();
+    let g = generate(db, s, m, scope, None, Length::Normal, critic, &mut |st| {
+        steps.push(st)
+    })?;
+    Ok((g, steps))
+}
+
+#[test]
+fn grounding_drops_sections_without_valid_source() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[DRAFT]);
+    let (g, steps) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap();
+    assert_eq!(steps, vec![Step::Draft]);
+    assert_eq!(g.dropped, vec!["Erfunden", "Falsche Nummer"]);
+    assert_eq!(g.sheet.sections.len(), 2);
+    // doppelte Nummern werden zusammengefasst, Reihenfolge bleibt
+    let k = &g.sheet.sections[1];
+    assert_eq!(
+        k.source_chunk_ids,
+        vec![g.sources[1].chunk.id.clone(), g.sources[0].chunk.id.clone()]
+    );
+    // gespeichert und wieder ladbar
+    // (Quellen-Reihenfolge ist in der DB nicht festgelegt)
+    let sorted = |mut sh: StudySheet| {
+        for sec in &mut sh.sections {
+            sec.source_chunk_ids.sort();
+        }
+        sh
+    };
+    let back = db.get_study_sheet(&g.sheet.id).unwrap().unwrap();
+    assert_eq!(sorted(back), sorted(g.sheet.clone()));
+    let list = db.list_study_sheets(&s.id).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].1, "Protokolle");
+    // Quellen stehen nummeriert in der Anfrage, Schema wird mitgeschickt
+    let req = &m.seen.borrow()[0];
+    assert!(req.json_schema.is_some());
+    assert!(req.messages[0].content.contains("[1] Protokolle.pdf, S. 1"));
+    assert!(req.messages[0].content.contains("[2] Protokolle.pdf, S. 2"));
+}
+
+#[test]
+fn critic_triggers_revision() {
+    let (mut db, s, item) = setup();
+    let revised = r#"{"title":"Protokolle v2","sections":[
+      {"heading":"Überblick","body":"Überarbeitet.","sources":[1,2]}]}"#;
+    let m = ScriptedLlm::new(&[
+        DRAFT,
+        r#"{"ok":false,"problems":["Abschnitt Erfunden ohne Quelle"]}"#,
+        revised,
+    ]);
+    let (g, steps) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, true).unwrap();
+    assert_eq!(steps, vec![Step::Draft, Step::Critique, Step::Revise]);
+    assert_eq!(g.problems, vec!["Abschnitt Erfunden ohne Quelle"]);
+    assert_eq!(g.sheet.title, "Protokolle v2");
+    assert_eq!(g.sheet.sections.len(), 1);
+    assert!(g.dropped.is_empty());
+    let seen = m.seen.borrow();
+    assert_eq!(seen.len(), 3);
+    assert!(seen[2].messages[0]
+        .content
+        .contains("Abschnitt Erfunden ohne Quelle"));
+}
+
+#[test]
+fn critic_ok_keeps_draft() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[DRAFT, r#"{"ok":true,"problems":[]}"#]);
+    let (g, steps) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, true).unwrap();
+    assert_eq!(steps, vec![Step::Draft, Step::Critique]);
+    assert_eq!(g.sheet.title, "Protokolle");
+    assert!(g.problems.is_empty());
+}
+
+#[test]
+fn nothing_grounded_saves_nothing() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[
+        r#"{"title":"x","sections":[{"heading":"a","body":"b","sources":[0]}]}"#,
+    ]);
+    let err = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap_err();
+    assert!(matches!(err, Error::MissingSource(_)), "{err:?}");
+    assert!(db.list_study_sheets(&s.id).unwrap().is_empty());
+}
+
+#[test]
+fn invalid_json_is_llm_error() {
+    let (mut db, s, _) = setup();
+    let m = ScriptedLlm::new(&["kein json"]);
+    let err = run(&mut db, &s, &m, &Scope::Subject, false).unwrap_err();
+    assert!(matches!(err, Error::Llm(_)), "{err:?}");
+}
+
+#[test]
+fn cloud_model_needs_permission() {
+    let (mut db, s, item) = setup();
+    let mut m = ScriptedLlm::new(&[DRAFT]);
+    m.locality = Locality::Cloud;
+    let err = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap_err();
+    assert!(matches!(err, Error::CloudNotAllowed(_)), "{err:?}");
+    assert!(m.seen.borrow().is_empty(), "nichts darf rausgehen");
+    db.set_cloud_ai(&s.id, true).unwrap();
+    run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap();
+}
+
+#[test]
+fn scope_errors() {
+    let (mut db, s, _) = setup();
+    let m = ScriptedLlm::new(&[]);
+    let err = run(&mut db, &s, &m, &Scope::Item { item_id: "nope" }, false).unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+
+    // Eintrag aus einem anderen Fach
+    let other = db.create_subject("LF8").unwrap();
+    let foreign = db
+        .upsert_item(&NewItem {
+            subject_id: other.id.clone(),
+            source_id: "src_s".into(),
+            remote_id: "r2".into(),
+            kind: ItemKind::File,
+            title: "Fremd.pdf".into(),
+            section: None,
+            mime: None,
+            content_hash: None,
+            remote_modified: None,
+            url: None,
+        })
+        .unwrap();
+    let err = run(
+        &mut db,
+        &s,
+        &m,
+        &Scope::Item {
+            item_id: &foreign.id,
+        },
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+
+    // Fach ohne Material
+    let err = run(&mut db, &other, &m, &Scope::Subject, false).unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+}
+
+#[test]
+fn too_much_material_for_whole_subject() {
+    let (mut db, s, item) = setup();
+    let big = "x".repeat(MAX_SOURCE_CHARS + 1);
+    db.replace_chunks(
+        &item,
+        &[NewChunk {
+            text: big,
+            page_from: None,
+            page_to: None,
+        }],
+    )
+    .unwrap();
+    let m = ScriptedLlm::new(&[]);
+    let err = run(&mut db, &s, &m, &Scope::Subject, false).unwrap_err();
+    assert!(err.to_string().contains("--topic"), "{err}");
+}
+
+#[test]
+fn markdown_has_footnotes() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[DRAFT]);
+    let (g, _) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap();
+    let md = to_markdown(&db, &g.sheet).unwrap();
+    assert!(md.starts_with("# Protokolle\n"));
+    assert!(md.contains("## Überblick\n\nOPC UA ist Client-Server.\n\nQuellen: [^1]"));
+    assert!(md.contains("Quellen: [^2] [^1]"));
+    assert!(md.contains("[^1]: Protokolle.pdf, S. 1\n"));
+    assert!(md.contains("[^2]: Protokolle.pdf, S. 2\n"));
+    assert!(md.contains("Erstellt mit Fake"));
+}

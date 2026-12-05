@@ -8,7 +8,7 @@ use learnbro_core::import::{
     self, moodle::moodle_source, ImportOptions, ImportReport, LocalFileSource, MoodleSource,
     Outcome,
 };
-use learnbro_core::model::{ItemKind, ItemStatus, Subject};
+use learnbro_core::model::{Item, ItemKind, ItemStatus, Subject};
 use learnbro_core::{paths, Db};
 
 use crate::moodle_cmd::{connect, human_size};
@@ -74,7 +74,7 @@ pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
     }
 }
 
-fn open_db(data_dir: &Path) -> Result<Db> {
+pub(crate) fn open_db(data_dir: &Path) -> Result<Db> {
     let path = paths::db_path(data_dir);
     Db::open(&path)
         .with_context(|| format!("Datenbank {} konnte nicht geöffnet werden", path.display()))
@@ -202,7 +202,7 @@ fn import_local(
     Ok(())
 }
 
-fn find_subject(db: &Db, name: &str) -> Result<Subject> {
+pub(crate) fn find_subject(db: &Db, name: &str) -> Result<Subject> {
     match db.subject_by_name(name)? {
         Some(s) => Ok(s),
         None => {
@@ -252,28 +252,29 @@ pub fn items(data_dir: &Path, subject: Option<String>) -> Result<()> {
     Ok(())
 }
 
+/// Sucht einen Eintrag per exaktem Titel oder eindeutigem Teil davon.
+pub(crate) fn find_item(db: &Db, subject: &Subject, title: &str) -> Result<Item> {
+    let items = db.list_items(&subject.id)?;
+    if let Some(i) = items.iter().find(|i| i.title == title) {
+        return Ok(i.clone());
+    }
+    let t = title.to_lowercase();
+    let mut hits = items.iter().filter(|i| i.title.to_lowercase().contains(&t));
+    match (hits.next(), hits.next()) {
+        (Some(i), None) => Ok(i.clone()),
+        _ => bail!(
+            "Kein eindeutiger Eintrag „{title}“ in {} – siehe `learnbro items {}`",
+            subject.name,
+            subject.name
+        ),
+    }
+}
+
 /// `learnbro text FACH TITEL`
 pub fn text(data_dir: &Path, subject: &str, title: &str) -> Result<()> {
     let db = open_db(data_dir)?;
     let subject = find_subject(&db, subject)?;
-    let items = db.list_items(&subject.id)?;
-    let item = items
-        .iter()
-        .find(|i| i.title == title)
-        .or_else(|| {
-            let t = title.to_lowercase();
-            let mut hits = items.iter().filter(|i| i.title.to_lowercase().contains(&t));
-            match (hits.next(), hits.next()) {
-                (Some(i), None) => Some(i),
-                _ => None,
-            }
-        })
-        .with_context(|| {
-            format!(
-                "Kein eindeutiger Eintrag „{title}“ in {} – siehe `learnbro items {}`",
-                subject.name, subject.name
-            )
-        })?;
+    let item = find_item(&db, &subject, title)?;
     let chunks = db.list_chunks(&item.id)?;
     if chunks.is_empty() {
         println!("(kein Text gespeichert, Status: {})", item.status);

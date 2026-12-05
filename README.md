@@ -111,6 +111,18 @@ learnbro chat LF7 "Wie funktioniert das Client-Server-Prinzip bei OPC UA?"
 learnbro chat LF7                        # fortlaufender Chat, leere Zeile beendet
 ```
 
+Lernzettel (nur aus dem Material, jeder Abschnitt mit Quelle; Aufbau siehe [docs/LERNZETTEL.md](docs/LERNZETTEL.md)):
+
+```fish
+learnbro sheet new LF7 --topic "OPC UA"               # Thema (braucht `learnbro index LF7`)
+learnbro sheet new LF7 --item Protokolle --length kurz # aus einer Datei, für die Nacht vor der Prüfung
+learnbro sheet new LF7 --topic MQTT --out mqtt.md      # zusätzlich als Markdown-Datei
+learnbro sheet list LF7                               # alle Lernzettel, neueste zuerst
+learnbro sheet show LF7 2 --out alt.md                # Nr. 2 aus der Liste exportieren
+```
+
+`--no-critic` spart den Prüf- und Überarbeitungsschritt (schneller, weniger gründlich).
+
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 
 Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.
