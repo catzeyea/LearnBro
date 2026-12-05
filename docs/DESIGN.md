@@ -58,7 +58,9 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
 
 ## Import und Parser (Stand Dez. 2026)
-- `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`. Andere Modularten nur im Bericht als „ignoriert“.
+- `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`, Links aus `url` (Item `link` mit `items.url`, Feld `contents[].fileurl` bei `type = "url"`, siehe [`url_export_contents`](https://github.com/moodle/moodle/blob/main/mod/url/lib.php)). Andere Modularten nur im Bericht als „ignoriert“ (`label` wartet auf #4).
+- `learnbro import file <pfad> --subject <fach> [--kind file|exam]`: Datei oder Ordner (rekursiv, ohne versteckte Dateien und Symlinks). Quelle `src_upload_local`, Kennung = absoluter Pfad.
+- Geänderte Datei: alte Chunks ohne Abgeleitetes werden gelöscht, zitierte Chunks bleiben als `superseded` erhalten und das Abgeleitete (Fragen, Karten, Lernzettel) wird `stale` (Migration 0002).
 - Unverändert = gleiches `timemodified` und Datei liegt lokal → kein Download. Sonst Download und SHA-256-Vergleich. Ablage `files/<fach-id>/<sha256>.<endung>`.
 - Parser (vorläufig, bis #11 entschieden ist): PDF über `pdf-extract` 0.12 (seitenweise, Paniken werden abgefangen), DOCX über `zip` + `quick-xml` (`word/document.xml`), TXT/MD direkt. PPTX/ODT: nur Download, Status `new`.
 - Chunking vorläufig (#12): Absätze bis ca. 1200 Zeichen, max. 2000, mit Seitenbereich. PDF ohne Text (Scan) → Status `error` „kein Text gefunden“.

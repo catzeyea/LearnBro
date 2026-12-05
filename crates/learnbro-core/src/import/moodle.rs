@@ -4,13 +4,19 @@
 //! Felder laut `core_course_get_contents` (https://docs.moodle.org/dev/Web_service_API_functions)
 //! und unserer Instanz: `modules[].contents[]` mit `type = "file"`, `filename`,
 //! `filepath`, `filesize`, `fileurl`, `timemodified`, `mimetype`.
-//! Alle anderen Modularten (url, label, forum, page, ...) werden vorerst nur
-//! im Bericht als „ignoriert“ aufgeführt (siehe #5 und #7).
+//!
+//! `url`-Module werden als Link gespeichert: `contents[]` mit `type = "url"`,
+//! `fileurl` = externe Adresse, `filename` = Name, laut `url_export_contents`
+//! (https://github.com/moodle/moodle/blob/main/mod/url/lib.php). Die Adresse
+//! wird nie abgerufen und bekommt kein Token.
+//!
+//! Alle anderen Modularten (label, forum, page, ...) werden vorerst nur
+//! im Bericht als „ignoriert“ aufgeführt (siehe #4 und #7).
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::{Listing, MaterialSource, RemoteEntry, RemoteFile, RemoteText};
+use super::{Listing, MaterialSource, RemoteEntry, RemoteFile, RemoteLink, RemoteText};
 use crate::error::Result;
 use crate::model::{ItemKind, Source, SourceType};
 use crate::moodle::{Download, MoodleClient};
@@ -61,12 +67,32 @@ impl MaterialSource for MoodleSource<'_> {
                             listing.entries.push(RemoteEntry::File(RemoteFile {
                                 remote_id: format!("cm{}:{filepath}{filename}", m.id),
                                 filename: filename.clone(),
+                                kind: ItemKind::File,
                                 section: s.name.clone(),
                                 size: c.filesize,
                                 modified: c.timemodified,
                                 mime: c.mimetype.clone(),
                                 url: url.clone(),
                             }));
+                        }
+                    }
+                    "url" => {
+                        let link = m
+                            .contents
+                            .iter()
+                            .find(|c| c.content_type == "url")
+                            .and_then(|c| c.fileurl.as_ref().map(|u| (u, c.timemodified)));
+                        match link {
+                            Some((url, modified)) => {
+                                listing.entries.push(RemoteEntry::Link(RemoteLink {
+                                    remote_id: format!("cm{}", m.id),
+                                    title: if name.is_empty() { url.clone() } else { name },
+                                    section: s.name.clone(),
+                                    url: url.clone(),
+                                    modified,
+                                }))
+                            }
+                            None => listing.ignored.push(format!("url: {name} (keine Adresse)")),
                         }
                     }
                     "assign" => {

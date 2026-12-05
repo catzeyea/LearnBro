@@ -128,6 +128,8 @@ pub struct Item {
     pub remote_modified: Option<i64>,
     pub status: ItemStatus,
     pub skip_reason: Option<String>,
+    /// Adresse bei `kind = link` (nie mit Token).
+    pub url: Option<String>,
 }
 
 /// Textstück eines Items, Grundlage für Suche und Quellenangaben.
