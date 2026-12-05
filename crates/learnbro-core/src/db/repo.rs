@@ -45,7 +45,7 @@ fn load_sources(db: &Db, table: &str, col: &str, id: &str) -> Result<Vec<String>
 }
 
 const ITEM_COLS: &str = "id, subject_id, source_id, remote_id, kind, title, section, mime, \
-                         content_hash, remote_modified, status, skip_reason";
+                         content_hash, remote_modified, status, skip_reason, url";
 
 fn item_from_row(r: &Row<'_>) -> rusqlite::Result<Item> {
     Ok(Item {
@@ -61,6 +61,7 @@ fn item_from_row(r: &Row<'_>) -> rusqlite::Result<Item> {
         remote_modified: r.get(9)?,
         status: r.get(10)?,
         skip_reason: r.get(11)?,
+        url: r.get(12)?,
     })
 }
 
@@ -76,6 +77,8 @@ pub struct NewItem {
     pub mime: Option<String>,
     pub content_hash: Option<String>,
     pub remote_modified: Option<i64>,
+    /// Adresse bei `kind = link` (nie mit Token).
+    pub url: Option<String>,
 }
 
 /// Chunk ohne ID (wird beim Speichern vergeben).
@@ -197,15 +200,16 @@ impl Db {
         let t = now();
         self.conn.execute(
             "INSERT INTO items (id, subject_id, source_id, remote_id, kind, title, section, mime,
-                                content_hash, remote_modified, status, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new', ?11, ?11)
+                                content_hash, remote_modified, status, url, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'new', ?11, ?12, ?12)
              ON CONFLICT(id) DO UPDATE SET
                 subject_id = excluded.subject_id, kind = excluded.kind, title = excluded.title,
                 section = excluded.section, mime = excluded.mime, content_hash = excluded.content_hash,
-                remote_modified = excluded.remote_modified, updated_at = excluded.updated_at",
+                remote_modified = excluded.remote_modified, url = excluded.url,
+                updated_at = excluded.updated_at",
             params![
                 id, n.subject_id, n.source_id, n.remote_id, n.kind, n.title, n.section, n.mime,
-                n.content_hash, n.remote_modified, t
+                n.content_hash, n.remote_modified, n.url, t
             ],
         )?;
         self.get_item(&id)?
@@ -256,10 +260,52 @@ impl Db {
     // ---------- Chunks ----------
 
     /// Ersetzt die Chunks eines Items (z.B. nach erneutem Parsen).
-    /// Schlägt fehl, solange Abgeleitetes auf alte Chunks zeigt.
-    pub fn replace_chunks(&mut self, item_id: &str, chunks: &[NewChunk]) -> Result<Vec<Chunk>> {
+    ///
+    /// Alte Chunks ohne Abgeleitetes werden gelöscht. Alte Chunks, auf die
+    /// Fragen, Karten oder Lernzettel-Abschnitte zeigen, bleiben als
+    /// `superseded` stehen (die Quellenangabe bleibt lesbar), und das
+    /// Abgeleitete wird als `stale` markiert. Gibt die neuen Chunks und die
+    /// Zahl der stale markierten Datensätze zurück.
+    pub fn replace_chunks(
+        &mut self,
+        item_id: &str,
+        chunks: &[NewChunk],
+    ) -> Result<(Vec<Chunk>, usize)> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM chunks WHERE item_id = ?1", [item_id])?;
+        let mut stale = 0;
+        // Tabellen sind feste Strings aus diesem Modul, keine Nutzereingabe.
+        for (table, sources, col) in [
+            ("questions", "question_sources", "question_id"),
+            ("cards", "card_sources", "card_id"),
+        ] {
+            stale += tx.execute(
+                &format!(
+                    "UPDATE {table} SET stale = 1 WHERE stale = 0 AND id IN (
+                        SELECT s.{col} FROM {sources} s JOIN chunks c ON c.id = s.chunk_id
+                        WHERE c.item_id = ?1 AND c.superseded = 0)"
+                ),
+                [item_id],
+            )?;
+        }
+        stale += tx.execute(
+            "UPDATE study_sheets SET stale = 1 WHERE stale = 0 AND id IN (
+                SELECT sec.sheet_id FROM study_sheet_sections sec
+                JOIN study_sheet_section_sources s ON s.section_id = sec.id
+                JOIN chunks c ON c.id = s.chunk_id
+                WHERE c.item_id = ?1 AND c.superseded = 0)",
+            [item_id],
+        )?;
+        tx.execute(
+            "UPDATE chunks SET superseded = 1 WHERE item_id = ?1 AND superseded = 0 AND (
+                id IN (SELECT chunk_id FROM question_sources)
+                OR id IN (SELECT chunk_id FROM card_sources)
+                OR id IN (SELECT chunk_id FROM study_sheet_section_sources))",
+            [item_id],
+        )?;
+        tx.execute(
+            "DELETE FROM chunks WHERE item_id = ?1 AND superseded = 0",
+            [item_id],
+        )?;
         let mut out = Vec::with_capacity(chunks.len());
         {
             let mut stmt = tx.prepare(
@@ -286,13 +332,14 @@ impl Db {
             }
         }
         tx.commit()?;
-        Ok(out)
+        Ok((out, stale))
     }
 
-    /// Chunks eines Items in Reihenfolge.
+    /// Aktuelle Chunks eines Items in Reihenfolge (ohne `superseded`).
     pub fn list_chunks(&self, item_id: &str) -> Result<Vec<Chunk>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, item_id, ordinal, text, page_from, page_to FROM chunks WHERE item_id = ?1 ORDER BY ordinal",
+            "SELECT id, item_id, ordinal, text, page_from, page_to FROM chunks
+             WHERE item_id = ?1 AND superseded = 0 ORDER BY ordinal",
         )?;
         let rows = stmt.query_map([item_id], |r| {
             Ok(Chunk {

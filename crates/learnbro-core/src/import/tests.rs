@@ -38,6 +38,7 @@ impl FakeSource {
             .push(RemoteEntry::File(RemoteFile {
                 remote_id: format!("cm1:/{name}"),
                 filename: name.into(),
+                kind: ItemKind::File,
                 section: Some("Abschnitt 1".into()),
                 size: Some(bytes.len() as u64),
                 modified: Some(modified),
@@ -378,6 +379,9 @@ fn moodle_course_import_end_to_end() {
                  "fileurl": format!("{base}/webservice/pluginfile.php/1/mod_resource/content/1/tool.zip"),
                  "timemodified": 1700000000, "mimetype": "application/zip"}]},
             {"id": 13, "name": "Linksammlung", "modname": "url", "contents": []},
+            {"id": 15, "name": "Synth-Doku", "modname": "url", "contents": [
+                {"type": "url", "filename": "Synth-Doku", "filepath": null, "filesize": 0,
+                 "fileurl": "https://example.org/synth-doku", "timemodified": 1700000001}]},
             {"id": 14, "name": "Abgabe 1", "modname": "assign", "contents": []}
         ]},
         {"id": 2, "name": "Leer", "modules": []}
@@ -436,7 +440,17 @@ fn moodle_course_import_end_to_end() {
         Outcome::Skipped(_)
     ));
     assert_eq!(outcome_of(&r, "Abgabe 1").kind, ItemKind::Assignment);
-    assert_eq!(r.ignored, vec!["url: Linksammlung".to_string()]);
+    assert_eq!(
+        r.ignored,
+        vec!["url: Linksammlung (keine Adresse)".to_string()]
+    );
+    // Link gespeichert, nie abgerufen (example.org ist kein Mock)
+    assert_eq!(outcome_of(&r, "Synth-Doku").outcome, Outcome::New);
+    let link = item_by_title(&db, &subject, "Synth-Doku");
+    assert_eq!(link.kind, ItemKind::Link);
+    assert_eq!(link.url.as_deref(), Some("https://example.org/synth-doku"));
+    assert_eq!(link.section.as_deref(), Some("Protokolle"));
+    assert_eq!(link.remote_modified, Some(1700000001));
 
     let item = item_by_title(&db, &subject, "Synth OPC-UA.pdf");
     assert_eq!(item.section.as_deref(), Some("Protokolle"));
@@ -454,9 +468,162 @@ fn moodle_course_import_end_to_end() {
         outcome_of(&r, "Synth OPC-UA.pdf").outcome,
         Outcome::Unchanged
     );
+    assert_eq!(outcome_of(&r, "Synth-Doku").outcome, Outcome::Unchanged);
 
     m_contents.assert();
     m_assign.assert();
     m_file.assert();
     m_zip.assert();
+}
+
+// ---------- stale beim erneuten Import ----------
+
+#[test]
+fn changed_file_marks_derived_stale() {
+    let (mut db, subject, dir) = setup();
+    let src = FakeSource::new();
+    src.add_file("Notiz.txt", 1, b"Erste synthetische Fassung".to_vec());
+    import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    let item = item_by_title(&db, &subject, "Notiz.txt");
+    let chunk = db.list_chunks(&item.id).unwrap()[0].id.clone();
+    db.insert_card(&crate::model::Card {
+        id: ids::new_id("crd"),
+        subject_id: subject.id.clone(),
+        front: "Frage (synthetisch)".into(),
+        back: "Antwort".into(),
+        source_chunk_ids: vec![chunk],
+    })
+    .unwrap();
+
+    src.set_file("Notiz.txt", 2, b"Zweite synthetische Fassung".to_vec());
+    let r = import(&mut db, &src, &subject, &dir, &ImportOptions::default()).unwrap();
+    let e = outcome_of(&r, "Notiz.txt");
+    assert_eq!(e.outcome, Outcome::Changed);
+    assert!(e
+        .note
+        .as_deref()
+        .unwrap()
+        .contains("1 Fragen/Karten/Lernzettel"));
+    let item = item_by_title(&db, &subject, "Notiz.txt");
+    assert_eq!(item.status, ItemStatus::Parsed);
+    assert!(db.list_chunks(&item.id).unwrap()[0].text.contains("Zweite"));
+}
+
+// ---------- Lokale Dateien ----------
+
+#[test]
+fn local_folder_import_is_idempotent() {
+    let (mut db, subject, files) = setup();
+    let root = tmpdir().join("Teams-Export");
+    std::fs::create_dir_all(root.join("Woche 2")).unwrap();
+    std::fs::create_dir_all(root.join(".versteckt")).unwrap();
+    std::fs::write(root.join("Mitschrift.txt"), "Synthetische Mitschrift").unwrap();
+    std::fs::write(
+        root.join("Woche 2").join("Folien.pdf"),
+        synthetic_pdf(&["Synthetische Folie"]),
+    )
+    .unwrap();
+    std::fs::write(root.join("Setup.msi"), [0u8; 4]).unwrap();
+    std::fs::write(
+        root.join(".versteckt").join("geheim.txt"),
+        "nicht importieren",
+    )
+    .unwrap();
+    std::fs::write(root.join(".DS_Store"), "x").unwrap();
+
+    let src = LocalFileSource::new(&root, ItemKind::File).unwrap();
+    let r = import(&mut db, &src, &subject, &files, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries.len(), 3);
+    assert_eq!(outcome_of(&r, "Mitschrift.txt").outcome, Outcome::New);
+    assert_eq!(outcome_of(&r, "Folien.pdf").outcome, Outcome::New);
+    assert!(matches!(
+        outcome_of(&r, "Setup.msi").outcome,
+        Outcome::Skipped(_)
+    ));
+    let pdf = item_by_title(&db, &subject, "Folien.pdf");
+    assert_eq!(pdf.section.as_deref(), Some("Woche 2"));
+    assert_eq!(pdf.status, ItemStatus::Parsed);
+    assert_eq!(
+        item_by_title(&db, &subject, "Mitschrift.txt")
+            .section
+            .as_deref(),
+        Some("Teams-Export")
+    );
+    let hash = pdf.content_hash.unwrap();
+    assert!(files
+        .join(&subject.id)
+        .join(format!("{hash}.pdf"))
+        .is_file());
+
+    // Zweiter Lauf: alles gleich
+    let r = import(&mut db, &src, &subject, &files, &ImportOptions::default()).unwrap();
+    assert_eq!(r.count(|o| *o == Outcome::Unchanged), 2);
+    assert_eq!(r.count(|o| *o == Outcome::New), 0);
+}
+
+#[test]
+fn local_exam_file_and_size_limit() {
+    let (mut db, subject, files) = setup();
+    let root = tmpdir();
+    let exam = root.join("IHK-AP1-synthetisch.txt");
+    std::fs::write(&exam, "Aufgabe 1: Synthetische Prüfungsfrage").unwrap();
+    let src = LocalFileSource::new(&exam, ItemKind::Exam).unwrap();
+    let r = import(&mut db, &src, &subject, &files, &ImportOptions::default()).unwrap();
+    assert_eq!(r.entries[0].kind, ItemKind::Exam);
+    let item = item_by_title(&db, &subject, "IHK-AP1-synthetisch.txt");
+    assert_eq!(item.kind, ItemKind::Exam);
+    assert_eq!(item.section, None);
+    assert_eq!(item.status, ItemStatus::Parsed);
+
+    // Gleiche Datei nachträglich als normales Material: Art wird übernommen
+    let as_file = LocalFileSource::new(&exam, ItemKind::File).unwrap();
+    let r = import(
+        &mut db,
+        &as_file,
+        &subject,
+        &files,
+        &ImportOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(r.entries[0].outcome, Outcome::Unchanged);
+    let item = item_by_title(&db, &subject, "IHK-AP1-synthetisch.txt");
+    assert_eq!(item.kind, ItemKind::File);
+
+    // Datei wächst über das Limit: Fehler, Rest bleibt heil
+    std::fs::write(&exam, vec![b'x'; 4096]).unwrap();
+    let opts = ImportOptions {
+        max_bytes: 1024,
+        force: true,
+        ..Default::default()
+    };
+    let r = import(&mut db, &src, &subject, &files, &opts).unwrap();
+    assert!(matches!(r.entries[0].outcome, Outcome::Skipped(_)));
+}
+
+#[test]
+fn local_source_rejects_missing_path_and_wrong_kind() {
+    assert!(LocalFileSource::new(Path::new("/gibt/es/nicht/synth"), ItemKind::File).is_err());
+    assert!(LocalFileSource::new(&tmpdir(), ItemKind::Link).is_err());
+}
+
+#[test]
+fn local_fetch_enforces_limit_without_size_hint() {
+    let root = tmpdir();
+    let f = root.join("gross.txt");
+    std::fs::write(&f, vec![b'x'; 2000]).unwrap();
+    let src = LocalFileSource::new(&f, ItemKind::File).unwrap();
+    let mut entry = match src.list().unwrap().entries.remove(0) {
+        RemoteEntry::File(f) => f,
+        _ => unreachable!(),
+    };
+    entry.size = None;
+    let dest = root.join("out").join("x.part");
+    assert!(matches!(
+        src.fetch(&entry, &dest, 1000),
+        Err(Error::TooLarge { .. })
+    ));
+    assert!(!dest.exists());
+    // Pfade außerhalb der Quelle werden abgelehnt
+    entry.url = "/etc/hostname".into();
+    assert!(src.fetch(&entry, &dest, 1000).is_err());
 }

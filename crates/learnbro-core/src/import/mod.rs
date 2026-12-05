@@ -13,6 +13,7 @@
 //! Ein kaputter Eintrag stoppt nicht den Rest: er bekommt Status `error`
 //! und landet im Bericht.
 
+pub mod local;
 pub mod moodle;
 
 use std::path::{Path, PathBuf};
@@ -26,6 +27,7 @@ use crate::model::{Item, ItemKind, ItemStatus, Source, Subject};
 use crate::moodle::Download;
 use crate::parse::{self, chunk::chunk_pages, html::html_to_text, Page, Parser};
 
+pub use local::LocalFileSource;
 pub use moodle::MoodleSource;
 
 /// Erlaubte Dateiendungen (docs/DESIGN.md, Importer-Regeln).
@@ -37,6 +39,8 @@ pub struct RemoteFile {
     /// Stabile ID innerhalb der Quelle (wird Teil der Item-ID).
     pub remote_id: String,
     pub filename: String,
+    /// `file` oder `exam` (hochgeladene Prüfung).
+    pub kind: ItemKind,
     pub section: Option<String>,
     pub size: Option<u64>,
     pub modified: Option<i64>,
@@ -56,11 +60,23 @@ pub struct RemoteText {
     pub modified: Option<i64>,
 }
 
+/// Link auf eine externe Seite (z.B. Moodle-Modul `url`). Wird nur
+/// gespeichert, nicht abgerufen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteLink {
+    pub remote_id: String,
+    pub title: String,
+    pub section: Option<String>,
+    pub url: String,
+    pub modified: Option<i64>,
+}
+
 /// Ein Eintrag der Quelle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteEntry {
     File(RemoteFile),
     Text(RemoteText),
+    Link(RemoteLink),
 }
 
 /// Inhalt einer Quelle.
@@ -184,13 +200,15 @@ pub fn import(
     };
     for entry in &listing.entries {
         let (title, kind, remote_id) = match entry {
-            RemoteEntry::File(f) => (&f.filename, ItemKind::File, &f.remote_id),
+            RemoteEntry::File(f) => (&f.filename, f.kind, &f.remote_id),
             RemoteEntry::Text(t) => (&t.title, t.kind, &t.remote_id),
+            RemoteEntry::Link(l) => (&l.title, ItemKind::Link, &l.remote_id),
         };
         tracing::debug!(title = %title, "importiere");
         let result = match entry {
             RemoteEntry::File(f) => ctx.import_file(f),
             RemoteEntry::Text(t) => ctx.import_text(t),
+            RemoteEntry::Link(l) => ctx.import_link(l),
         };
         let r = match result {
             Ok(r) => r,
@@ -240,6 +258,7 @@ impl Ctx<'_> {
             mime: None,
             content_hash: None,
             remote_modified: None,
+            url: None,
         }
     }
 
@@ -270,7 +289,7 @@ impl Ctx<'_> {
         let id = ids::item_id(&self.source.id, &f.remote_id);
         let old = self.db.get_item(&id)?;
         let ext = extension(&f.filename);
-        let mut n = self.new_item(&f.remote_id, ItemKind::File, &f.filename);
+        let mut n = self.new_item(&f.remote_id, f.kind, &f.filename);
         n.section = f.section.clone();
         n.mime = f.mime.clone();
         n.remote_modified = f.modified;
@@ -302,6 +321,7 @@ impl Ctx<'_> {
                 let same_remote = o.remote_modified.is_some() && o.remote_modified == f.modified;
                 if !self.opts.force
                     && same_remote
+                    && o.kind == f.kind
                     && local.exists()
                     && o.status != ItemStatus::Skipped
                 {
@@ -313,7 +333,7 @@ impl Ctx<'_> {
                     };
                     return Ok(EntryReport {
                         title: f.filename.clone(),
-                        kind: ItemKind::File,
+                        kind: f.kind,
                         outcome: Outcome::Unchanged,
                         chunks,
                         note,
@@ -354,7 +374,7 @@ impl Ctx<'_> {
         };
         Ok(EntryReport {
             title: f.filename.clone(),
-            kind: ItemKind::File,
+            kind: f.kind,
             outcome,
             chunks,
             note,
@@ -376,16 +396,22 @@ impl Ctx<'_> {
 
     fn store_pages(&mut self, item: &Item, pages: &[Page]) -> Result<ParseResult> {
         let chunks = chunk_pages(pages);
-        self.db.replace_chunks(&item.id, &chunks)?;
+        let (_, stale) = self.db.replace_chunks(&item.id, &chunks)?;
+        let stale_note = (stale > 0)
+            .then(|| format!("{stale} Fragen/Karten/Lernzettel dazu als veraltet markiert"));
         if chunks.is_empty() {
             let reason = "kein Text gefunden (Scan? OCR kommt später)";
             self.db
                 .set_item_status(&item.id, ItemStatus::Error, Some(reason))?;
-            return Ok((0, Some(reason.to_string())));
+            let note = match stale_note {
+                Some(n) => format!("{reason}; {n}"),
+                None => reason.to_string(),
+            };
+            return Ok((0, Some(note)));
         }
         self.db
             .set_item_status(&item.id, ItemStatus::Parsed, None)?;
-        Ok((chunks.len(), None))
+        Ok((chunks.len(), stale_note))
     }
 
     fn import_text(&mut self, t: &RemoteText) -> Result<EntryReport> {
@@ -426,6 +452,36 @@ impl Ctx<'_> {
         let item = self.db.upsert_item(&n)?;
         let (chunks, note) = self.store_pages(&item, &[Page { number: None, text }])?;
         Ok(report(outcome, chunks, note))
+    }
+}
+
+impl Ctx<'_> {
+    /// Link speichern (Titel + Adresse), ohne ihn abzurufen.
+    fn import_link(&mut self, l: &RemoteLink) -> Result<EntryReport> {
+        let id = ids::item_id(&self.source.id, &l.remote_id);
+        let old = self.db.get_item(&id)?;
+        let outcome = match &old {
+            None => Outcome::New,
+            Some(o) if o.url.as_deref() == Some(l.url.as_str()) && o.title == l.title => {
+                Outcome::Unchanged
+            }
+            Some(_) => Outcome::Changed,
+        };
+        let mut n = self.new_item(&l.remote_id, ItemKind::Link, &l.title);
+        n.section = l.section.clone();
+        n.remote_modified = l.modified;
+        n.url = Some(l.url.clone());
+        let item = self.db.upsert_item(&n)?;
+        // Ein Link hat nichts auszulesen: er ist mit dem Speichern fertig.
+        self.db
+            .set_item_status(&item.id, ItemStatus::Parsed, None)?;
+        Ok(EntryReport {
+            title: l.title.clone(),
+            kind: ItemKind::Link,
+            outcome,
+            chunks: 0,
+            note: None,
+        })
     }
 }
 

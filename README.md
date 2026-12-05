@@ -72,14 +72,23 @@ learnbro moodle logout
 Kurs importieren (Dateien holen, Text auslesen, in der Datenbank speichern):
 
 ```fish
-learnbro import moodle <id> --subject LF7   # PDF, DOCX, TXT, MD (+ PPTX/ODT nur Download) und Aufgabentexte
+learnbro import moodle <id> --subject LF7   # PDF, DOCX, TXT, MD (+ PPTX/ODT nur Download), Aufgabentexte und Links
 learnbro items                    # Fächer
 learnbro items LF7                # Einträge mit Status (ausgelesen, übersprungen, Fehler)
 learnbro text LF7 "<datei>"       # gespeicherter Text eines Eintrags, in Stücken mit Seitenzahlen
 learnbro extract <datei.pdf>      # Parser an einer lokalen Datei testen (ohne Datenbank)
 ```
 
-Ein zweiter `import` lädt nur Neues bzw. Geändertes (`--force` lädt alles neu). Dateien liegen unter `files/<fach-id>/<sha256>.<endung>` im Datenordner. Andere Dateitypen (z.B. `.msi`, `.zip`) und Dateien über 50 MB (`--max-mb`) werden mit Grund als übersprungen vermerkt und nicht heruntergeladen.
+Dateien vom Rechner importieren (Teams-Exporte, Mitschriften, IHK-Prüfungen):
+
+```fish
+learnbro import file ~/Downloads/LF7-Teams --subject LF7              # ganzer Ordner, mit Unterordnern
+learnbro import file ~/Downloads/AP1-2025.pdf --subject LF7 --kind exam  # Prüfung als Vorlage
+```
+
+Es gelten dieselbe Whitelist und dasselbe Größenlimit wie bei Moodle. Versteckte Dateien und Verknüpfungen werden ausgelassen.
+
+Ein zweiter `import` lädt nur Neues bzw. Geändertes (`--force` lädt alles neu). Dateien liegen unter `files/<fach-id>/<sha256>.<endung>` im Datenordner. Links (Moodle-Modul „URL“) werden nur mit Titel und Adresse gespeichert, nie aufgerufen. Ändert sich eine Datei, werden Fragen, Karten und Lernzettel dazu als veraltet (`stale`) markiert; ihre Quellen bleiben lesbar. Andere Dateitypen (z.B. `.msi`, `.zip`) und Dateien über 50 MB (`--max-mb`) werden mit Grund als übersprungen vermerkt und nicht heruntergeladen.
 
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 

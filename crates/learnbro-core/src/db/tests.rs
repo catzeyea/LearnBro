@@ -31,6 +31,7 @@ fn new_item(subject_id: &str, remote_id: &str, title: &str) -> NewItem {
         mime: Some("application/pdf".into()),
         content_hash: Some("aa".repeat(32)),
         remote_modified: Some(1_700_000_000),
+        url: None,
     }
 }
 
@@ -57,7 +58,8 @@ fn fixture() -> Fixture {
                 },
             ],
         )
-        .unwrap();
+        .unwrap()
+        .0;
     Fixture {
         db,
         subject,
@@ -217,15 +219,137 @@ fn chunks_are_ordered() {
     assert_eq!(cs[1].page_from, Some(2));
 }
 
+fn stale_flag(db: &Db, table: &str, id: &str) -> i64 {
+    db.conn
+        .query_row(
+            &format!("SELECT stale FROM {table} WHERE id = ?1"),
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
 #[test]
-fn cannot_replace_chunks_while_referenced() {
+fn replace_chunks_marks_derived_stale_and_keeps_sources() {
     let mut f = fixture();
     let q = question(&f, vec![f.chunks[0].id.clone()]);
     f.db.insert_question(&q).unwrap();
     let item_id = f.item.id.clone();
-    assert!(f.db.replace_chunks(&item_id, &[]).is_err());
-    // Transaktion zurückgerollt: alte Chunks noch da
-    assert_eq!(f.db.list_chunks(&item_id).unwrap().len(), 2);
+    let new = [NewChunk {
+        text: "Neue Fassung (synthetisch).".into(),
+        page_from: Some(1),
+        page_to: Some(1),
+    }];
+    let (chunks, stale) = f.db.replace_chunks(&item_id, &new).unwrap();
+    assert_eq!(stale, 1);
+    assert_eq!(stale_flag(&f.db, "questions", &q.id), 1);
+    // Nur die neuen Chunks gelten als aktuell, Ordnungszahlen wieder ab 0.
+    let current = f.db.list_chunks(&item_id).unwrap();
+    assert_eq!(current, chunks);
+    assert_eq!(current[0].ordinal, 0);
+    // Die zitierte alte Quelle bleibt erhalten, die nicht zitierte ist weg.
+    let kept: Vec<(String, i64)> = {
+        let mut st =
+            f.db.conn
+                .prepare("SELECT id, superseded FROM chunks WHERE item_id = ?1 ORDER BY superseded")
+                .unwrap();
+        st.query_map([&item_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[1], (f.chunks[0].id.clone(), 1));
+    assert_eq!(
+        f.db.get_question(&q.id).unwrap().unwrap().source_chunk_ids,
+        vec![f.chunks[0].id.clone()]
+    );
+
+    // Zweites Ersetzen: Frage ist schon stale, superseded-Chunk bleibt.
+    let (_, stale) = f.db.replace_chunks(&item_id, &new).unwrap();
+    assert_eq!(stale, 0);
+    assert_eq!(f.db.list_chunks(&item_id).unwrap().len(), 1);
+}
+
+#[test]
+fn replace_chunks_marks_cards_and_sheets_stale() {
+    let mut f = fixture();
+    let card = Card {
+        id: ids::new_id("crd"),
+        subject_id: f.subject.id.clone(),
+        front: "Was ist OPC UA?".into(),
+        back: "Ein Kommunikationsstandard.".into(),
+        source_chunk_ids: vec![f.chunks[0].id.clone()],
+    };
+    f.db.insert_card(&card).unwrap();
+    let sheet = StudySheet {
+        id: ids::new_id("sht"),
+        subject_id: f.subject.id.clone(),
+        title: "Lernzettel (synthetisch)".into(),
+        generator_model: None,
+        sections: vec![StudySheetSection {
+            heading: "CPS".into(),
+            body: "Physik + Software".into(),
+            source_chunk_ids: vec![f.chunks[1].id.clone()],
+        }],
+    };
+    f.db.insert_study_sheet(&sheet).unwrap();
+    let item_id = f.item.id.clone();
+    let (_, stale) = f.db.replace_chunks(&item_id, &[]).unwrap();
+    assert_eq!(stale, 2);
+    assert_eq!(stale_flag(&f.db, "cards", &card.id), 1);
+    assert_eq!(stale_flag(&f.db, "study_sheets", &sheet.id), 1);
+    assert!(f.db.list_chunks(&item_id).unwrap().is_empty());
+}
+
+#[test]
+fn migration_0002_keeps_chunks_and_references() {
+    // Datenbank auf Stand 0001 mit einer Frage, die auf einen Chunk zeigt.
+    let dir = std::env::temp_dir().join(ids::new_id("lbtest"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("learnbro.db");
+    {
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.pragma_update(None, "foreign_keys", "ON").unwrap();
+        c.execute_batch(MIGRATIONS[0]).unwrap();
+        c.pragma_update(None, "user_version", 1).unwrap();
+        c.execute_batch(
+            "INSERT INTO sources (id, type, name) VALUES ('src_s', 'upload', 'synthetisch');
+             INSERT INTO subjects (id, name) VALUES ('sub_s', 'LF7');
+             INSERT INTO items (id, subject_id, source_id, remote_id, kind, title, created_at, updated_at)
+                 VALUES ('itm_s', 'sub_s', 'src_s', 'r1', 'file', 'a.pdf', 0, 0);
+             INSERT INTO chunks (id, item_id, ordinal, text) VALUES ('chk_s', 'itm_s', 0, 'Text');
+             INSERT INTO questions (id, subject_id, type, prompt, solution, origin, created_at)
+                 VALUES ('qst_s', 'sub_s', 'free', 'F?', 'A', 'generated', 0);
+             INSERT INTO question_sources (question_id, chunk_id) VALUES ('qst_s', 'chk_s');",
+        )
+        .unwrap();
+    }
+    let db = Db::open(&path).unwrap();
+    assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+    let chunks = db.list_chunks("itm_s").unwrap();
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(chunks[0].id, "chk_s");
+    assert_eq!(db.get_item("itm_s").unwrap().unwrap().url, None);
+    // Fremdschlüssel sind wieder aktiv und zeigen auf die neue Tabelle.
+    assert!(db.conn.execute("DELETE FROM chunks", []).is_err());
+    let fk: i64 = db
+        .conn
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fk, 1);
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn link_url_roundtrip() {
+    let f = fixture();
+    let mut n = new_item(&f.subject.id, "cm9", "Doku-Link");
+    n.kind = ItemKind::Link;
+    n.url = Some("https://example.org/doku".into());
+    let item = f.db.upsert_item(&n).unwrap();
+    assert_eq!(item.url.as_deref(), Some("https://example.org/doku"));
 }
 
 // ---------- Invariante: keine Quelle, nichts gespeichert ----------

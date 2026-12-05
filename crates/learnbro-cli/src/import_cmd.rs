@@ -4,8 +4,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
-use learnbro_core::import::{self, moodle::moodle_source, ImportOptions, MoodleSource, Outcome};
-use learnbro_core::model::{ItemStatus, Subject};
+use learnbro_core::import::{
+    self, moodle::moodle_source, ImportOptions, ImportReport, LocalFileSource, MoodleSource,
+    Outcome,
+};
+use learnbro_core::model::{ItemKind, ItemStatus, Subject};
 use learnbro_core::{paths, Db};
 
 use crate::moodle_cmd::{connect, human_size};
@@ -27,6 +30,30 @@ pub enum ImportCommand {
         #[arg(long)]
         force: bool,
     },
+    /// Importiert eine Datei oder einen ganzen Ordner vom Rechner (z.B.
+    /// Teams-Exporte, Mitschriften, IHK-Prüfungen). Mehrfach ausführbar.
+    File {
+        /// Datei oder Ordner (Unterordner werden mitgenommen)
+        path: PathBuf,
+        /// Fach, in das importiert wird (wird angelegt, falls neu)
+        #[arg(long)]
+        subject: String,
+        /// `file` für Lernmaterial, `exam` für eine (IHK-)Prüfung als Vorlage
+        #[arg(long, value_enum, default_value_t = LocalKind::File)]
+        kind: LocalKind,
+        /// Größenlimit pro Datei in MB
+        #[arg(long, default_value_t = 50)]
+        max_mb: u64,
+        /// Alles neu einlesen
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum LocalKind {
+    File,
+    Exam,
 }
 
 pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
@@ -37,6 +64,13 @@ pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
             max_mb,
             force,
         } => import_moodle(data_dir, course_id, subject, max_mb, force),
+        ImportCommand::File {
+            path,
+            subject,
+            kind,
+            max_mb,
+            force,
+        } => import_local(data_dir, &path, &subject, kind, max_mb, force),
     }
 }
 
@@ -90,11 +124,25 @@ fn import_moodle(
     let src = MoodleSource::new(&client, course_id);
     let report = import::import(&mut db, &src, &subject, &paths::files_dir(data_dir), &opts)?;
 
+    print_report(&report);
+    println!(
+        "Dateien: {}",
+        paths::files_dir(data_dir).join(&subject.id).display()
+    );
+    Ok(())
+}
+
+fn print_report(report: &ImportReport) {
     for e in &report.entries {
+        let size = if e.kind == ItemKind::Link {
+            "nur Adresse".to_string()
+        } else {
+            format!("{} Textstücke", e.chunks)
+        };
         let (mark, detail) = match &e.outcome {
-            Outcome::New => ("neu      ", format!("{} Textstücke", e.chunks)),
-            Outcome::Changed => ("geändert ", format!("{} Textstücke", e.chunks)),
-            Outcome::Unchanged => ("gleich   ", format!("{} Textstücke", e.chunks)),
+            Outcome::New => ("neu      ", size),
+            Outcome::Changed => ("geändert ", size),
+            Outcome::Unchanged => ("gleich   ", size),
             Outcome::Skipped(r) => ("übersprungen", r.clone()),
             Outcome::Failed(r) => ("FEHLER   ", r.clone()),
         };
@@ -106,7 +154,7 @@ fn import_moodle(
         println!("  {mark}  [{}] {}  ({detail}{note})", e.kind, e.title);
     }
     if !report.ignored.is_empty() {
-        println!("\nNicht importiert (andere Modularten, kommt später):");
+        println!("\nNicht importiert:");
         for i in &report.ignored {
             println!("  - {i}");
         }
@@ -119,10 +167,38 @@ fn import_moodle(
         report.count(|o| matches!(o, Outcome::Skipped(_))),
         report.count(|o| matches!(o, Outcome::Failed(_))),
     );
+}
+
+fn import_local(
+    data_dir: &Path,
+    path: &Path,
+    subject_name: &str,
+    kind: LocalKind,
+    max_mb: u64,
+    force: bool,
+) -> Result<()> {
+    let kind = match kind {
+        LocalKind::File => ItemKind::File,
+        LocalKind::Exam => ItemKind::Exam,
+    };
+    let src = LocalFileSource::new(path, kind)?;
+    let mut db = open_db(data_dir)?;
+    let subject = match db.subject_by_name(subject_name)? {
+        Some(s) => s,
+        None => db.create_subject(subject_name)?,
+    };
     println!(
-        "Dateien: {}",
-        paths::files_dir(data_dir).join(&subject.id).display()
+        "Importiere {} in Fach „{}“ …\n",
+        path.display(),
+        subject.name
     );
+    let opts = ImportOptions {
+        max_bytes: max_mb * 1024 * 1024,
+        force,
+        ..ImportOptions::default()
+    };
+    let report = import::import(&mut db, &src, &subject, &paths::files_dir(data_dir), &opts)?;
+    print_report(&report);
     Ok(())
 }
 
@@ -149,7 +225,7 @@ pub fn items(data_dir: &Path, subject: Option<String>) -> Result<()> {
     let Some(name) = subject else {
         let subjects = db.list_subjects()?;
         if subjects.is_empty() {
-            println!("Noch keine Fächer – zuerst `learnbro import moodle <KURS-ID>`.");
+            println!("Noch keine Fächer – zuerst `learnbro import moodle <KURS-ID>` oder `learnbro import file <PFAD> --subject <FACH>`.");
         }
         for s in subjects {
             println!("{}  ({} Einträge)", s.name, db.list_items(&s.id)?.len());
@@ -158,6 +234,10 @@ pub fn items(data_dir: &Path, subject: Option<String>) -> Result<()> {
     };
     let subject = find_subject(&db, &name)?;
     for i in db.list_items(&subject.id)? {
+        if i.kind == ItemKind::Link {
+            println!("[link] {}  –  {}", i.title, i.url.as_deref().unwrap_or("?"));
+            continue;
+        }
         let chunks = db.list_chunks(&i.id)?.len();
         let status = match i.status {
             ItemStatus::Parsed => format!("ausgelesen, {chunks} Textstücke"),

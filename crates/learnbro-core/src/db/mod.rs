@@ -21,7 +21,10 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 
 /// Alle Migrationen in Reihenfolge. Index + 1 = Schema-Version.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_init.sql"),
+    include_str!("migrations/0002_links_superseded.sql"),
+];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -77,10 +80,33 @@ impl Db {
                 "Datenbank hat Schema-Version {current}, dieses Programm kennt nur bis {SCHEMA_VERSION}. Bitte LearnBro aktualisieren."
             )));
         }
+        if current == SCHEMA_VERSION {
+            return Ok(());
+        }
+        // Migrationen dürfen Tabellen neu anlegen (DROP + RENAME). Dafür
+        // Fremdschlüssel aus und vor jedem Commit prüfen, wie in
+        // https://www.sqlite.org/lang_altertable.html#otheralter beschrieben.
+        // Das PRAGMA wirkt nur außerhalb einer Transaktion.
+        self.conn.pragma_update(None, "foreign_keys", "OFF")?;
+        let result = self.apply_migrations(current);
+        self.conn.pragma_update(None, "foreign_keys", "ON")?;
+        result
+    }
+
+    fn apply_migrations(&mut self, current: i64) -> Result<()> {
         for (idx, sql) in MIGRATIONS.iter().enumerate().skip(current as usize) {
             let version = idx as i64 + 1;
             let tx = self.conn.transaction()?;
             tx.execute_batch(sql)?;
+            let broken: i64 =
+                tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                    r.get(0)
+                })?;
+            if broken > 0 {
+                return Err(Error::InvalidInput(format!(
+                    "Migration {version} verletzt {broken} Fremdschlüssel, abgebrochen"
+                )));
+            }
             tx.pragma_update(None, "user_version", version)?;
             tx.commit()?;
             tracing::info!(version, "Datenbank-Migration angewendet");
