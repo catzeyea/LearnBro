@@ -1,7 +1,7 @@
 //! Datenmodell (siehe docs/DESIGN.md, Abschnitt Entitäten).
 //!
 //! Rohmaterial: [`Source`], [`Subject`], [`Item`], [`Chunk`].
-//! Abgeleitetes (neu erzeugbar): [`Question`], [`Card`], [`StudySheet`].
+//! Abgeleitetes (neu erzeugbar): [`Question`], [`Exam`], [`Card`], [`StudySheet`].
 //!
 //! Zeitstempel sind Unix-Sekunden (UTC).
 
@@ -85,6 +85,11 @@ str_enum!(
 );
 
 str_enum!(
+    /// Schwierigkeitsgrad einer Aufgabe.
+    Difficulty { Easy => "easy", Medium => "medium", Hard => "hard" }
+);
+
+str_enum!(
     /// Herkunft einer Aufgabe.
     QuestionOrigin { Generated => "generated", ExamDerived => "exam-derived" }
 );
@@ -155,7 +160,43 @@ pub struct Question {
     pub origin: QuestionOrigin,
     pub status: ContentStatus,
     pub generator_model: Option<String>,
+    pub difficulty: Option<Difficulty>,
+    /// Antwortmöglichkeiten (nur Multiple Choice, sonst leer).
+    pub choices: Vec<Choice>,
+    /// Ergebnis der Prüfung per Code, z.B. „Nachgerechnet: 2400 * 0.19 = 456“.
+    pub check_note: Option<String>,
     pub source_chunk_ids: Vec<String>,
+}
+
+/// Antwortmöglichkeit einer Multiple-Choice-Aufgabe.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Choice {
+    pub text: String,
+    pub correct: bool,
+}
+
+/// Zusammenstellung von Aufgaben: Übungsblatt oder (später) Prüfung.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exam {
+    pub id: String,
+    pub title: String,
+    pub subject_ids: Vec<String>,
+    /// Vorlage, falls aus einer IHK-Prüfung abgeleitet.
+    pub derived_from_item_id: Option<String>,
+    pub time_limit_minutes: Option<i64>,
+    /// Aufgaben in Reihenfolge.
+    pub question_ids: Vec<String>,
+}
+
+/// Kurzinfo für Listen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExamSummary {
+    pub id: String,
+    pub title: String,
+    pub created_at: i64,
+    pub questions: i64,
+    /// Mindestens eine Aufgabe ist veraltet (Material hat sich geändert).
+    pub stale: bool,
 }
 
 /// Active-Recall-Karte. Hat immer mindestens einen Quell-Chunk.

@@ -84,6 +84,14 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Grounding: Quellennummern werden auf Chunk-IDs abgebildet; Abschnitte ohne gültige Quelle werden verworfen und angezeigt. Bleibt nichts übrig, wird nichts gespeichert.
 - Speicherung in `study_sheets` (vorhandenes Schema, keine Migration). Export als Markdown mit Fußnoten (Datei, Seite). Wird Material ersetzt, wird der Lernzettel `stale` und `sheet list` zeigt „veraltet“.
 
+## Übungsaufgaben (Stand Dez. 2026, #22)
+- `exercise::generate`: gleiche Quellenwahl wie beim Lernzettel → Entwurf per `chat_json` (Schema `tasks_schema`, alle Felder Pflicht) → **Prüfung per Code** → Kritik durch das Modell (abschaltbar) → bei Problemen aus beiden *eine* Überarbeitung → erneute Prüfung per Code → speichern.
+- Typen `mc`, `free`, `calc`, `case`; Anzahl 1–15 (Standard 5); Schwierigkeit leicht/mittel/schwer (wiedergeben / anwenden / analysieren und beurteilen).
+- Prüfung per Code: gültige Quellennummer, Text und Lösung vorhanden, erlaubter Typ; MC mit 3–5 verschiedenen Antworten und genau einer richtigen; Rechenaufgaben liefern `calc_expression` (nur Zahlen, `+ - * / ^ ( )`), die `exercise::calc` ausrechnet und mit `calc_result` vergleicht (Toleranz 0,01 oder 0,1 %).
+- Nach der Überarbeitung: Aufgaben ohne Quelle, mit falschem Typ oder kaputtem MC werden verworfen; Rechenaufgaben mit falschem Ergebnis bleiben als `flagged` mit Hinweis (`check_note`) sichtbar. MC-Antworten werden gemischt.
+- Speicherung: Aufgaben in `questions` (Migration 0005: `difficulty`, `choices` als JSON, `check_note`), zusammengefasst als Übungsblatt in `exams`/`exam_questions` (eine Transaktion). Später nutzt der Prüfungs-Generator dieselben Tabellen.
+- `learnbro task new|list|show`, Markdown-Ausgabe ohne Lösungen, mit `--solutions` Lösungsteil samt Quellen.
+
 ## Qualität generierter Inhalte
 - Grounding (RAG), jede Aufgabe an Quell-Chunks gebunden.
 - Generieren → Kritik → Überarbeiten (https://arxiv.org/abs/2508.08314v1). Kleine Modelle machen mehr Fehler (https://arxiv.org/pdf/2506.12066).

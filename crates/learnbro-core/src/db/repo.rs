@@ -44,6 +44,44 @@ fn load_sources(db: &Db, table: &str, col: &str, id: &str) -> Result<Vec<String>
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+fn insert_question_tx(tx: &Transaction<'_>, q: &Question) -> Result<()> {
+    let choices = if q.choices.is_empty() {
+        None
+    } else {
+        Some(
+            serde_json::to_string(&q.choices)
+                .map_err(|e| Error::InvalidInput(format!("Antwortmöglichkeiten: {e}")))?,
+        )
+    };
+    tx.execute(
+        "INSERT INTO questions (id, subject_id, type, prompt, solution, points, origin, status,
+                                generator_model, difficulty, choices, check_note, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            q.id,
+            q.subject_id,
+            q.question_type,
+            q.prompt,
+            q.solution,
+            q.points,
+            q.origin,
+            q.status,
+            q.generator_model,
+            q.difficulty,
+            choices,
+            q.check_note,
+            now()
+        ],
+    )?;
+    link_sources(
+        tx,
+        "question_sources",
+        "question_id",
+        &q.id,
+        &q.source_chunk_ids,
+    )
+}
+
 const ITEM_COLS: &str = "id, subject_id, source_id, remote_id, kind, title, section, mime, \
                          content_hash, remote_modified, status, skip_reason, url";
 
@@ -410,21 +448,7 @@ impl Db {
     pub fn insert_question(&mut self, q: &Question) -> Result<()> {
         require_sources("Frage", &q.source_chunk_ids)?;
         let tx = self.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO questions (id, subject_id, type, prompt, solution, points, origin, status, generator_model, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![
-                q.id, q.subject_id, q.question_type, q.prompt, q.solution, q.points, q.origin, q.status,
-                q.generator_model, now()
-            ],
-        )?;
-        link_sources(
-            &tx,
-            "question_sources",
-            "question_id",
-            &q.id,
-            &q.source_chunk_ids,
-        )?;
+        insert_question_tx(&tx, q)?;
         tx.commit()?;
         Ok(())
     }
@@ -434,32 +458,151 @@ impl Db {
         let q = self
             .conn
             .query_row(
-                "SELECT id, subject_id, type, prompt, solution, points, origin, status, generator_model
+                "SELECT id, subject_id, type, prompt, solution, points, origin, status, generator_model,
+                        difficulty, choices, check_note
                  FROM questions WHERE id = ?1",
                 [id],
                 |r| {
-                    Ok(Question {
-                        id: r.get(0)?,
-                        subject_id: r.get(1)?,
-                        question_type: r.get(2)?,
-                        prompt: r.get(3)?,
-                        solution: r.get(4)?,
-                        points: r.get(5)?,
-                        origin: r.get(6)?,
-                        status: r.get(7)?,
-                        generator_model: r.get(8)?,
-                        source_chunk_ids: Vec::new(),
-                    })
+                    let choices: Option<String> = r.get(10)?;
+                    Ok((
+                        Question {
+                            id: r.get(0)?,
+                            subject_id: r.get(1)?,
+                            question_type: r.get(2)?,
+                            prompt: r.get(3)?,
+                            solution: r.get(4)?,
+                            points: r.get(5)?,
+                            origin: r.get(6)?,
+                            status: r.get(7)?,
+                            generator_model: r.get(8)?,
+                            difficulty: r.get(9)?,
+                            choices: Vec::new(),
+                            check_note: r.get(11)?,
+                            source_chunk_ids: Vec::new(),
+                        },
+                        choices,
+                    ))
                 },
             )
             .optional()?;
         match q {
-            Some(mut q) => {
+            Some((mut q, choices)) => {
+                if let Some(json) = choices {
+                    q.choices = serde_json::from_str(&json).map_err(|e| {
+                        Error::InvalidInput(format!("Antwortmöglichkeiten von {}: {e}", q.id))
+                    })?;
+                }
                 q.source_chunk_ids = load_sources(self, "question_sources", "question_id", &q.id)?;
                 Ok(Some(q))
             }
             None => Ok(None),
         }
+    }
+
+    // ---------- Exams / Übungsblätter ----------
+
+    /// Speichert ein Übungsblatt (bzw. eine Prüfung) samt seinen Aufgaben in
+    /// einer Transaktion. Jede Aufgabe braucht eine Quelle, sonst wird nichts
+    /// gespeichert. `exam.question_ids` wird aus `questions` übernommen.
+    pub fn insert_exam_with_questions(
+        &mut self,
+        exam: &Exam,
+        questions: &[Question],
+    ) -> Result<()> {
+        if questions.is_empty() {
+            return Err(Error::InvalidInput("Übungsblatt ohne Aufgaben".into()));
+        }
+        if exam.subject_ids.is_empty() {
+            return Err(Error::InvalidInput("Übungsblatt ohne Fach".into()));
+        }
+        for (i, q) in questions.iter().enumerate() {
+            require_sources(&format!("Aufgabe {}", i + 1), &q.source_chunk_ids)?;
+        }
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO exams (id, title, derived_from_item_id, time_limit_minutes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                exam.id,
+                exam.title,
+                exam.derived_from_item_id,
+                exam.time_limit_minutes,
+                now()
+            ],
+        )?;
+        for sid in &exam.subject_ids {
+            tx.execute(
+                "INSERT INTO exam_subjects (exam_id, subject_id) VALUES (?1, ?2)",
+                params![exam.id, sid],
+            )?;
+        }
+        for (pos, q) in questions.iter().enumerate() {
+            insert_question_tx(&tx, q)?;
+            tx.execute(
+                "INSERT INTO exam_questions (exam_id, position, question_id) VALUES (?1, ?2, ?3)",
+                params![exam.id, pos as i64, q.id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Übungsblätter eines Fachs, neueste zuerst.
+    pub fn list_exams(&self, subject_id: &str) -> Result<Vec<ExamSummary>> {
+        let mut st = self.conn.prepare(
+            "SELECT e.id, e.title, e.created_at,
+                    (SELECT count(*) FROM exam_questions eq WHERE eq.exam_id = e.id),
+                    EXISTS (SELECT 1 FROM exam_questions eq JOIN questions q ON q.id = eq.question_id
+                            WHERE eq.exam_id = e.id AND q.stale = 1)
+             FROM exams e JOIN exam_subjects es ON es.exam_id = e.id
+             WHERE es.subject_id = ?1
+             ORDER BY e.created_at DESC, e.rowid DESC",
+        )?;
+        let rows = st.query_map([subject_id], |r| {
+            Ok(ExamSummary {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                created_at: r.get(2)?,
+                questions: r.get(3)?,
+                stale: r.get::<_, i64>(4)? == 1,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Lädt ein Übungsblatt (Aufgaben-IDs in Reihenfolge).
+    pub fn get_exam(&self, id: &str) -> Result<Option<Exam>> {
+        let head = self
+            .conn
+            .query_row(
+                "SELECT id, title, derived_from_item_id, time_limit_minutes FROM exams WHERE id = ?1",
+                [id],
+                |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let Some((id, title, derived_from_item_id, time_limit_minutes)) = head else {
+            return Ok(None);
+        };
+        let mut st = self.conn.prepare(
+            "SELECT subject_id FROM exam_subjects WHERE exam_id = ?1 ORDER BY subject_id",
+        )?;
+        let subject_ids = st
+            .query_map([&id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut st = self.conn.prepare(
+            "SELECT question_id FROM exam_questions WHERE exam_id = ?1 ORDER BY position",
+        )?;
+        let question_ids = st
+            .query_map([&id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some(Exam {
+            id,
+            title,
+            subject_ids,
+            derived_from_item_id,
+            time_limit_minutes,
+            question_ids,
+        }))
     }
 
     // ---------- Cards ----------

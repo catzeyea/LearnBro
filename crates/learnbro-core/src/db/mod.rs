@@ -28,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0002_links_superseded.sql"),
     include_str!("migrations/0003_cloud_ai.sql"),
     include_str!("migrations/0004_embeddings.sql"),
+    include_str!("migrations/0005_question_details.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

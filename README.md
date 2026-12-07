@@ -123,6 +123,18 @@ learnbro sheet show LF7 2 --out alt.md                # Nr. 2 aus der Liste expo
 
 `--no-critic` spart den Prüf- und Überarbeitungsschritt (schneller, weniger gründlich).
 
+Übungsaufgaben (Multiple Choice, Freitext, Rechen- und Fallaufgaben; jede Aufgabe mit Musterlösung, Punkten und Quelle):
+
+```fish
+learnbro task new LF7 --topic MQTT                         # 5 gemischte Aufgaben, Schwierigkeit mittel
+learnbro task new LF7 --item Protokolle -n 10 --types mc,rechnen --difficulty schwer
+learnbro task new LF7 --topic "OPC UA" --out blatt.md      # zusätzlich als Markdown mit Lösungen
+learnbro task list LF7                                     # alle Übungsblätter, neueste zuerst
+learnbro task show LF7 --solutions                         # neuestes Blatt mit Lösungen und Quellen
+```
+
+Rechenaufgaben werden per Code nachgerechnet. Passt das Ergebnis nicht, steht bei der Lösung „⚠ Achtung, Lösung prüfen“. `--no-critic` lässt nur die Kritik durch das Modell weg, die Prüfung per Code bleibt.
+
 Unter Linux braucht der Login einen laufenden Schlüsselbund-Dienst (Secret Service, z.B. GNOME Keyring oder KWallet).
 
 Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <pfad>` oder `set -x LEARNBRO_DATA_DIR <pfad>`.

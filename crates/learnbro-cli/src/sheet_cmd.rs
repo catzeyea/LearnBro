@@ -197,7 +197,7 @@ fn show(data_dir: &Path, subject: &str, nr: usize, out: Option<PathBuf>) -> Resu
     output(&sheet::to_markdown(&db, &sheet)?, out)
 }
 
-fn output(md: &str, out: Option<PathBuf>) -> Result<()> {
+pub(crate) fn output(md: &str, out: Option<PathBuf>) -> Result<()> {
     match out {
         Some(p) => {
             std::fs::write(&p, md)
@@ -214,7 +214,7 @@ fn output(md: &str, out: Option<PathBuf>) -> Result<()> {
 }
 
 /// Grobe Altersangabe, z.B. „vor 3 Std.“.
-fn ago(ts: i64) -> String {
+pub(crate) fn ago(ts: i64) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
