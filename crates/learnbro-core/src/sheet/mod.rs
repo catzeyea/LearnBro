@@ -111,7 +111,7 @@ pub fn collect_sources(db: &Db, subject: &Subject, scope: &Scope) -> Result<Vec<
     Ok(sources)
 }
 
-fn sources_block(sources: &[Source]) -> String {
+pub(crate) fn sources_block(sources: &[Source]) -> String {
     let mut s = String::from("Quellen:\n");
     for (i, src) in sources.iter().enumerate() {
         let p = match (src.chunk.page_from, src.chunk.page_to) {
@@ -154,7 +154,7 @@ pub fn sheet_schema() -> Value {
     })
 }
 
-fn critique_schema() -> Value {
+pub(crate) fn critique_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -181,9 +181,9 @@ pub struct DraftSection {
 }
 
 #[derive(Debug, Deserialize)]
-struct Critique {
-    ok: bool,
-    problems: Vec<String>,
+pub(crate) struct Critique {
+    pub(crate) ok: bool,
+    pub(crate) problems: Vec<String>,
 }
 
 const TEMPLATE: &str =
@@ -323,7 +323,7 @@ pub fn generate(
     })
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T> {
     serde_json::from_value(v)
         .map_err(|e| Error::Llm(format!("Antwort passt nicht zum Schema: {e}")))
 }
@@ -399,7 +399,7 @@ pub fn to_markdown(db: &Db, sheet: &StudySheet) -> Result<String> {
     Ok(md)
 }
 
-fn describe_chunk(db: &Db, chunk_id: &str) -> Result<String> {
+pub(crate) fn describe_chunk(db: &Db, chunk_id: &str) -> Result<String> {
     let Some((chunk, title)) = db.chunk_with_title(chunk_id)? else {
         return Ok("(Quelle nicht mehr vorhanden)".into());
     };

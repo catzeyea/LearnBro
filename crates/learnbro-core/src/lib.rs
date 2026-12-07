@@ -5,6 +5,7 @@
 
 pub mod db;
 pub mod error;
+pub mod exercise;
 pub mod ids;
 pub mod import;
 pub mod llm;

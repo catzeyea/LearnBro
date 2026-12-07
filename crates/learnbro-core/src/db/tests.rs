@@ -79,6 +79,9 @@ fn question(f: &Fixture, sources: Vec<String>) -> Question {
         origin: QuestionOrigin::Generated,
         status: ContentStatus::Ok,
         generator_model: Some("test".into()),
+        difficulty: None,
+        choices: Vec::new(),
+        check_note: None,
         source_chunk_ids: sources,
     }
 }
