@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/learnbro-core", "crates/learnbro-cli"]
+members = ["crates/learnbro-core", "crates/learnbro-cli", "app/src-tauri"]
+# Ohne die App: `cargo build`/`cargo test` im Workspace brauchen keine Systempakete (webkit2gtk).
+# Die App baut man mit `-p learnbro-app` bzw. `--workspace`.
+default-members = ["crates/learnbro-core", "crates/learnbro-cli"]
 
 [workspace.package]
 version = "0.1.0"
