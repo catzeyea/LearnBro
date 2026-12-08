@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::ids;
-use crate::llm::{self, ChatMessage, ChatRequest, LlmProvider};
+use crate::llm::{self, ChatMessage, ChatRequest, Models};
 use crate::model::{
     Choice, ContentStatus, Difficulty, Exam, Question, QuestionOrigin, QuestionType, Subject,
 };
@@ -218,7 +218,7 @@ fn task_request(opts: &Options) -> String {
 pub fn generate(
     db: &mut Db,
     subject: &Subject,
-    model: &dyn LlmProvider,
+    models: Models<'_>,
     scope: &Scope,
     opts: &Options,
     on_step: &mut dyn FnMut(Step),
@@ -228,7 +228,8 @@ pub fn generate(
             "Anzahl muss zwischen 1 und {MAX_COUNT} liegen"
         )));
     }
-    llm::ensure_allowed(db, subject, model)?;
+    models.ensure_allowed(db, subject)?;
+    let model = models.main;
     if let Scope::Topic { embedder, .. } = scope {
         llm::ensure_locality(db, subject, embedder.locality())?;
     }
@@ -266,7 +267,11 @@ pub fn generate(
             ))],
             json_schema: None,
         };
-        let c: Critique = sheet::parse(model.chat_json(&crit_req, &sheet::critique_schema())?)?;
+        let c: Critique = sheet::parse(
+            models
+                .critic
+                .chat_json(&crit_req, &sheet::critique_schema())?,
+        )?;
         if !c.ok {
             problems.extend(c.problems);
         }
@@ -287,7 +292,7 @@ pub fn generate(
         draft = sheet::parse(model.chat_json(&revise_req, &schema)?)?;
     }
 
-    let (questions, dropped) = finalize(&draft, &sources, subject, model, opts);
+    let (questions, dropped) = finalize(&draft, &sources, subject, &models.label(), opts);
     if questions.is_empty() {
         return Err(Error::Llm(format!(
             "keine brauchbare Aufgabe erzeugt ({})",
@@ -450,7 +455,7 @@ pub fn finalize(
     draft: &Draft,
     sources: &[Source],
     subject: &Subject,
-    model: &dyn LlmProvider,
+    generator: &str,
     opts: &Options,
 ) -> (Vec<Question>, Vec<String>) {
     let mut kept = Vec::new();
@@ -511,7 +516,7 @@ pub fn finalize(
             points: Some(points),
             origin: QuestionOrigin::Generated,
             status,
-            generator_model: Some(model.name()),
+            generator_model: Some(generator.to_string()),
             difficulty: Some(opts.difficulty),
             choices,
             check_note,

@@ -6,7 +6,7 @@ use std::time::Duration;
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use learnbro_core::llm::claude;
-use learnbro_core::llm::config::{AiConfig, ProviderChoice};
+use learnbro_core::llm::config::{AiConfig, ProviderChoice, Purpose};
 use learnbro_core::llm::keys::{self, KeyProvider};
 use learnbro_core::llm::{self, ChatRequest, LlmProvider, Locality, DEFAULT_TIMEOUT};
 use learnbro_core::moodle::token_store::KeyringStore;
@@ -22,9 +22,14 @@ pub enum AiCommand {
     /// Zeigt Anbieter, Modell, Erreichbarkeit und Cloud-Erlaubnis der Fächer
     Status,
     /// Wechselt den Anbieter (ohne neu einzurichten)
+    /// Wechselt den Standard-Anbieter oder den Anbieter für eine Aufgabe (--for).
+    /// `standard` mit --for setzt die Aufgabe auf den Standard zurück.
     Use {
         #[arg(value_enum)]
-        provider: Choice,
+        provider: UseChoice,
+        /// Nur für diese Aufgabe
+        #[arg(long = "for", value_enum)]
+        purpose: Option<PurposeArg>,
     },
     /// Testfrage an die KI. Mit --subject gilt die Cloud-Erlaubnis des Fachs.
     Ask {
@@ -104,11 +109,50 @@ pub enum SetupCommand {
     },
 }
 
+/// Anbieter auf der Kommandozeile (auch `--ai` bei chat, sheet new, task new).
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Choice {
     Ollama,
     Claude,
     ClaudeCode,
+}
+
+impl From<Choice> for ProviderChoice {
+    fn from(c: Choice) -> Self {
+        match c {
+            Choice::Ollama => ProviderChoice::Ollama,
+            Choice::Claude => ProviderChoice::Claude,
+            Choice::ClaudeCode => ProviderChoice::ClaudeCode,
+        }
+    }
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum UseChoice {
+    Ollama,
+    Claude,
+    ClaudeCode,
+    /// Nur mit --for: zurück zum Standard
+    Standard,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum PurposeArg {
+    Chat,
+    Sheet,
+    Task,
+    Critic,
+}
+
+impl From<PurposeArg> for Purpose {
+    fn from(p: PurposeArg) -> Self {
+        match p {
+            PurposeArg::Chat => Purpose::Chat,
+            PurposeArg::Sheet => Purpose::Sheet,
+            PurposeArg::Task => Purpose::Task,
+            PurposeArg::Critic => Purpose::Critic,
+        }
+    }
 }
 
 /// Zeitlimit für die Key-Prüfung.
@@ -135,18 +179,7 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
             effort,
         }) => setup_claude_code(data_dir, program, model, effort),
         AiCommand::Status => status(data_dir),
-        AiCommand::Use { provider } => {
-            let mut cfg = AiConfig::load(data_dir)?;
-            cfg.provider = match provider {
-                Choice::Ollama => ProviderChoice::Ollama,
-                Choice::Claude => ProviderChoice::Claude,
-                Choice::ClaudeCode => ProviderChoice::ClaudeCode,
-            };
-            let p = cfg.provider(&KeyringStore)?;
-            cfg.save(data_dir)?;
-            println!("KI: {}", p.name());
-            Ok(())
-        }
+        AiCommand::Use { provider, purpose } => use_provider(data_dir, provider, purpose),
         AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
         AiCommand::AllowCloud { subject } => set_cloud(data_dir, &subject, true),
         AiCommand::DenyCloud { subject } => set_cloud(data_dir, &subject, false),
@@ -341,14 +374,80 @@ fn setup_claude_code(
     Ok(())
 }
 
+fn use_provider(data_dir: &Path, provider: UseChoice, purpose: Option<PurposeArg>) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    let choice = match provider {
+        UseChoice::Ollama => Some(ProviderChoice::Ollama),
+        UseChoice::Claude => Some(ProviderChoice::Claude),
+        UseChoice::ClaudeCode => Some(ProviderChoice::ClaudeCode),
+        UseChoice::Standard => None,
+    };
+    match (purpose.map(Purpose::from), choice) {
+        (None, None) => {
+            bail!("`standard` geht nur mit --for, z.B. `learnbro ai use standard --for sheet`")
+        }
+        (None, Some(c)) => {
+            let p = cfg.build(c, &KeyringStore)?;
+            cfg.provider = c;
+            cfg.save(data_dir)?;
+            println!("Standard-KI: {}", p.name());
+        }
+        (Some(purpose), Some(c)) => {
+            let p = cfg.build(c, &KeyringStore)?;
+            cfg.tasks.set(purpose, Some(c));
+            cfg.save(data_dir)?;
+            println!("{}: {}", purpose.label(), p.name());
+        }
+        (Some(purpose), None) => {
+            cfg.tasks.set(purpose, None);
+            cfg.save(data_dir)?;
+            let rest = if purpose == Purpose::Critic {
+                "dieselbe KI wie Lernzettel bzw. Aufgaben"
+            } else {
+                "Standard-KI"
+            };
+            println!("{}: {rest}", purpose.label());
+        }
+    }
+    Ok(())
+}
+
+/// Generator- und (optional) Kritik-KI für Lernzettel bzw. Aufgaben.
+pub(crate) type GenModels = (Box<dyn LlmProvider>, Option<Box<dyn LlmProvider>>);
+
+pub(crate) fn generator_models(
+    cfg: &AiConfig,
+    purpose: Purpose,
+    ai: Option<Choice>,
+    critic: bool,
+) -> Result<GenModels> {
+    let choice = cfg.choice_for(purpose, ai.map(Into::into));
+    let main = cfg.build(choice, &KeyringStore)?;
+    let critic = if critic {
+        cfg.critic_for(choice, &KeyringStore)?
+    } else {
+        None
+    };
+    Ok((main, critic))
+}
+
+/// Zeile für `ai status`: welche KI für welche Aufgabe.
+fn print_task_mapping(cfg: &AiConfig) {
+    println!("Pro Aufgabe:");
+    for p in Purpose::ALL {
+        let v = match cfg.tasks.get(*p) {
+            Some(c) => c.label().to_string(),
+            None if *p == Purpose::Critic => "wie Lernzettel/Aufgaben".into(),
+            None => format!("Standard: {}", cfg.provider.label()),
+        };
+        println!("  {:<15} {v}", p.label());
+    }
+}
+
 fn status(data_dir: &Path) -> Result<()> {
     let cfg = AiConfig::load(data_dir)?;
-    let active = match cfg.provider {
-        ProviderChoice::Ollama => "Ollama",
-        ProviderChoice::Claude => "Claude",
-        ProviderChoice::ClaudeCode => "Claude Code (Abo)",
-    };
-    println!("Aktiv: {active}");
+    println!("Standard: {}", cfg.provider.label());
+    print_task_mapping(&cfg);
     match cfg.ollama.model.as_deref() {
         Some(m) => println!("Ollama: {} – Modell {m}", cfg.ollama.url),
         None => println!("Ollama: {} – noch kein Modell gewählt", cfg.ollama.url),

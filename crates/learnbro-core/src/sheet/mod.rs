@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::db::{Db, Hit};
 use crate::error::{Error, Result};
 use crate::ids;
-use crate::llm::{self, ChatMessage, ChatRequest, Embedder, LlmProvider};
+use crate::llm::{self, ChatMessage, ChatRequest, Embedder, Models};
 use crate::model::{Chunk, StudySheet, StudySheetSection, Subject};
 use crate::rag;
 
@@ -232,14 +232,15 @@ pub struct Generated {
 pub fn generate(
     db: &mut Db,
     subject: &Subject,
-    model: &dyn LlmProvider,
+    models: Models<'_>,
     scope: &Scope,
     focus: Option<&str>,
     length: Length,
     critic: bool,
     on_step: &mut dyn FnMut(Step),
 ) -> Result<Generated> {
-    llm::ensure_allowed(db, subject, model)?;
+    models.ensure_allowed(db, subject)?;
+    let model = models.main;
     if let Scope::Topic { embedder, .. } = scope {
         llm::ensure_locality(db, subject, embedder.locality())?;
     }
@@ -278,7 +279,7 @@ pub fn generate(
             ))],
             json_schema: None,
         };
-        let c: Critique = parse(model.chat_json(&crit_req, &critique_schema())?)?;
+        let c: Critique = parse(models.critic.chat_json(&crit_req, &critique_schema())?)?;
         if !c.ok && !c.problems.is_empty() {
             problems = c.problems;
             on_step(Step::Revise);
@@ -311,7 +312,7 @@ pub fn generate(
         } else {
             draft.title.trim().to_string()
         },
-        generator_model: Some(model.name()),
+        generator_model: Some(models.label()),
         sections,
     };
     db.insert_study_sheet(&sheet)?;

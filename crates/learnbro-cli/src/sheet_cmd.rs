@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
-use learnbro_core::llm::config::AiConfig;
-use learnbro_core::moodle::token_store::KeyringStore;
+use learnbro_core::llm::config::{AiConfig, Purpose};
+use learnbro_core::llm::Models;
 use learnbro_core::sheet::{self, Length, Scope, Step};
 
+use crate::ai_cmd::{generator_models, Choice};
 use crate::import_cmd::{find_item, find_subject, open_db};
 
 #[derive(Subcommand)]
@@ -32,6 +33,9 @@ pub enum SheetCommand {
         /// Anzahl Textstücke bei --topic
         #[arg(long, default_value_t = 12)]
         k: usize,
+        /// KI nur für diesen Aufruf (sonst `ai use … --for sheet` bzw. Standard)
+        #[arg(long, value_enum)]
+        ai: Option<Choice>,
         /// Zusätzlich als Markdown-Datei speichern
         #[arg(long, value_name = "DATEI")]
         out: Option<PathBuf>,
@@ -80,6 +84,7 @@ pub fn run(cmd: SheetCommand, data_dir: &Path) -> Result<()> {
             length,
             no_critic,
             k,
+            ai,
             out,
         } => new(
             data_dir,
@@ -89,6 +94,7 @@ pub fn run(cmd: SheetCommand, data_dir: &Path) -> Result<()> {
             length.into(),
             !no_critic,
             k,
+            ai,
             out,
         ),
         SheetCommand::List { subject } => list(data_dir, &subject),
@@ -105,12 +111,14 @@ fn new(
     length: Length,
     critic: bool,
     k: usize,
+    ai: Option<Choice>,
     out: Option<PathBuf>,
 ) -> Result<()> {
     let mut db = open_db(data_dir)?;
     let s = find_subject(&db, subject)?;
     let cfg = AiConfig::load(data_dir)?;
-    let model = cfg.provider(&KeyringStore)?;
+    let (model, critic_model) = generator_models(&cfg, Purpose::Sheet, ai, critic)?;
+    let models = Models::with_critic(model.as_ref(), critic_model.as_deref());
     let embedder;
     let item_id;
     let scope = if let Some(t) = topic {
@@ -127,11 +135,11 @@ fn new(
         Scope::Subject
     };
 
-    eprintln!("Lernzettel für {} mit {} …", s.name, model.name());
+    eprintln!("Lernzettel für {} mit {} …", s.name, models.label());
     let g = sheet::generate(
         &mut db,
         &s,
-        model.as_ref(),
+        models,
         &scope,
         topic,
         length,

@@ -4,7 +4,7 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use learnbro_core::llm::config::AiConfig;
+use learnbro_core::llm::config::{AiConfig, ProviderChoice, Purpose};
 use learnbro_core::llm::{ChatMessage, Role};
 use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::rag::{self, Answer};
@@ -42,11 +42,17 @@ pub fn index(data_dir: &Path, subject: &str, rebuild: bool) -> Result<()> {
 const HISTORY_TURNS: usize = 3;
 
 /// `learnbro chat FACH [FRAGE] [--k N]`
-pub fn chat(data_dir: &Path, subject: &str, question: Option<String>, k: usize) -> Result<()> {
+pub fn chat(
+    data_dir: &Path,
+    subject: &str,
+    question: Option<String>,
+    k: usize,
+    ai: Option<ProviderChoice>,
+) -> Result<()> {
     let (db, s) = open(data_dir, subject)?;
     let cfg = AiConfig::load(data_dir)?;
     let emb = cfg.embedder()?;
-    let model = cfg.provider(&KeyringStore)?;
+    let model = cfg.provider_for(Purpose::Chat, ai, &KeyringStore)?;
 
     let mut history: Vec<ChatMessage> = Vec::new();
     let run = |q: &str, history: &mut Vec<ChatMessage>| -> Result<()> {

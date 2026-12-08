@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use learnbro_core::exercise::{self, Options, Step};
-use learnbro_core::llm::config::AiConfig;
+use learnbro_core::llm::config::{AiConfig, Purpose};
+use learnbro_core::llm::Models;
 use learnbro_core::model::{Difficulty, QuestionType};
-use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::sheet::Scope;
 
+use crate::ai_cmd::{generator_models, Choice};
 use crate::import_cmd::{find_item, find_subject, open_db};
 use crate::sheet_cmd::{ago, output};
 
@@ -40,6 +41,9 @@ pub enum TaskCommand {
         /// Anzahl Textstücke bei --topic
         #[arg(long, default_value_t = 12)]
         k: usize,
+        /// KI nur für diesen Aufruf (sonst `ai use … --for task` bzw. Standard)
+        #[arg(long, value_enum)]
+        ai: Option<Choice>,
         /// Zusätzlich als Markdown-Datei speichern (mit Lösungen)
         #[arg(long, value_name = "DATEI")]
         out: Option<PathBuf>,
@@ -116,6 +120,7 @@ pub fn run(cmd: TaskCommand, data_dir: &Path) -> Result<()> {
             difficulty,
             no_critic,
             k,
+            ai,
             out,
         } => {
             let mut wanted: Vec<QuestionType> = Vec::new();
@@ -138,6 +143,7 @@ pub fn run(cmd: TaskCommand, data_dir: &Path) -> Result<()> {
                 topic.as_deref(),
                 item.as_deref(),
                 k,
+                ai,
                 &opts,
                 out,
             )
@@ -152,19 +158,22 @@ pub fn run(cmd: TaskCommand, data_dir: &Path) -> Result<()> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn new(
     data_dir: &Path,
     subject: &str,
     topic: Option<&str>,
     item: Option<&str>,
     k: usize,
+    ai: Option<Choice>,
     opts: &Options,
     out: Option<PathBuf>,
 ) -> Result<()> {
     let mut db = open_db(data_dir)?;
     let s = find_subject(&db, subject)?;
     let cfg = AiConfig::load(data_dir)?;
-    let model = cfg.provider(&KeyringStore)?;
+    let (model, critic_model) = generator_models(&cfg, Purpose::Task, ai, opts.critic)?;
+    let models = Models::with_critic(model.as_ref(), critic_model.as_deref());
     let embedder;
     let item_id;
     let scope = if let Some(t) = topic {
@@ -181,8 +190,8 @@ fn new(
         Scope::Subject
     };
 
-    eprintln!("Übungsaufgaben für {} mit {} …", s.name, model.name());
-    let g = exercise::generate(&mut db, &s, model.as_ref(), &scope, opts, &mut |step| {
+    eprintln!("Übungsaufgaben für {} mit {} …", s.name, models.label());
+    let g = exercise::generate(&mut db, &s, models, &scope, opts, &mut |step| {
         let msg = match step {
             Step::Draft => "  Entwurf schreiben",
             Step::Critique => "  gegen die Quellen prüfen",
