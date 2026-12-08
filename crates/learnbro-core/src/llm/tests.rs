@@ -374,3 +374,238 @@ fn ollama_embeds_batches() {
     m.assert();
     assert!(e.embed(&[]).unwrap().is_empty());
 }
+
+// ---------- Claude Code (Abo, #50) ----------
+// Statt der echten CLI läuft ein Fake-Skript, das Argumente und stdin
+// mitschreibt und eine vorbereitete Antwort ausgibt. Alles SYNTHETISCH.
+
+#[cfg(unix)]
+mod claude_code_fake {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use super::super::claude_code::ClaudeCodeProvider;
+    use super::super::*;
+    use super::{schema, T};
+
+    struct Fake {
+        dir: PathBuf,
+    }
+
+    impl Fake {
+        /// `stdout` wird ausgegeben, `code` ist der Exit-Code.
+        fn new(stdout: &str, code: i32) -> Self {
+            let dir = std::env::temp_dir().join(crate::ids::new_id("lbccfake"));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("out"), stdout).unwrap();
+            let script = format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{d}/args'\npwd > '{d}/cwd'\ncat > '{d}/stdin'\ncat '{d}/out'\nexit {code}\n",
+                d = dir.display()
+            );
+            let p = dir.join("claude");
+            std::fs::write(&p, script).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            Self { dir }
+        }
+        fn provider(&self, model: Option<&str>, effort: Option<&str>) -> ClaudeCodeProvider {
+            ClaudeCodeProvider::new(self.dir.join("claude"), model, effort, T).unwrap()
+        }
+        fn read(&self, f: &str) -> String {
+            std::fs::read_to_string(self.dir.join(f)).unwrap_or_default()
+        }
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn ok(extra: serde_json::Value) -> String {
+        let mut v = json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "result": "Synthetische Antwort",
+            "stop_reason": "end_turn",
+            "modelUsage": {"claude-synth-1": {}}
+        });
+        for (k, val) in extra.as_object().unwrap() {
+            v[k] = val.clone();
+        }
+        v.to_string()
+    }
+
+    #[test]
+    fn sends_safe_flags_prompt_via_stdin_and_parses_text() {
+        let f = Fake::new(&ok(json!({})), 0);
+        let p = f.provider(Some("sonnet"), Some("high"));
+        assert_eq!(p.locality(), Locality::Cloud);
+        let req = ChatRequest {
+            system: Some("Du bist ein Lehrer.".into()),
+            messages: vec![ChatMessage::user("Was ist OPC UA? (synthetisch)")],
+            json_schema: None,
+        };
+        let r = p.chat(&req).unwrap();
+        assert_eq!(r.text, "Synthetische Antwort");
+        assert_eq!(r.model, "claude-synth-1");
+        assert!(!r.truncated);
+        let args: Vec<String> = f.read("args").lines().map(str::to_string).collect();
+        for needed in [
+            "-p",
+            "--output-format",
+            "json",
+            "--no-session-persistence",
+            "--tools",
+            "--disallowedTools",
+            "mcp__*",
+            "--strict-mcp-config",
+            "--system-prompt",
+            "Du bist ein Lehrer.",
+            "--model",
+            "sonnet",
+            "--effort",
+            "high",
+        ] {
+            assert!(args.iter().any(|a| a == needed), "{needed} fehlt: {args:?}");
+        }
+        // Werkzeuge aus: direkt nach --tools steht ein leeres Argument.
+        let i = args.iter().position(|a| a == "--tools").unwrap();
+        assert_eq!(args[i + 1], "");
+        assert!(!args.iter().any(|a| a == "--bare"));
+        // Prompt nur über stdin, nicht in den Argumenten.
+        assert_eq!(f.read("stdin"), "Was ist OPC UA? (synthetisch)");
+        assert!(!args.iter().any(|a| a.contains("OPC UA")));
+        // Arbeitsordner ist ein eigener Temp-Ordner, der danach weg ist.
+        let cwd = f.read("cwd");
+        assert!(cwd.contains("learnbro-cc"), "{cwd}");
+        assert!(!std::path::Path::new(cwd.trim()).exists());
+    }
+
+    #[test]
+    fn json_schema_uses_structured_output() {
+        let f = Fake::new(
+            &ok(json!({"result": "", "structured_output": {"antwort": "Synthetisch"}})),
+            0,
+        );
+        let v = f
+            .provider(None, None)
+            .chat_json(&ChatRequest::simple("x"), &schema())
+            .unwrap();
+        assert_eq!(v["antwort"], "Synthetisch");
+        let args = f.read("args");
+        assert!(args.contains("--json-schema"));
+        assert!(args.contains("\"additionalProperties\":false"));
+        assert!(!args.contains("--model") && !args.contains("--effort"));
+    }
+
+    #[test]
+    fn json_falls_back_to_result_text() {
+        let f = Fake::new(&ok(json!({"result": "{\"antwort\": \"aus Text\"}"})), 0);
+        let v = f
+            .provider(None, None)
+            .chat_json(&ChatRequest::simple("x"), &schema())
+            .unwrap();
+        assert_eq!(v["antwort"], "aus Text");
+    }
+
+    #[test]
+    fn errors_and_truncation() {
+        // Nicht angemeldet: is_error mit Hinweis (Form wie echte CLI-Ausgabe).
+        let f = Fake::new(
+            &ok(json!({"is_error": true, "result": "Authentication error · not signed in"})),
+            1,
+        );
+        let err = f
+            .provider(None, None)
+            .chat(&ChatRequest::simple("x"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("angemeldet"), "{err}");
+
+        let f = Fake::new("kein json", 2);
+        assert!(f
+            .provider(None, None)
+            .chat(&ChatRequest::simple("x"))
+            .is_err());
+
+        let f = Fake::new(&ok(json!({"stop_reason": "max_tokens"})), 0);
+        let r = f
+            .provider(None, None)
+            .chat(&ChatRequest::simple("x"))
+            .unwrap();
+        assert!(r.truncated);
+    }
+
+    #[test]
+    fn multi_turn_is_rendered_as_transcript() {
+        let f = Fake::new(&ok(json!({})), 0);
+        let req = ChatRequest {
+            system: None,
+            messages: vec![
+                ChatMessage::user("Erste Frage"),
+                ChatMessage {
+                    role: Role::Assistant,
+                    content: "Erste Antwort".into(),
+                },
+                ChatMessage::user("Zweite Frage"),
+            ],
+            json_schema: None,
+        };
+        f.provider(None, None).chat(&req).unwrap();
+        let s = f.read("stdin");
+        assert!(s.contains("Nutzer:\nErste Frage") && s.contains("Assistent:\nErste Antwort"));
+        assert!(s.trim_end().ends_with("letzte Nachricht des Nutzers."));
+    }
+
+    #[test]
+    fn auth_status_and_version() {
+        let f = Fake::new(r#"{"loggedIn": true, "authMethod": "claude.ai"}"#, 0);
+        let a = f.provider(None, None).auth_status().unwrap();
+        assert!(a.logged_in && a.uses_subscription());
+        assert!(f.read("args").starts_with("auth\nstatus"));
+
+        let f = Fake::new(r#"{"loggedIn": false, "authMethod": "none"}"#, 1);
+        assert!(!f.provider(None, None).auth_status().unwrap().logged_in);
+
+        let f = Fake::new(r#"{"authMethod": "api_key"}"#, 0);
+        let a = f.provider(None, None).auth_status().unwrap();
+        assert!(a.logged_in && !a.uses_subscription());
+
+        let f = Fake::new("2.1.339 (Claude Code)\n", 0);
+        assert_eq!(
+            f.provider(None, None).version().unwrap(),
+            "2.1.339 (Claude Code)"
+        );
+    }
+
+    #[test]
+    fn missing_program_and_bad_settings() {
+        let p =
+            ClaudeCodeProvider::new("/nonexistent/learnbro-synth/claude", None, None, T).unwrap();
+        let err = p.chat(&ChatRequest::simple("x")).unwrap_err().to_string();
+        assert!(err.contains("nicht gefunden"), "{err}");
+        assert!(ClaudeCodeProvider::new("claude", None, Some("riesig"), T).is_err());
+        assert!(ClaudeCodeProvider::new("claude", Some("--bare"), None, T).is_err());
+        assert!(ClaudeCodeProvider::new("", None, None, T).is_err());
+    }
+
+    #[test]
+    fn config_selects_claude_code() {
+        let cfg = super::super::config::AiConfig {
+            provider: super::super::config::ProviderChoice::ClaudeCode,
+            ..Default::default()
+        };
+        let store = crate::moodle::token_store::MemoryTokenStore::default();
+        let p = cfg.provider(&store).unwrap();
+        assert_eq!(p.name(), "Claude Code (Abo)");
+        let s = serde_json::to_string(&cfg).unwrap();
+        assert!(s.contains("\"claude-code\""), "{s}");
+        // Alte ai.json ohne claude_code-Block bleibt lesbar.
+        let old: super::super::config::AiConfig =
+            serde_json::from_str(r#"{"provider":"ollama"}"#).unwrap();
+        assert_eq!(old.claude_code.program, "claude");
+    }
+}

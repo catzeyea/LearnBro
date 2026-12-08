@@ -62,12 +62,25 @@ pub enum SetupCommand {
         #[arg(long, default_value = claude::DEFAULT_EFFORT)]
         effort: String,
     },
+    /// Claude über dein eigenes Abo: nutzt das installierte, angemeldete Claude Code (kein API-Key)
+    ClaudeCode {
+        /// Programm (Standard: claude aus dem PATH)
+        #[arg(long)]
+        program: Option<String>,
+        /// Modell, z.B. sonnet, opus, haiku (Standard: Einstellung von Claude Code)
+        #[arg(long)]
+        model: Option<String>,
+        /// Denktiefe: low, medium, high, xhigh, max (Standard: Einstellung von Claude Code)
+        #[arg(long)]
+        effort: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub enum Choice {
     Ollama,
     Claude,
+    ClaudeCode,
 }
 
 /// Bevorzugte lokale Modelle, in dieser Reihenfolge.
@@ -83,12 +96,18 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
         AiCommand::Setup(SetupCommand::Claude { model, effort }) => {
             setup_claude(data_dir, model, effort)
         }
+        AiCommand::Setup(SetupCommand::ClaudeCode {
+            program,
+            model,
+            effort,
+        }) => setup_claude_code(data_dir, program, model, effort),
         AiCommand::Status => status(data_dir),
         AiCommand::Use { provider } => {
             let mut cfg = AiConfig::load(data_dir)?;
             cfg.provider = match provider {
                 Choice::Ollama => ProviderChoice::Ollama,
                 Choice::Claude => ProviderChoice::Claude,
+                Choice::ClaudeCode => ProviderChoice::ClaudeCode,
             };
             let p = cfg.provider(&KeyringStore)?;
             cfg.save(data_dir)?;
@@ -218,11 +237,45 @@ fn setup_claude(data_dir: &Path, model: String, effort: String) -> Result<()> {
     Ok(())
 }
 
+fn setup_claude_code(
+    data_dir: &Path,
+    program: Option<String>,
+    model: Option<String>,
+    effort: Option<String>,
+) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    if let Some(p) = program {
+        cfg.claude_code.program = p;
+    }
+    cfg.claude_code.model = model.or(cfg.claude_code.model);
+    cfg.claude_code.effort = effort.or(cfg.claude_code.effort);
+    let p = cfg.claude_code()?;
+    println!("Claude Code: {}", p.version()?);
+    let auth = p.auth_status()?;
+    if !auth.logged_in {
+        bail!("Claude Code ist nicht angemeldet – im Terminal `claude` starten und mit deinem Claude-Abo anmelden, dann nochmal");
+    }
+    if !auth.uses_subscription() {
+        println!(
+            "Hinweis: Claude Code ist mit „{}“ angemeldet, nicht mit einem Abo. Abgerechnet wird dann darüber.",
+            auth.method.as_deref().unwrap_or("unbekannt")
+        );
+    }
+    cfg.provider = ProviderChoice::ClaudeCode;
+    cfg.save(data_dir)?;
+    println!("KI: {}", p.name());
+    println!("Kein API-Key nötig. Anfragen zählen gegen die Limits deines Claude-Abos.");
+    println!("Hinweis: Material eines Fachs geht erst an Claude, wenn du es erlaubst:");
+    println!("  learnbro ai allow-cloud <FACH>");
+    Ok(())
+}
+
 fn status(data_dir: &Path) -> Result<()> {
     let cfg = AiConfig::load(data_dir)?;
     let active = match cfg.provider {
         ProviderChoice::Ollama => "Ollama",
         ProviderChoice::Claude => "Claude",
+        ProviderChoice::ClaudeCode => "Claude Code (Abo)",
     };
     println!("Aktiv: {active}");
     match cfg.ollama.model.as_deref() {
@@ -258,6 +311,20 @@ fn status(data_dir: &Path) -> Result<()> {
         cfg.claude.effort,
         if has_key { "gespeichert" } else { "fehlt" }
     );
+    match cfg.claude_code() {
+        Ok(cc) => {
+            let state = match (cc.version(), cc.auth_status()) {
+                (Ok(v), Ok(a)) if a.logged_in => format!(
+                    "{v}, angemeldet ({})",
+                    a.method.as_deref().unwrap_or("unbekannt")
+                ),
+                (Ok(v), Ok(_)) => format!("{v}, nicht angemeldet"),
+                (Err(e), _) | (_, Err(e)) => e.to_string(),
+            };
+            println!("Claude Code (Abo): {state}");
+        }
+        Err(e) => println!("Claude Code (Abo): {e}"),
+    }
     let db = open_db(data_dir)?;
     let subjects = db.list_subjects()?;
     if !subjects.is_empty() {

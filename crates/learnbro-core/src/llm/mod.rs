@@ -6,6 +6,8 @@
 //! - [`claude::ClaudeProvider`]: Claude über die Messages-API
 //!   (https://platform.claude.com/docs/en/api/messages), API-Key als
 //!   [`Secret`](crate::Secret) im Schlüsselbund.
+//! - [`claude_code::ClaudeCodeProvider`]: Claude über das eigene Abo, per
+//!   installierter Claude-Code-CLI (`claude -p`), ohne API-Key.
 //!
 //! Datenschutz (#34): Bei Cloud-KI gehen Textausschnitte des Materials an den
 //! Anbieter. Pro Fach ist Cloud-KI deshalb standardmäßig aus und muss
@@ -15,6 +17,7 @@
 //! Streaming kommt mit dem Fach-Chat (P6).
 
 pub mod claude;
+pub mod claude_code;
 pub mod config;
 pub mod ollama;
 

@@ -97,9 +97,12 @@ learnbro ai setup ollama                 # nimmt gpt-oss:20b, falls vorhanden (-
 learnbro ai ask "Erkläre OPC UA in einem Satz."
 learnbro ai status                       # Anbieter, Modelle, Cloud-Erlaubnis pro Fach
 learnbro ai setup claude                 # optional: fragt nach dem API-Key (Schlüsselbund)
+learnbro ai setup claude-code            # optional: Claude über dein eigenes Abo, ohne API-Key
 learnbro ai use ollama                   # zurück zur lokalen KI
 learnbro ai allow-cloud LF7              # Material von LF7 darf an Cloud-KI gehen (Standard: nein)
 ```
+
+**Claude mit dem eigenen Abo (ohne API-Key):** Ist [Claude Code](https://code.claude.com/docs/en/setup) installiert und mit deinem Claude-Abo (Pro, Max, Ultra) angemeldet (`claude` im Terminal starten, anmelden), kann LearnBro es aufrufen: `learnbro ai setup claude-code` (optional `--model sonnet`, `--effort high`). Das kostet nichts extra und zählt gegen die [Limits deines Abos](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). LearnBro fasst dabei keine Zugangsdaten an, jeder nutzt sein eigenes Abo auf seinem eigenen Rechner. Claude Code läuft ohne Werkzeuge in einem leeren Temp-Ordner, der Text geht über stdin.
 
 Fach-Chat (antwortet nur mit dem Material des Fachs und nennt die Quellen):
 
