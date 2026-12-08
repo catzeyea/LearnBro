@@ -1,13 +1,15 @@
 //! `learnbro ai …` – KI einrichten (Ollama lokal oder Claude-API) und testen.
 
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use learnbro_core::llm::claude;
 use learnbro_core::llm::config::{AiConfig, ProviderChoice};
+use learnbro_core::llm::keys::{self, KeyProvider};
 use learnbro_core::llm::{self, ChatRequest, LlmProvider, Locality, DEFAULT_TIMEOUT};
-use learnbro_core::moodle::token_store::{KeyringStore, TokenStore};
+use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::{paths, Db, Secret};
 
 use crate::moodle_cmd::human_size;
@@ -36,8 +38,31 @@ pub enum AiCommand {
     AllowCloud { subject: String },
     /// Verbietet Cloud-KI für ein Fach wieder (Standard)
     DenyCloud { subject: String },
-    /// Löscht den Claude-API-Key aus dem Schlüsselbund
+    /// API-Keys der Cloud-Anbieter verwalten (Schlüsselbund)
+    #[command(subcommand)]
+    Key(KeyCommand),
+    /// Löscht den Claude-API-Key (wie `ai key forget claude`)
+    #[command(hide = true)]
     ForgetKey,
+}
+
+#[derive(Subcommand)]
+pub enum KeyCommand {
+    /// Zeigt, für welche Anbieter ein Key gespeichert ist
+    List,
+    /// Fragt nach dem Key, prüft ihn beim Anbieter und speichert ihn
+    Set {
+        /// Anbieter, z.B. claude
+        provider: String,
+        /// Key nicht beim Anbieter prüfen (z.B. offline)
+        #[arg(long)]
+        no_check: bool,
+    },
+    /// Löscht den Key aus dem Schlüsselbund
+    Forget {
+        /// Anbieter, z.B. claude
+        provider: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -54,13 +79,16 @@ pub enum SetupCommand {
         #[arg(long)]
         embed_model: Option<String>,
     },
-    /// Claude über die Anthropic-API (fragt nach dem API-Key)
+    /// Claude über die Anthropic-API (braucht einen API-Key, kein Claude.ai-Abo)
     Claude {
         #[arg(long, default_value = claude::DEFAULT_MODEL)]
         model: String,
         /// Denktiefe: low, medium, high, xhigh, max
         #[arg(long, default_value = claude::DEFAULT_EFFORT)]
         effort: String,
+        /// Gespeicherten API-Key ersetzen
+        #[arg(long)]
+        new_key: bool,
     },
 }
 
@@ -69,6 +97,9 @@ pub enum Choice {
     Ollama,
     Claude,
 }
+
+/// Zeitlimit für die Key-Prüfung.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Bevorzugte lokale Modelle, in dieser Reihenfolge.
 const PREFERRED: &[&str] = &["gpt-oss:20b", "qwen3:8b"];
@@ -80,9 +111,11 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
             model,
             embed_model,
         }) => setup_ollama(data_dir, url, model, embed_model),
-        AiCommand::Setup(SetupCommand::Claude { model, effort }) => {
-            setup_claude(data_dir, model, effort)
-        }
+        AiCommand::Setup(SetupCommand::Claude {
+            model,
+            effort,
+            new_key,
+        }) => setup_claude(data_dir, model, effort, new_key),
         AiCommand::Status => status(data_dir),
         AiCommand::Use { provider } => {
             let mut cfg = AiConfig::load(data_dir)?;
@@ -98,11 +131,8 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
         AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
         AiCommand::AllowCloud { subject } => set_cloud(data_dir, &subject, true),
         AiCommand::DenyCloud { subject } => set_cloud(data_dir, &subject, false),
-        AiCommand::ForgetKey => {
-            KeyringStore.delete(claude::KEYRING_KEY)?;
-            println!("Claude-API-Key gelöscht.");
-            Ok(())
-        }
+        AiCommand::Key(cmd) => key_cmd(cmd),
+        AiCommand::ForgetKey => forget(KeyProvider::Claude),
     }
 }
 
@@ -187,15 +217,29 @@ fn setup_ollama(
     Ok(())
 }
 
-fn setup_claude(data_dir: &Path, model: String, effort: String) -> Result<()> {
-    if !claude::EFFORTS.contains(&effort.as_str()) {
-        bail!(
-            "effort „{effort}“ unbekannt, erlaubt: {}",
-            claude::EFFORTS.join(", ")
-        );
+fn key_cmd(cmd: KeyCommand) -> Result<()> {
+    match cmd {
+        KeyCommand::List => {
+            for p in KeyProvider::ALL {
+                let state = match keys::has_key(&KeyringStore, *p) {
+                    Ok(true) => "gespeichert".to_string(),
+                    Ok(false) => format!("fehlt – learnbro ai key set {}", p.id()),
+                    Err(e) => e.to_string(),
+                };
+                println!("{}: {state}", p.label());
+            }
+            Ok(())
+        }
+        KeyCommand::Set { provider, no_check } => {
+            set_key(KeyProvider::parse(&provider)?, !no_check)
+        }
+        KeyCommand::Forget { provider } => forget(KeyProvider::parse(&provider)?),
     }
-    println!("Claude-API-Key (aus der Claude Console, beginnt mit sk-ant-). Er wird im");
-    println!("Schlüsselbund gespeichert, nie in Dateien. Abrechnung pro Anfrage.");
+}
+
+/// Fragt nach dem Key, prüft ihn (optional) und speichert ihn.
+fn set_key(p: KeyProvider, check: bool) -> Result<()> {
+    println!("{}\n", p.key_help());
     let key = Secret::new(
         rpassword::prompt_password("API-Key: ")
             .context("Key-Eingabe braucht ein Terminal")?
@@ -205,7 +249,34 @@ fn setup_claude(data_dir: &Path, model: String, effort: String) -> Result<()> {
     if key.expose().is_empty() {
         bail!("API-Key ist leer");
     }
-    KeyringStore.set(claude::KEYRING_KEY, &key)?;
+    if check {
+        eprintln!("Prüfe den Key bei {} (kostenlos) …", p.label());
+        keys::verify_key(p, &key, CHECK_TIMEOUT)
+            .context("Key wurde nicht gespeichert (ohne Prüfung: --no-check)")?;
+    }
+    keys::store_key(&KeyringStore, p, &key)?;
+    println!("API-Key für {} gespeichert.", p.label());
+    Ok(())
+}
+
+fn forget(p: KeyProvider) -> Result<()> {
+    keys::forget_key(&KeyringStore, p)?;
+    println!("API-Key für {} gelöscht.", p.label());
+    Ok(())
+}
+
+fn setup_claude(data_dir: &Path, model: String, effort: String, new_key: bool) -> Result<()> {
+    if !claude::EFFORTS.contains(&effort.as_str()) {
+        bail!(
+            "effort „{effort}“ unbekannt, erlaubt: {}",
+            claude::EFFORTS.join(", ")
+        );
+    }
+    if new_key || !keys::has_key(&KeyringStore, KeyProvider::Claude)? {
+        set_key(KeyProvider::Claude, true)?;
+    } else {
+        println!("Gespeicherter API-Key wird benutzt (ersetzen: --new-key).");
+    }
     let mut cfg = AiConfig::load(data_dir)?;
     cfg.claude.model = model;
     cfg.claude.effort = effort;
@@ -247,11 +318,7 @@ fn status(data_dir: &Path) -> Result<()> {
         ),
         Err(e) => println!("        {e}"),
     }
-    let has_key = KeyringStore
-        .get(claude::KEYRING_KEY)
-        .ok()
-        .flatten()
-        .is_some();
+    let has_key = keys::has_key(&KeyringStore, KeyProvider::Claude).unwrap_or(false);
     println!(
         "Claude: {} (effort {}) – API-Key {}",
         cfg.claude.model,

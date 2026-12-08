@@ -5,7 +5,7 @@
 //!   (https://github.com/ollama/ollama/blob/main/docs/api.md).
 //! - [`claude::ClaudeProvider`]: Claude über die Messages-API
 //!   (https://platform.claude.com/docs/en/api/messages), API-Key als
-//!   [`Secret`](crate::Secret) im Schlüsselbund.
+//!   [`Secret`](crate::Secret) im Schlüsselbund ([`keys`]).
 //!
 //! Datenschutz (#34): Bei Cloud-KI gehen Textausschnitte des Materials an den
 //! Anbieter. Pro Fach ist Cloud-KI deshalb standardmäßig aus und muss
@@ -16,6 +16,7 @@
 
 pub mod claude;
 pub mod config;
+pub mod keys;
 pub mod ollama;
 
 use std::time::Duration;
