@@ -115,6 +115,31 @@ impl ClaudeProvider {
     }
 }
 
+/// Prüft einen API-Key ohne Kosten über `GET /v1/models?limit=1`
+/// (https://platform.claude.com/docs/en/api/models/list).
+pub fn check_key(base: &str, api_key: &Secret<String>, timeout: Duration) -> Result<()> {
+    if api_key.expose().trim().is_empty() {
+        return Err(Error::InvalidInput("API-Key ist leer".into()));
+    }
+    let base = Url::parse(base).map_err(|e| Error::InvalidInput(e.to_string()))?;
+    let env_proxy = !super::ollama::is_loopback(&base);
+    let url = base
+        .join("/v1/models?limit=1")
+        .map_err(|e| Error::InvalidInput(e.to_string()))?;
+    let resp = agent(timeout, env_proxy)
+        .get(url.as_str())
+        .header("x-api-key", api_key.expose().trim())
+        .header("anthropic-version", API_VERSION)
+        .call()
+        .map_err(http_err)?;
+    let (status, v) = read_json(resp)?;
+    if (200..300).contains(&status) {
+        Ok(())
+    } else {
+        Err(api_error(status, v.as_ref()))
+    }
+}
+
 fn api_error(status: u16, v: Option<&Value>) -> Error {
     let kind = v
         .and_then(|v| v.pointer("/error/type"))
@@ -125,7 +150,7 @@ fn api_error(status: u16, v: Option<&Value>) -> Error {
         .and_then(Value::as_str)
         .unwrap_or("");
     let hint = match status {
-        401 => " – API-Key ungültig? Neu setzen mit `learnbro ai setup claude`",
+        401 => " – API-Key ungültig? Neu setzen mit `learnbro ai key set claude`",
         429 => " – Ratenlimit erreicht, später nochmal versuchen",
         _ => "",
     };
