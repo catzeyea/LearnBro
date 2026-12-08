@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Hauptfenster: nur eigene Befehle, keine Plugins (kein Dateisystem, keine Shell).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

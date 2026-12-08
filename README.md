@@ -38,7 +38,7 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen, dazu der erste Teil von P3/P4 (Kurs-Import mit Textextraktion): `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Die Tauri-App kommt später. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen, dazu der erste Teil von P3/P4 (Kurs-Import mit Textextraktion): `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Dazu ein Tauri-2-Gerüst (`app/src-tauri`, Oberfläche in `app/ui`) mit Fächerliste. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
 ## Bauen
 
@@ -49,6 +49,15 @@ cargo build
 cargo test
 cargo run -p learnbro-cli -- --help
 ```
+
+Tauri-App (Oberfläche): braucht auf Linux Systempakete, siehe [Tauri-Voraussetzungen](https://v2.tauri.app/start/prerequisites/#linux). Auf Debian/Ubuntu:
+
+```fish
+sudo apt install libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+cargo run -p learnbro-app
+```
+
+`cargo build` und `cargo test` im Wurzelordner bauen die App bewusst nicht mit (`default-members`), damit sie ohne diese Pakete laufen. Die Oberfläche ist reines HTML/CSS/JS ohne Build-Schritt und zeigt nur an, alle Logik bleibt in `learnbro-core`.
 
 Mehr Log-Ausgabe: `-v` / `-vv` oder z.B. `set -x RUST_LOG debug`.
 
