@@ -82,13 +82,98 @@ impl Default for ClaudeCodeSettings {
     }
 }
 
+/// Wofür eine KI benutzt wird (#47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// Fach-Chat
+    Chat,
+    /// Lernzettel
+    Sheet,
+    /// Übungsaufgaben
+    Task,
+    /// Kritik-Schritt bei Lernzetteln und Aufgaben
+    Critic,
+}
+
+impl Purpose {
+    pub const ALL: &'static [Purpose] = &[
+        Purpose::Chat,
+        Purpose::Sheet,
+        Purpose::Task,
+        Purpose::Critic,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Purpose::Chat => "Fach-Chat",
+            Purpose::Sheet => "Lernzettel",
+            Purpose::Task => "Übungsaufgaben",
+            Purpose::Critic => "Kritik",
+        }
+    }
+}
+
+/// Anbieter pro Aufgabe. `None` = Standard (`provider`); bei `critic`
+/// heißt `None`: dieselbe KI wie der Generator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct TaskProviders {
+    pub chat: Option<ProviderChoice>,
+    pub sheet: Option<ProviderChoice>,
+    pub task: Option<ProviderChoice>,
+    pub critic: Option<ProviderChoice>,
+}
+
+impl TaskProviders {
+    pub fn get(&self, p: Purpose) -> Option<ProviderChoice> {
+        match p {
+            Purpose::Chat => self.chat,
+            Purpose::Sheet => self.sheet,
+            Purpose::Task => self.task,
+            Purpose::Critic => self.critic,
+        }
+    }
+
+    pub fn set(&mut self, p: Purpose, choice: Option<ProviderChoice>) {
+        let slot = match p {
+            Purpose::Chat => &mut self.chat,
+            Purpose::Sheet => &mut self.sheet,
+            Purpose::Task => &mut self.task,
+            Purpose::Critic => &mut self.critic,
+        };
+        *slot = choice;
+    }
+}
+
+impl ProviderChoice {
+    /// Kurzname wie in der CLI.
+    pub fn id(self) -> &'static str {
+        match self {
+            ProviderChoice::Ollama => "ollama",
+            ProviderChoice::Claude => "claude",
+            ProviderChoice::ClaudeCode => "claude-code",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ProviderChoice::Ollama => "Ollama (lokal)",
+            ProviderChoice::Claude => "Claude (API-Key)",
+            ProviderChoice::ClaudeCode => "Claude Code (Abo)",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AiConfig {
+    /// Standard-Anbieter.
     pub provider: ProviderChoice,
     pub ollama: OllamaSettings,
     pub claude: ClaudeSettings,
     pub claude_code: ClaudeCodeSettings,
+    /// Abweichende Anbieter pro Aufgabe.
+    pub tasks: TaskProviders,
 }
 
 pub fn config_path(data_dir: &Path) -> PathBuf {
@@ -145,9 +230,53 @@ impl AiConfig {
         )
     }
 
-    /// Den gewählten Anbieter bauen. Für Claude wird der Key aus `store` gelesen.
+    /// Den Standard-Anbieter bauen. Für Claude wird der Key aus `store` gelesen.
     pub fn provider(&self, store: &dyn TokenStore) -> Result<Box<dyn LlmProvider>> {
-        match self.provider {
+        self.build(self.provider, store)
+    }
+
+    /// Welcher Anbieter für `purpose` gilt. `override_` (z.B. `--ai`) geht vor.
+    /// Kritik ohne eigene Einstellung: wie Lernzettel bzw. Aufgaben, also
+    /// hier der Standard.
+    pub fn choice_for(
+        &self,
+        purpose: Purpose,
+        override_: Option<ProviderChoice>,
+    ) -> ProviderChoice {
+        override_
+            .or(self.tasks.get(purpose))
+            .unwrap_or(self.provider)
+    }
+
+    /// Anbieter für `purpose` bauen.
+    pub fn provider_for(
+        &self,
+        purpose: Purpose,
+        override_: Option<ProviderChoice>,
+        store: &dyn TokenStore,
+    ) -> Result<Box<dyn LlmProvider>> {
+        self.build(self.choice_for(purpose, override_), store)
+    }
+
+    /// Eigene Kritik-KI, falls eingestellt und anders als `generator`.
+    pub fn critic_for(
+        &self,
+        generator: ProviderChoice,
+        store: &dyn TokenStore,
+    ) -> Result<Option<Box<dyn LlmProvider>>> {
+        match self.tasks.critic {
+            Some(c) if c != generator => Ok(Some(self.build(c, store)?)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Einen bestimmten Anbieter bauen.
+    pub fn build(
+        &self,
+        choice: ProviderChoice,
+        store: &dyn TokenStore,
+    ) -> Result<Box<dyn LlmProvider>> {
+        match choice {
             ProviderChoice::Ollama => Ok(Box::new(self.ollama()?)),
             ProviderChoice::ClaudeCode => Ok(Box::new(self.claude_code()?)),
             ProviderChoice::Claude => {

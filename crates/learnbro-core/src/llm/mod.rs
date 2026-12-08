@@ -140,6 +140,48 @@ pub trait Embedder {
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
 }
 
+/// Modelle für einen Generator: `main` schreibt Entwurf und Überarbeitung,
+/// `critic` prüft (#47). Ohne eigene Kritik-KI ist beides dasselbe Modell.
+#[derive(Clone, Copy)]
+pub struct Models<'a> {
+    pub main: &'a dyn LlmProvider,
+    pub critic: &'a dyn LlmProvider,
+}
+
+impl<'a> Models<'a> {
+    /// Ein Modell für alles.
+    pub fn single(model: &'a dyn LlmProvider) -> Self {
+        Self {
+            main: model,
+            critic: model,
+        }
+    }
+
+    /// Eigene Kritik-KI, falls angegeben.
+    pub fn with_critic(main: &'a dyn LlmProvider, critic: Option<&'a dyn LlmProvider>) -> Self {
+        Self {
+            main,
+            critic: critic.unwrap_or(main),
+        }
+    }
+
+    /// Anzeigename, z.B. `Ollama (gpt-oss:20b), Kritik: Claude Code (Abo)`.
+    pub fn label(&self) -> String {
+        let (m, c) = (self.main.name(), self.critic.name());
+        if m == c {
+            m
+        } else {
+            format!("{m}, Kritik: {c}")
+        }
+    }
+
+    /// Datenschutz-Check für beide Modelle.
+    pub fn ensure_allowed(&self, db: &Db, subject: &Subject) -> Result<()> {
+        ensure_allowed(db, subject, self.main)?;
+        ensure_allowed(db, subject, self.critic)
+    }
+}
+
 /// Prüft, ob Material von `subject` an `provider` gehen darf.
 /// Lokale Modelle dürfen immer, Cloud nur mit Erlaubnis für das Fach.
 pub fn ensure_allowed(db: &Db, subject: &Subject, provider: &dyn LlmProvider) -> Result<()> {

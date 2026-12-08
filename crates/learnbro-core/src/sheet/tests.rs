@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use super::*;
 use crate::db::{NewChunk, NewItem};
-use crate::llm::{ChatResponse, Locality};
+use crate::llm::{ChatResponse, LlmProvider, Locality};
 use crate::model::{ItemKind, Source as SourceRow, SourceType};
 
 /// Gibt der Reihe nach feste Antworten zurück und merkt sich die Anfragen.
@@ -12,6 +12,7 @@ struct ScriptedLlm {
     replies: RefCell<Vec<String>>,
     locality: Locality,
     seen: RefCell<Vec<ChatRequest>>,
+    name: &'static str,
 }
 
 impl ScriptedLlm {
@@ -20,13 +21,14 @@ impl ScriptedLlm {
             replies: RefCell::new(replies.iter().rev().map(|s| s.to_string()).collect()),
             locality: Locality::Local,
             seen: RefCell::new(Vec::new()),
+            name: "Fake",
         }
     }
 }
 
 impl LlmProvider for ScriptedLlm {
     fn name(&self) -> String {
-        "Fake".into()
+        self.name.into()
     }
     fn locality(&self) -> Locality {
         self.locality
@@ -102,9 +104,16 @@ fn run(
     critic: bool,
 ) -> Result<(Generated, Vec<Step>)> {
     let mut steps = Vec::new();
-    let g = generate(db, s, m, scope, None, Length::Normal, critic, &mut |st| {
-        steps.push(st)
-    })?;
+    let g = generate(
+        db,
+        s,
+        Models::single(m),
+        scope,
+        None,
+        Length::Normal,
+        critic,
+        &mut |st| steps.push(st),
+    )?;
     Ok((g, steps))
 }
 
@@ -163,6 +172,54 @@ fn critic_triggers_revision() {
     assert!(seen[2].messages[0]
         .content
         .contains("Abschnitt Erfunden ohne Quelle"));
+}
+
+#[test]
+fn separate_critic_model_only_critiques() {
+    let (mut db, s, item) = setup();
+    let revised = r#"{"title":"Protokolle v2","sections":[
+      {"heading":"Überblick","body":"Überarbeitet.","sources":[1]}]}"#;
+    let main = ScriptedLlm::new(&[DRAFT, revised]);
+    let mut critic = ScriptedLlm::new(&[r#"{"ok":false,"problems":["Synthetisches Problem"]}"#]);
+    critic.name = "Kritiker";
+    let models = Models::with_critic(&main, Some(&critic));
+    assert_eq!(models.label(), "Fake, Kritik: Kritiker");
+    let g = generate(
+        &mut db,
+        &s,
+        models,
+        &Scope::Item { item_id: &item },
+        None,
+        Length::Normal,
+        true,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(main.seen.borrow().len(), 2);
+    assert_eq!(critic.seen.borrow().len(), 1);
+    assert_eq!(
+        g.sheet.generator_model.as_deref(),
+        Some("Fake, Kritik: Kritiker")
+    );
+
+    // Kritik-KI in der Cloud braucht die Erlaubnis des Fachs, auch wenn der
+    // Generator lokal ist.
+    let main = ScriptedLlm::new(&[DRAFT]);
+    let mut critic = ScriptedLlm::new(&[]);
+    critic.locality = Locality::Cloud;
+    let err = generate(
+        &mut db,
+        &s,
+        Models::with_critic(&main, Some(&critic)),
+        &Scope::Item { item_id: &item },
+        None,
+        Length::Normal,
+        true,
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(matches!(err, Error::CloudNotAllowed(_)), "{err:?}");
+    assert!(main.seen.borrow().is_empty());
 }
 
 #[test]

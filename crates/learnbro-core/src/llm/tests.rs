@@ -690,3 +690,63 @@ mod claude_code_fake {
         assert_eq!(old.claude_code.program, "claude");
     }
 }
+
+// ---------- KI pro Aufgabe (#47) ----------
+
+#[test]
+fn provider_per_purpose_override_and_critic() {
+    use super::config::{Purpose, TaskProviders};
+    let store = MemoryTokenStore::default();
+    let mut cfg = AiConfig::default();
+    cfg.ollama.model = Some("synth:8b".into());
+    // Ohne Zuordnung: überall der Standard, keine eigene Kritik-KI.
+    for p in Purpose::ALL {
+        assert_eq!(cfg.choice_for(*p, None), ProviderChoice::Ollama);
+    }
+    assert!(cfg
+        .critic_for(ProviderChoice::Ollama, &store)
+        .unwrap()
+        .is_none());
+
+    cfg.tasks
+        .set(Purpose::Sheet, Some(ProviderChoice::ClaudeCode));
+    cfg.tasks.set(Purpose::Critic, Some(ProviderChoice::Ollama));
+    assert_eq!(
+        cfg.choice_for(Purpose::Sheet, None),
+        ProviderChoice::ClaudeCode
+    );
+    assert_eq!(cfg.choice_for(Purpose::Chat, None), ProviderChoice::Ollama);
+    // --ai geht vor.
+    assert_eq!(
+        cfg.choice_for(Purpose::Sheet, Some(ProviderChoice::Ollama)),
+        ProviderChoice::Ollama
+    );
+    let sheet = cfg.provider_for(Purpose::Sheet, None, &store).unwrap();
+    assert_eq!(sheet.name(), "Claude Code (Abo)");
+    // Kritik-KI nur, wenn sie sich vom Generator unterscheidet.
+    let critic = cfg
+        .critic_for(ProviderChoice::ClaudeCode, &store)
+        .unwrap()
+        .unwrap();
+    assert_eq!(critic.locality(), Locality::Local);
+    assert!(cfg
+        .critic_for(ProviderChoice::Ollama, &store)
+        .unwrap()
+        .is_none());
+    // Claude ohne Key: verständlicher Fehler.
+    cfg.tasks.set(Purpose::Task, Some(ProviderChoice::Claude));
+    let err = cfg
+        .provider_for(Purpose::Task, None, &store)
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(err.contains("ai key set claude"), "{err}");
+
+    // Speichern und Laden; alte ai.json ohne `tasks` bleibt lesbar.
+    let json = serde_json::to_string(&cfg).unwrap();
+    assert!(json.contains(r#""sheet":"claude-code""#), "{json}");
+    let back: AiConfig = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, cfg);
+    let old: AiConfig = serde_json::from_str(r#"{"provider":"claude"}"#).unwrap();
+    assert_eq!(old.tasks, TaskProviders::default());
+}

@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use super::*;
 use crate::db::{NewChunk, NewItem};
-use crate::llm::{ChatResponse, Locality};
+use crate::llm::{ChatResponse, LlmProvider, Locality};
 use crate::model::{ItemKind, Source as SourceRow, SourceType};
 
 /// Gibt der Reihe nach feste Antworten zurück und merkt sich die Anfragen.
@@ -129,7 +129,7 @@ fn run(
     o: &Options,
 ) -> Result<(Generated, Vec<Step>)> {
     let mut steps = Vec::new();
-    let g = generate(db, s, m, scope, o, &mut |st| steps.push(st))?;
+    let g = generate(db, s, Models::single(m), scope, o, &mut |st| steps.push(st))?;
     Ok((g, steps))
 }
 

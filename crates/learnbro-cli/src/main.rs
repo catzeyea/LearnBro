@@ -70,6 +70,9 @@ enum Command {
         /// Anzahl Quellen pro Frage
         #[arg(long, default_value_t = learnbro_core::rag::DEFAULT_K)]
         k: usize,
+        /// KI nur für diesen Aufruf (sonst `ai use … --for chat` bzw. Standard)
+        #[arg(long, value_enum)]
+        ai: Option<ai_cmd::Choice>,
     },
     /// Lernzettel erstellen, auflisten und anzeigen (nur aus dem Material, mit Quellen)
     #[command(subcommand)]
@@ -154,7 +157,8 @@ fn run() -> Result<()> {
             subject,
             question,
             k,
-        }) => chat_cmd::chat(&data_dir()?, &subject, question, k)?,
+            ai,
+        }) => chat_cmd::chat(&data_dir()?, &subject, question, k, ai.map(Into::into))?,
         Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,

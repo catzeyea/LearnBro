@@ -109,6 +109,17 @@ learnbro ai key forget claude            # Key löschen
 
 **Claude mit dem eigenen Abo (ohne API-Key):** Ist [Claude Code](https://code.claude.com/docs/en/setup) installiert und mit deinem Claude-Abo (Pro, Max, Ultra) angemeldet (`claude` im Terminal starten, anmelden), kann LearnBro es aufrufen: `learnbro ai setup claude-code` (optional `--model sonnet`, `--effort high`). Das kostet nichts extra und zählt gegen die [Limits deines Abos](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). LearnBro fasst dabei keine Zugangsdaten an, jeder nutzt sein eigenes Abo auf seinem eigenen Rechner. Claude Code läuft ohne Werkzeuge in einem leeren Temp-Ordner, der Text geht über stdin.
 
+**Welche KI wofür?** Ohne weitere Einstellung gilt überall der Standard-Anbieter. Man kann aber pro Aufgabe wählen, z.B. den Chat lokal und Lernzettel über das Claude-Abo:
+
+```fish
+learnbro ai use claude-code --for sheet  # Lernzettel mit Claude (Abo)
+learnbro ai use ollama --for critic      # Kritik-Schritt lokal (Standard: dieselbe KI wie der Generator)
+learnbro ai use standard --for sheet     # zurück zum Standard
+learnbro sheet new LF7 --ai ollama       # nur für diesen Aufruf (auch bei chat und task new)
+learnbro ai status                       # zeigt die Zuordnung
+```
+Mögliche Aufgaben: `chat`, `sheet`, `task`, `critic`. Für Cloud-KI gilt weiter die Erlaubnis pro Fach (`ai allow-cloud`), auch für die Kritik-KI.
+
 Fach-Chat (antwortet nur mit dem Material des Fachs und nennt die Quellen):
 
 ```fish
