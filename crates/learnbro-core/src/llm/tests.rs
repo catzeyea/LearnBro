@@ -256,6 +256,87 @@ fn claude_without_fallback_model_sends_no_beta() {
     );
 }
 
+// ---------- API-Keys (#45) ----------
+
+#[test]
+fn key_check_uses_models_endpoint_and_accepts_valid_key() {
+    let mut server = Server::new();
+    let m = server
+        .mock("GET", "/v1/models")
+        .match_query(Matcher::UrlEncoded("limit".into(), "1".into()))
+        .match_header("x-api-key", KEY)
+        .match_header("anthropic-version", claude::API_VERSION)
+        .with_status(200)
+        .with_body(json!({"data": [{"id": "synth-model"}], "has_more": true}).to_string())
+        .create();
+    keys::verify_key_at(
+        keys::KeyProvider::Claude,
+        &server.url(),
+        &Secret::new(format!("  {KEY}\n")),
+        T,
+    )
+    .unwrap();
+    m.assert();
+}
+
+#[test]
+fn key_check_rejects_invalid_key_without_leaking_it() {
+    let mut server = Server::new();
+    server
+        .mock("GET", "/v1/models")
+        .match_query(Matcher::Any)
+        .with_status(401)
+        .with_body(
+            json!({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
+                .to_string(),
+        )
+        .create();
+    let err = keys::verify_key_at(
+        keys::KeyProvider::Claude,
+        &server.url(),
+        &Secret::new(KEY.into()),
+        T,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        err.contains("401") && err.contains("ai key set claude"),
+        "{err}"
+    );
+    assert!(!err.contains(KEY));
+    assert!(keys::verify_key_at(
+        keys::KeyProvider::Claude,
+        &server.url(),
+        &Secret::new("  ".into()),
+        T
+    )
+    .is_err());
+}
+
+#[test]
+fn keys_store_trim_forget_and_parse() {
+    use keys::KeyProvider;
+    let store = MemoryTokenStore::default();
+    let p = KeyProvider::parse("Anthropic").unwrap();
+    assert_eq!(p, KeyProvider::Claude);
+    assert!(KeyProvider::parse("synth-anbieter").is_err());
+    assert!(!keys::has_key(&store, p).unwrap());
+    let err = keys::require_key(&store, p).unwrap_err().to_string();
+    assert!(err.contains("ai key set claude"), "{err}");
+    assert!(keys::store_key(&store, p, &Secret::new(" ".into())).is_err());
+    keys::store_key(&store, p, &Secret::new(format!(" {KEY} "))).unwrap();
+    // Bestehender Schlüssel aus P5 bleibt gültig.
+    assert_eq!(
+        store.get(claude::KEYRING_KEY).unwrap().unwrap().expose(),
+        KEY
+    );
+    assert_eq!(keys::require_key(&store, p).unwrap().expose(), KEY);
+    keys::forget_key(&store, p).unwrap();
+    assert!(!keys::has_key(&store, p).unwrap());
+    // Erklärung nennt, dass ein Abo allein nicht reicht.
+    assert!(p.key_help().contains("API-Key") && p.key_help().contains("Abo"));
+}
+
 // ---------- Einstellungen und Datenschutz ----------
 
 #[test]

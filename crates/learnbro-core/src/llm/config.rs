@@ -1,5 +1,5 @@
 //! KI-Einstellungen im Datenordner (`ai.json`). Enthält **nie** den API-Key,
-//! der liegt im Schlüsselbund ([`super::claude::KEYRING_KEY`]).
+//! der liegt im Schlüsselbund ([`super::keys`]).
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::claude::{self, ClaudeProvider};
 use super::claude_code::{self, ClaudeCodeProvider};
+use super::keys::{self, KeyProvider};
 use super::ollama::{self, OllamaEmbedder, OllamaProvider};
 use super::{LlmProvider, DEFAULT_TIMEOUT};
 use crate::error::{Error, Result};
@@ -150,12 +151,7 @@ impl AiConfig {
             ProviderChoice::Ollama => Ok(Box::new(self.ollama()?)),
             ProviderChoice::ClaudeCode => Ok(Box::new(self.claude_code()?)),
             ProviderChoice::Claude => {
-                let key = store.get(claude::KEYRING_KEY)?.ok_or_else(|| {
-                    Error::InvalidInput(
-                        "kein Claude-API-Key gespeichert – `learnbro ai setup claude` ausführen"
-                            .into(),
-                    )
-                })?;
+                let key = keys::require_key(store, KeyProvider::Claude)?;
                 Ok(Box::new(ClaudeProvider::new(
                     key,
                     &self.claude.model,

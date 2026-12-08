@@ -5,7 +5,7 @@
 //!   (https://github.com/ollama/ollama/blob/main/docs/api.md).
 //! - [`claude::ClaudeProvider`]: Claude über die Messages-API
 //!   (https://platform.claude.com/docs/en/api/messages), API-Key als
-//!   [`Secret`](crate::Secret) im Schlüsselbund.
+//!   [`Secret`](crate::Secret) im Schlüsselbund ([`keys`]).
 //! - [`claude_code::ClaudeCodeProvider`]: Claude über das eigene Abo, per
 //!   installierter Claude-Code-CLI (`claude -p`), ohne API-Key.
 //!
@@ -19,6 +19,7 @@
 pub mod claude;
 pub mod claude_code;
 pub mod config;
+pub mod keys;
 pub mod ollama;
 
 use std::time::Duration;

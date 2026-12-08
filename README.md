@@ -100,7 +100,12 @@ learnbro ai setup claude                 # optional: fragt nach dem API-Key (Sch
 learnbro ai setup claude-code            # optional: Claude über dein eigenes Abo, ohne API-Key
 learnbro ai use ollama                   # zurück zur lokalen KI
 learnbro ai allow-cloud LF7              # Material von LF7 darf an Cloud-KI gehen (Standard: nein)
+learnbro ai key list                     # für welche Anbieter ist ein API-Key gespeichert?
+learnbro ai key set claude               # Key setzen oder ersetzen (wird kostenlos geprüft)
+learnbro ai key forget claude            # Key löschen
 ```
+
+**Claude-Abo oder API-Key?** (Stand Dezember 2026) Ein Claude.ai-Abo gibt keinen API-Zugang, die API wird [getrennt über die Claude Console abgerechnet](https://support.claude.com/en/articles/9876003). LearnBro braucht deshalb einen API-Key (`sk-ant-…`) von [platform.claude.com](https://platform.claude.com). Max und Ultra enthalten [monatliches API-Guthaben](https://platform.claude.com/docs/about-claude/api-credits-for-subscribers): unter claude.ai → Einstellungen → Abrechnung → „API credits“ mit einer Console-Organisation verknüpfen und dort einen Key erstellen. Pro enthält kein API-Guthaben. Eine Anmeldung mit dem Claude.ai-Konto bietet LearnBro bewusst nicht an, das ist für Fremd-Apps [nicht erlaubt](https://code.claude.com/docs/en/legal-and-compliance). Ohne API-Key geht es über Claude Code (nächster Absatz).
 
 **Claude mit dem eigenen Abo (ohne API-Key):** Ist [Claude Code](https://code.claude.com/docs/en/setup) installiert und mit deinem Claude-Abo (Pro, Max, Ultra) angemeldet (`claude` im Terminal starten, anmelden), kann LearnBro es aufrufen: `learnbro ai setup claude-code` (optional `--model sonnet`, `--effort high`). Das kostet nichts extra und zählt gegen die [Limits deines Abos](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). LearnBro fasst dabei keine Zugangsdaten an, jeder nutzt sein eigenes Abo auf seinem eigenen Rechner. Claude Code läuft ohne Werkzeuge in einem leeren Temp-Ordner, der Text geht über stdin.
 
@@ -147,5 +152,5 @@ Datenordner: Standard `~/.local/share/learnbro` (XDG). Ändern per `--data-dir <
 - Jeder Nutzer meldet sich mit **seinem eigenen** Account an. Daten bleiben lokal auf dem Gerät, es gibt keinen zentralen Server.
 - Gespeichert wird nur der Moodle-Token, und zwar im Schlüsselbund des Betriebssystems. Das Passwort wird nie gespeichert.
 - LearnBro ruft bei Moodle nur eine feste Liste **lesender** API-Funktionen auf.
-- Bei Cloud-KI gehen Textausschnitte des Materials an den Anbieter. Lokale KI (Ollama) vermeidet das. Pro Fach ist Cloud-KI deshalb aus, bis man sie mit `learnbro ai allow-cloud <FACH>` erlaubt. Der Claude-API-Key liegt nur im Schlüsselbund.
+- Bei Cloud-KI gehen Textausschnitte des Materials an den Anbieter. Lokale KI (Ollama) vermeidet das. Pro Fach ist Cloud-KI deshalb aus, bis man sie mit `learnbro ai allow-cloud <FACH>` erlaubt. API-Keys liegen nur im Schlüsselbund.
 - Niemals Tokens, Passwörter oder echte Moodle-Rohdaten committen (`fixtures/raw/` ist gitignored).
