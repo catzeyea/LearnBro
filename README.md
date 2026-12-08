@@ -97,6 +97,7 @@ learnbro ai setup ollama                 # nimmt gpt-oss:20b, falls vorhanden (-
 learnbro ai ask "Erkläre OPC UA in einem Satz."
 learnbro ai status                       # Anbieter, Modelle, Cloud-Erlaubnis pro Fach
 learnbro ai setup claude                 # optional: fragt nach dem API-Key (Schlüsselbund)
+learnbro ai setup claude-code            # optional: Claude über dein eigenes Abo, ohne API-Key
 learnbro ai use ollama                   # zurück zur lokalen KI
 learnbro ai allow-cloud LF7              # Material von LF7 darf an Cloud-KI gehen (Standard: nein)
 learnbro ai key list                     # für welche Anbieter ist ein API-Key gespeichert?
@@ -104,7 +105,9 @@ learnbro ai key set claude               # Key setzen oder ersetzen (wird kosten
 learnbro ai key forget claude            # Key löschen
 ```
 
-**Claude-Abo oder API-Key?** (Stand Dezember 2026) Ein Claude.ai-Abo gibt keinen API-Zugang, die API wird [getrennt über die Claude Console abgerechnet](https://support.claude.com/en/articles/9876003). LearnBro braucht deshalb einen API-Key (`sk-ant-…`) von [platform.claude.com](https://platform.claude.com). Max und Ultra enthalten [monatliches API-Guthaben](https://platform.claude.com/docs/about-claude/api-credits-for-subscribers): unter claude.ai → Einstellungen → Abrechnung → „API credits“ mit einer Console-Organisation verknüpfen und dort einen Key erstellen. Pro enthält kein API-Guthaben. Eine Anmeldung mit dem Claude.ai-Konto bietet LearnBro bewusst nicht an, das ist für Fremd-Apps [nicht erlaubt](https://code.claude.com/docs/en/legal-and-compliance).
+**Claude-Abo oder API-Key?** (Stand Dezember 2026) Ein Claude.ai-Abo gibt keinen API-Zugang, die API wird [getrennt über die Claude Console abgerechnet](https://support.claude.com/en/articles/9876003). LearnBro braucht deshalb einen API-Key (`sk-ant-…`) von [platform.claude.com](https://platform.claude.com). Max und Ultra enthalten [monatliches API-Guthaben](https://platform.claude.com/docs/about-claude/api-credits-for-subscribers): unter claude.ai → Einstellungen → Abrechnung → „API credits“ mit einer Console-Organisation verknüpfen und dort einen Key erstellen. Pro enthält kein API-Guthaben. Eine Anmeldung mit dem Claude.ai-Konto bietet LearnBro bewusst nicht an, das ist für Fremd-Apps [nicht erlaubt](https://code.claude.com/docs/en/legal-and-compliance). Ohne API-Key geht es über Claude Code (nächster Absatz).
+
+**Claude mit dem eigenen Abo (ohne API-Key):** Ist [Claude Code](https://code.claude.com/docs/en/setup) installiert und mit deinem Claude-Abo (Pro, Max, Ultra) angemeldet (`claude` im Terminal starten, anmelden), kann LearnBro es aufrufen: `learnbro ai setup claude-code` (optional `--model sonnet`, `--effort high`). Das kostet nichts extra und zählt gegen die [Limits deines Abos](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). LearnBro fasst dabei keine Zugangsdaten an, jeder nutzt sein eigenes Abo auf seinem eigenen Rechner. Claude Code läuft ohne Werkzeuge in einem leeren Temp-Ordner, der Text geht über stdin.
 
 Fach-Chat (antwortet nur mit dem Material des Fachs und nennt die Quellen):
 

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::claude::{self, ClaudeProvider};
+use super::claude_code::{self, ClaudeCodeProvider};
 use super::keys::{self, KeyProvider};
 use super::ollama::{self, OllamaEmbedder, OllamaProvider};
 use super::{LlmProvider, DEFAULT_TIMEOUT};
@@ -21,6 +22,9 @@ pub enum ProviderChoice {
     #[default]
     Ollama,
     Claude,
+    /// Claude über das eigene Abo (Claude-Code-CLI).
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,12 +62,33 @@ impl Default for ClaudeSettings {
     }
 }
 
+/// Claude Code (Abo). `None` = Standard von Claude Code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClaudeCodeSettings {
+    /// Programm, Standard `claude` aus dem `PATH`.
+    pub program: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+impl Default for ClaudeCodeSettings {
+    fn default() -> Self {
+        Self {
+            program: claude_code::DEFAULT_PROGRAM.into(),
+            model: None,
+            effort: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AiConfig {
     pub provider: ProviderChoice,
     pub ollama: OllamaSettings,
     pub claude: ClaudeSettings,
+    pub claude_code: ClaudeCodeSettings,
 }
 
 pub fn config_path(data_dir: &Path) -> PathBuf {
@@ -110,10 +135,21 @@ impl AiConfig {
         OllamaEmbedder::new(&self.ollama.url, model, DEFAULT_TIMEOUT)
     }
 
+    /// Claude Code (Abo) nach diesen Einstellungen.
+    pub fn claude_code(&self) -> Result<ClaudeCodeProvider> {
+        ClaudeCodeProvider::new(
+            &self.claude_code.program,
+            self.claude_code.model.as_deref(),
+            self.claude_code.effort.as_deref(),
+            DEFAULT_TIMEOUT,
+        )
+    }
+
     /// Den gewählten Anbieter bauen. Für Claude wird der Key aus `store` gelesen.
     pub fn provider(&self, store: &dyn TokenStore) -> Result<Box<dyn LlmProvider>> {
         match self.provider {
             ProviderChoice::Ollama => Ok(Box::new(self.ollama()?)),
+            ProviderChoice::ClaudeCode => Ok(Box::new(self.claude_code()?)),
             ProviderChoice::Claude => {
                 let key = keys::require_key(store, KeyProvider::Claude)?;
                 Ok(Box::new(ClaudeProvider::new(
