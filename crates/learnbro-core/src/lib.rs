@@ -11,6 +11,7 @@ pub mod import;
 pub mod llm;
 pub mod model;
 pub mod moodle;
+pub mod package;
 pub mod parse;
 pub mod paths;
 pub mod rag;

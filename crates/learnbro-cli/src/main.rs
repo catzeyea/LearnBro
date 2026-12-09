@@ -8,6 +8,7 @@ mod ai_cmd;
 mod chat_cmd;
 mod import_cmd;
 mod moodle_cmd;
+mod package_cmd;
 mod sheet_cmd;
 mod task_cmd;
 
@@ -41,6 +42,9 @@ struct Cli {
 enum Command {
     /// Zeigt Versions- und Build-Infos
     Info,
+    /// Lernpaket fürs Handy erzeugen und prüfen
+    #[command(subcommand)]
+    Package(package_cmd::PackageCommand),
     /// Lokale Datenbank
     #[command(subcommand)]
     Db(DbCommand),
@@ -147,6 +151,7 @@ fn run() -> Result<()> {
             println!("Schema-Version: {}", db.schema_version()?);
             println!("sqlite-vec:     {}", db.vec_version()?);
         }
+        Some(Command::Package(cmd)) => package_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Ai(cmd)) => ai_cmd::run(cmd, &data_dir()?)?,
