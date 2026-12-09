@@ -70,6 +70,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Trait `LlmProvider` (`chat`, `chat_json` mit JSON Schema), Streaming über `chat_stream` (Fach-Chat).
 - Ollama: `POST /api/chat` (`stream: false`, `format` = Schema), `GET /api/tags` ([API-Doku](https://github.com/ollama/ollama/blob/main/docs/api.md)). Nicht-lokale Ollama-Adressen gelten als Cloud.
 - Claude: `POST /v1/messages`, `anthropic-version: 2026-10-21`, `output_config.format`/`effort` (Standard `claude-opus-5-5`, effort `high`), bei Ablehnung serverseitiger Fallback (`fallbacks: "default"`). Key nur im Schlüsselbund (`anthropic:api-key`).
+- OpenAI-kompatibel (#46, `llm/openai.rs`): `POST {basis}/chat/completions` (Basis = API-Wurzel inkl. `/v1`, weil OpenRouter/Mistral/Groq andere Pfade haben), `response_format: json_schema` mit `strict: true` ([Doku](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat)), Ausweich `json_object` (`--json-object`). `message.refusal` → Fehler, `finish_reason: length` → `truncated`. `GET {basis}/models`. Loopback = lokal, sonst Cloud; Key nur im Schlüsselbund (`openai:api-key`, ein Key für den gewählten Anbieter), nie in Fehlermeldungen, keine Redirects. Offen: welche Anbieter `strict` wirklich einhalten (nur OpenAI geprüft), Responses-API statt Chat Completions.
 - Einstellungen in `ai.json` im Datenordner (ohne Key). Cloud-KI pro Fach: Spalte `subjects.cloud_ai` (Migration 0003, Standard aus), geprüft von `llm::ensure_allowed`.
 
 ## Fach-Chat (Stand Dez. 2026)

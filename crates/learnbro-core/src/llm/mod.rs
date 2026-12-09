@@ -6,6 +6,8 @@
 //! - [`claude::ClaudeProvider`]: Claude über die Messages-API
 //!   (https://platform.claude.com/docs/en/api/messages), API-Key als
 //!   [`Secret`](crate::Secret) im Schlüsselbund ([`keys`]).
+//! - [`openai::OpenAiCompatProvider`]: OpenAI, OpenRouter, Mistral, Groq, Gemini,
+//!   LM Studio, llama.cpp über die OpenAI-kompatible Chat-API.
 //! - [`claude_code::ClaudeCodeProvider`]: Claude über das eigene Abo, per
 //!   installierter Claude-Code-CLI (`claude -p`), ohne API-Key.
 //!
@@ -21,6 +23,7 @@ pub mod claude_code;
 pub mod config;
 pub mod keys;
 pub mod ollama;
+pub mod openai;
 
 use std::time::Duration;
 

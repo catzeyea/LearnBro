@@ -750,3 +750,240 @@ fn provider_per_purpose_override_and_critic() {
     let old: AiConfig = serde_json::from_str(r#"{"provider":"claude"}"#).unwrap();
     assert_eq!(old.tasks, TaskProviders::default());
 }
+
+// ---------- OpenAI-kompatibel (#46) ----------
+
+mod openai_compat {
+    use super::*;
+    use crate::llm::openai::{normalize_base, JsonMode, OpenAiCompatProvider};
+
+    const OKEY: &str = "sk-SYNTH-openai-key-0123456789";
+
+    fn provider(base: &str, mode: JsonMode) -> OpenAiCompatProvider {
+        OpenAiCompatProvider::new(base, Some(Secret::new(OKEY.into())), "synth-model", mode, T)
+            .unwrap()
+    }
+
+    fn ok_body(content: &str, finish: &str) -> String {
+        json!({
+            "model": "synth-model-2026",
+            "choices": [{"index": 0, "finish_reason": finish,
+                "message": {"role": "assistant", "content": content, "refusal": null}}]
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn chat_sends_bearer_key_and_parses_answer() {
+        let mut server = Server::new();
+        let m = server
+            .mock("POST", "/v1/chat/completions")
+            .match_header("authorization", format!("Bearer {OKEY}").as_str())
+            .match_body(Matcher::PartialJson(json!({
+                "model": "synth-model",
+                "messages": [
+                    {"role": "system", "content": "Du bist ein Lehrer."},
+                    {"role": "user", "content": "Hallo"}
+                ]
+            })))
+            .with_status(200)
+            .with_body(ok_body("Servus", "stop"))
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        let r = p
+            .chat(&ChatRequest {
+                system: Some("Du bist ein Lehrer.".into()),
+                messages: vec![ChatMessage::user("Hallo")],
+                json_schema: None,
+            })
+            .unwrap();
+        assert_eq!(r.text, "Servus");
+        assert_eq!(r.model, "synth-model-2026");
+        assert!(!r.truncated);
+        m.assert();
+    }
+
+    #[test]
+    fn json_schema_is_sent_strict() {
+        let mut server = Server::new();
+        let m = server
+            .mock("POST", "/v1/chat/completions")
+            .match_body(Matcher::PartialJson(json!({
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": "antwort", "schema": schema(), "strict": true}
+                }
+            })))
+            .with_status(200)
+            .with_body(ok_body("{\"antwort\": \"Ein Standard\"}", "stop"))
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        let v = p
+            .chat_json(&ChatRequest::simple("Was ist OPC UA?"), &schema())
+            .unwrap();
+        assert_eq!(v["antwort"], "Ein Standard");
+        m.assert();
+    }
+
+    #[test]
+    fn json_object_mode_puts_schema_into_system_prompt() {
+        let mut server = Server::new();
+        let m = server
+            .mock("POST", "/v1/chat/completions")
+            .match_body(Matcher::PartialJson(json!({
+                "response_format": {"type": "json_object"}
+            })))
+            .match_body(Matcher::Regex("JSON Schema".into()))
+            .with_status(200)
+            .with_body(ok_body("{\"antwort\": \"x\"}", "stop"))
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Object);
+        let v = p
+            .chat_json(&ChatRequest::simple("Frage"), &schema())
+            .unwrap();
+        assert_eq!(v["antwort"], "x");
+        m.assert();
+    }
+
+    #[test]
+    fn refusal_is_an_error() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(200)
+            .with_body(
+                json!({"choices": [{"finish_reason": "stop",
+                    "message": {"role": "assistant", "content": null,
+                                "refusal": "Dabei kann ich nicht helfen."}}]})
+                .to_string(),
+            )
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        let err = p.chat(&ChatRequest::simple("x")).unwrap_err().to_string();
+        assert!(
+            err.contains("abgelehnt") && err.contains("nicht helfen"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn length_is_truncated() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(200)
+            .with_body(ok_body("{\"antwort\": \"abg", "length"))
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        assert!(p.chat(&ChatRequest::simple("x")).unwrap().truncated);
+        let err = p
+            .chat_json(&ChatRequest::simple("x"), &schema())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("abgeschnitten"), "{err}");
+    }
+
+    #[test]
+    fn auth_and_rate_limit_errors_have_hints_and_no_key() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(401)
+            .with_body(
+                json!({"error": {"message": format!("Incorrect API key: {OKEY}")}}).to_string(),
+            )
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        let err = p.chat(&ChatRequest::simple("x")).unwrap_err().to_string();
+        assert!(err.contains("401") && err.contains("ai key set"), "{err}");
+        assert!(!err.contains(OKEY), "Key in Fehlermeldung: {err}");
+
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(429)
+            .with_body(json!({"error": {"message": "Rate limit"}}).to_string())
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        let err = p.chat(&ChatRequest::simple("x")).unwrap_err().to_string();
+        assert!(err.contains("429") && err.contains("Ratenlimit"), "{err}");
+    }
+
+    #[test]
+    fn redirects_are_not_followed() {
+        let mut other = Server::new();
+        let target = other
+            .mock("POST", "/steal")
+            .with_status(200)
+            .with_body(ok_body("x", "stop"))
+            .expect(0)
+            .create();
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(307)
+            .with_header("location", &format!("{}/steal", other.url()))
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        assert!(p.chat(&ChatRequest::simple("x")).is_err());
+        target.assert();
+    }
+
+    #[test]
+    fn lists_models() {
+        let mut server = Server::new();
+        let m = server
+            .mock("GET", "/v1/models")
+            .match_header("authorization", format!("Bearer {OKEY}").as_str())
+            .with_status(200)
+            .with_body(json!({"data": [{"id": "a-1"}, {"id": "b-2"}]}).to_string())
+            .create();
+        let p = provider(&format!("{}/v1", server.url()), JsonMode::Schema);
+        assert_eq!(p.list_models().unwrap(), vec!["a-1", "b-2"]);
+        m.assert();
+    }
+
+    #[test]
+    fn locality_and_key_rules() {
+        let local =
+            OpenAiCompatProvider::new("http://localhost:1234/v1", None, "m", JsonMode::Schema, T)
+                .unwrap();
+        assert_eq!(local.locality(), Locality::Local);
+        let cloud = provider("https://api.openai.com/v1", JsonMode::Schema);
+        assert_eq!(cloud.locality(), Locality::Cloud);
+        // Cloud ohne Key, Klartext-HTTP zu fremdem Host, Zugangsdaten in der URL
+        assert!(OpenAiCompatProvider::new(
+            "https://api.openai.com/v1",
+            None,
+            "m",
+            JsonMode::Schema,
+            T
+        )
+        .is_err());
+        assert!(normalize_base("http://example.com/v1").is_err());
+        assert!(normalize_base("https://user:pw@example.com/v1").is_err());
+        assert!(normalize_base("ftp://example.com").is_err());
+    }
+
+    #[test]
+    fn config_builds_provider_and_needs_model_and_key() {
+        let store = MemoryTokenStore::default();
+        let mut cfg = AiConfig::default();
+        cfg.provider = ProviderChoice::OpenAi;
+        cfg.openai.base_url = "https://api.openai.com/v1".into();
+        assert!(cfg.provider(&store).is_err()); // kein Modell
+        cfg.openai.model = Some("synth".into());
+        assert!(cfg.provider(&store).is_err()); // kein Key
+        store
+            .set(
+                keys::KeyProvider::OpenAi.keyring_key(),
+                &Secret::new(OKEY.into()),
+            )
+            .unwrap();
+        let p = cfg.provider(&store).unwrap();
+        assert_eq!(p.locality(), Locality::Cloud);
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(!json.contains(OKEY));
+        assert!(json.contains("\"provider\":\"openai\""));
+    }
+}
