@@ -214,6 +214,17 @@ fn task_request(opts: &Options) -> String {
     )
 }
 
+/// Zusätzliche Angaben für Prüfungen aus einer Vorlage (#23).
+#[derive(Debug, Clone, Default)]
+pub struct Extra {
+    /// Weitere Anweisungen an das Modell (z.B. Aufbau der Vorlage).
+    pub instructions: Option<String>,
+    /// Zeitlimit der Prüfung in Minuten.
+    pub time_limit_minutes: Option<i64>,
+    /// Eintrag (hochgeladene Prüfung), von dem der Aufbau stammt.
+    pub derived_from_item_id: Option<String>,
+}
+
 /// Erzeugt ein Übungsblatt und speichert es.
 pub fn generate(
     db: &mut Db,
@@ -223,6 +234,31 @@ pub fn generate(
     opts: &Options,
     on_step: &mut dyn FnMut(Step),
 ) -> Result<Generated> {
+    if let Scope::Topic { embedder, .. } = scope {
+        llm::ensure_locality(db, subject, embedder.locality())?;
+    }
+    let sources = sheet::collect_sources(db, subject, scope)?;
+    generate_from_sources(
+        db,
+        subject,
+        models,
+        sources,
+        opts,
+        &Extra::default(),
+        on_step,
+    )
+}
+
+/// Wie [`generate`], mit fertig gesammelten Quellen und Zusatzangaben.
+pub fn generate_from_sources(
+    db: &mut Db,
+    subject: &Subject,
+    models: Models<'_>,
+    sources: Vec<Source>,
+    opts: &Options,
+    extra: &Extra,
+    on_step: &mut dyn FnMut(Step),
+) -> Result<Generated> {
     if opts.count == 0 || opts.count > MAX_COUNT {
         return Err(Error::InvalidInput(format!(
             "Anzahl muss zwischen 1 und {MAX_COUNT} liegen"
@@ -230,13 +266,12 @@ pub fn generate(
     }
     models.ensure_allowed(db, subject)?;
     let model = models.main;
-    if let Scope::Topic { embedder, .. } = scope {
-        llm::ensure_locality(db, subject, embedder.locality())?;
-    }
-    let sources = sheet::collect_sources(db, subject, scope)?;
     let src_block = sheet::sources_block(&sources);
     let schema = tasks_schema();
-    let request = task_request(opts);
+    let mut request = task_request(opts);
+    if let Some(i) = &extra.instructions {
+        request.push_str(&format!("\n\n{i}"));
+    }
 
     on_step(Step::Draft);
     let draft_req = ChatRequest {
@@ -307,8 +342,8 @@ pub fn generate(
             draft.title.trim().to_string()
         },
         subject_ids: vec![subject.id.clone()],
-        derived_from_item_id: None,
-        time_limit_minutes: None,
+        derived_from_item_id: extra.derived_from_item_id.clone(),
+        time_limit_minutes: extra.time_limit_minutes,
         question_ids: questions.iter().map(|q| q.id.clone()).collect(),
     };
     db.insert_exam_with_questions(&exam, &questions)?;
