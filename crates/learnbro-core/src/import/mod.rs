@@ -496,4 +496,6 @@ pub fn extract_file(path: &Path) -> Result<Vec<Page>> {
 }
 
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod tests;

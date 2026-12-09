@@ -14,15 +14,15 @@ use crate::secret::Secret;
 
 // ---------- Fake-Quelle ----------
 
-struct FakeSource {
-    listing: RefCell<Listing>,
+pub(super) struct FakeSource {
+    pub(super) listing: RefCell<Listing>,
     /// url → Inhalt
     files: RefCell<HashMap<String, Vec<u8>>>,
     fetched: RefCell<Vec<String>>,
 }
 
 impl FakeSource {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             listing: RefCell::new(Listing::default()),
             files: RefCell::new(HashMap::new()),
@@ -30,7 +30,7 @@ impl FakeSource {
         }
     }
 
-    fn add_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+    pub(super) fn add_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
         let url = format!("fake://{name}");
         self.listing
             .borrow_mut()
@@ -48,7 +48,7 @@ impl FakeSource {
         self.files.borrow_mut().insert(url, bytes);
     }
 
-    fn set_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+    pub(super) fn set_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
         let url = format!("fake://{name}");
         for e in self.listing.borrow_mut().entries.iter_mut() {
             if let RemoteEntry::File(f) = e {
@@ -61,7 +61,7 @@ impl FakeSource {
         self.files.borrow_mut().insert(url, bytes);
     }
 
-    fn fetch_count(&self) -> usize {
+    pub(super) fn fetch_count(&self) -> usize {
         self.fetched.borrow().len()
     }
 }
@@ -102,7 +102,7 @@ fn tmpdir() -> PathBuf {
     d
 }
 
-fn setup() -> (Db, Subject, PathBuf) {
+pub(super) fn setup() -> (Db, Subject, PathBuf) {
     let db = Db::open_in_memory().unwrap();
     let subject = db.create_subject("LF7-SYNTH").unwrap();
     (db, subject, tmpdir())
@@ -639,58 +639,4 @@ fn local_fetch_enforces_limit_without_size_hint() {
     // Pfade außerhalb der Quelle werden abgelehnt
     entry.url = "/etc/hostname".into();
     assert!(src.fetch(&entry, &dest, 1000).is_err());
-}
-
-// ---------- Auto-Sync: Prüfen ohne Download (#10) ----------
-
-#[test]
-fn sync_check_reports_new_and_changed_without_downloading() {
-    use super::sync::check_updates;
-    let (mut db, subject, dir) = setup();
-    let src = FakeSource::new();
-    src.add_file("A.pdf", 100, synthetic_pdf(&["Synth A"]));
-    src.add_file("B.pdf", 100, synthetic_pdf(&["Synth B"]));
-    src.listing
-        .borrow_mut()
-        .entries
-        .push(RemoteEntry::Text(RemoteText {
-            remote_id: "label1".into(),
-            title: "Hinweis".into(),
-            section: None,
-            kind: ItemKind::Text,
-            html: "<p>Synthetischer Hinweis</p>".into(),
-            modified: None,
-        }));
-    let opts = ImportOptions::default();
-
-    // Vor dem ersten Import ist alles neu, nichts wird geladen.
-    let r = check_updates(&db, &src, &subject, &opts).unwrap();
-    assert_eq!(r.new.len(), 3);
-    assert!(r.has_updates());
-    assert_eq!(src.fetch_count(), 0);
-
-    import(&mut db, &src, &subject, &dir, &opts).unwrap();
-    let before = src.fetch_count();
-    let r = check_updates(&db, &src, &subject, &opts).unwrap();
-    assert!(!r.has_updates(), "{r:?}");
-    assert_eq!(r.unchanged, 3);
-
-    // B geändert, C neu (plus .msi, das nie importiert wird), Label-Text geändert
-    src.set_file("B.pdf", 200, synthetic_pdf(&["Synth B neu"]));
-    src.add_file("C.pdf", 100, synthetic_pdf(&["Synth C"]));
-    src.add_file("Setup.msi", 100, vec![0u8; 4]);
-    if let RemoteEntry::Text(t) = &mut src.listing.borrow_mut().entries[2] {
-        t.html = "<p>Neuer Hinweis</p>".into();
-    }
-    let r = check_updates(&db, &src, &subject, &opts).unwrap();
-    assert_eq!(
-        r.new.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
-        ["C.pdf"]
-    );
-    let mut changed: Vec<_> = r.changed.iter().map(|c| c.title.as_str()).collect();
-    changed.sort();
-    assert_eq!(changed, ["B.pdf", "Hinweis"]);
-    assert_eq!(r.unchanged, 1);
-    assert_eq!(r.not_importable, 1);
-    assert_eq!(src.fetch_count(), before, "Prüfen lädt nichts herunter");
 }
