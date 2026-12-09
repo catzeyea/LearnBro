@@ -9,6 +9,7 @@ use super::claude::{self, ClaudeProvider};
 use super::claude_code::{self, ClaudeCodeProvider};
 use super::keys::{self, KeyProvider};
 use super::ollama::{self, OllamaEmbedder, OllamaProvider};
+use super::openai::{self, JsonMode, OpenAiCompatProvider};
 use super::{LlmProvider, DEFAULT_TIMEOUT};
 use crate::error::{Error, Result};
 use crate::moodle::token_store::TokenStore;
@@ -25,6 +26,9 @@ pub enum ProviderChoice {
     /// Claude über das eigene Abo (Claude-Code-CLI).
     #[serde(rename = "claude-code")]
     ClaudeCode,
+    /// OpenAI und kompatible Anbieter (#46).
+    #[serde(rename = "openai")]
+    OpenAi,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +62,27 @@ impl Default for ClaudeSettings {
         Self {
             model: claude::DEFAULT_MODEL.into(),
             effort: claude::DEFAULT_EFFORT.into(),
+        }
+    }
+}
+
+/// OpenAI-kompatibler Anbieter (#46). Der Key liegt im Schlüsselbund.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpenAiSettings {
+    /// API-Wurzel mit Versionspfad, z.B. `https://api.openai.com/v1`.
+    pub base_url: String,
+    /// Noch nicht gewählt: `None`.
+    pub model: Option<String>,
+    pub json_mode: JsonMode,
+}
+
+impl Default for OpenAiSettings {
+    fn default() -> Self {
+        Self {
+            base_url: openai::PRESETS[0].1.into(),
+            model: None,
+            json_mode: JsonMode::Schema,
         }
     }
 }
@@ -152,6 +177,7 @@ impl ProviderChoice {
             ProviderChoice::Ollama => "ollama",
             ProviderChoice::Claude => "claude",
             ProviderChoice::ClaudeCode => "claude-code",
+            ProviderChoice::OpenAi => "openai",
         }
     }
 
@@ -160,6 +186,7 @@ impl ProviderChoice {
             ProviderChoice::Ollama => "Ollama (lokal)",
             ProviderChoice::Claude => "Claude (API-Key)",
             ProviderChoice::ClaudeCode => "Claude Code (Abo)",
+            ProviderChoice::OpenAi => "OpenAI-kompatibel",
         }
     }
 }
@@ -172,6 +199,7 @@ pub struct AiConfig {
     pub ollama: OllamaSettings,
     pub claude: ClaudeSettings,
     pub claude_code: ClaudeCodeSettings,
+    pub openai: OpenAiSettings,
     /// Abweichende Anbieter pro Aufgabe.
     pub tasks: TaskProviders,
 }
@@ -218,6 +246,23 @@ impl AiConfig {
             )
         })?;
         OllamaEmbedder::new(&self.ollama.url, model, DEFAULT_TIMEOUT)
+    }
+
+    /// OpenAI-kompatiblen Anbieter bauen. Lokale Server brauchen keinen Key.
+    pub fn openai(&self, store: &dyn TokenStore) -> Result<OpenAiCompatProvider> {
+        let model = self.openai.model.as_deref().ok_or_else(|| {
+            Error::InvalidInput(
+                "kein Modell gewählt – `learnbro ai setup openai --model …` ausführen".into(),
+            )
+        })?;
+        let key = keys::get_key(store, KeyProvider::OpenAi)?;
+        OpenAiCompatProvider::new(
+            &self.openai.base_url,
+            key,
+            model,
+            self.openai.json_mode,
+            DEFAULT_TIMEOUT,
+        )
     }
 
     /// Claude Code (Abo) nach diesen Einstellungen.
@@ -279,6 +324,7 @@ impl AiConfig {
         match choice {
             ProviderChoice::Ollama => Ok(Box::new(self.ollama()?)),
             ProviderChoice::ClaudeCode => Ok(Box::new(self.claude_code()?)),
+            ProviderChoice::OpenAi => Ok(Box::new(self.openai(store)?)),
             ProviderChoice::Claude => {
                 let key = keys::require_key(store, KeyProvider::Claude)?;
                 Ok(Box::new(ClaudeProvider::new(

@@ -8,6 +8,7 @@ use clap::Subcommand;
 use learnbro_core::llm::claude;
 use learnbro_core::llm::config::{AiConfig, ProviderChoice, Purpose};
 use learnbro_core::llm::keys::{self, KeyProvider};
+use learnbro_core::llm::openai::{self, JsonMode};
 use learnbro_core::llm::{self, ChatRequest, LlmProvider, Locality, DEFAULT_TIMEOUT};
 use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::{paths, Db, Secret};
@@ -19,6 +20,8 @@ pub enum AiCommand {
     /// KI einrichten
     #[command(subcommand)]
     Setup(SetupCommand),
+    /// Listet die Modelle des eingerichteten OpenAI-kompatiblen Anbieters
+    Models,
     /// Zeigt Anbieter, Modell, Erreichbarkeit und Cloud-Erlaubnis der Fächer
     Status,
     /// Wechselt den Anbieter (ohne neu einzurichten)
@@ -95,6 +98,24 @@ pub enum SetupCommand {
         #[arg(long)]
         new_key: bool,
     },
+    /// OpenAI und kompatible Anbieter (OpenRouter, Mistral, Groq, Gemini, LM Studio, llama.cpp)
+    Openai {
+        /// Bekannter Anbieter: openai, openrouter, mistral, groq, gemini, lmstudio, llamacpp
+        #[arg(long, conflicts_with = "base_url")]
+        preset: Option<String>,
+        /// API-Wurzel mit Versionspfad, z.B. https://api.openai.com/v1
+        #[arg(long)]
+        base_url: Option<String>,
+        /// Modell (ohne Angabe: Liste der Modelle des Anbieters ansehen)
+        #[arg(long)]
+        model: Option<String>,
+        /// Statt json_schema nur json_object anfordern (für Anbieter ohne Schema-Unterstützung)
+        #[arg(long)]
+        json_object: bool,
+        /// Gespeicherten API-Key ersetzen
+        #[arg(long)]
+        new_key: bool,
+    },
     /// Claude über dein eigenes Abo: nutzt das installierte, angemeldete Claude Code (kein API-Key)
     ClaudeCode {
         /// Programm (Standard: claude aus dem PATH)
@@ -115,6 +136,7 @@ pub enum Choice {
     Ollama,
     Claude,
     ClaudeCode,
+    Openai,
 }
 
 impl From<Choice> for ProviderChoice {
@@ -123,6 +145,7 @@ impl From<Choice> for ProviderChoice {
             Choice::Ollama => ProviderChoice::Ollama,
             Choice::Claude => ProviderChoice::Claude,
             Choice::ClaudeCode => ProviderChoice::ClaudeCode,
+            Choice::Openai => ProviderChoice::OpenAi,
         }
     }
 }
@@ -132,6 +155,7 @@ pub enum UseChoice {
     Ollama,
     Claude,
     ClaudeCode,
+    Openai,
     /// Nur mit --for: zurück zum Standard
     Standard,
 }
@@ -178,6 +202,14 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
             model,
             effort,
         }) => setup_claude_code(data_dir, program, model, effort),
+        AiCommand::Setup(SetupCommand::Openai {
+            preset,
+            base_url,
+            model,
+            json_object,
+            new_key,
+        }) => setup_openai(data_dir, preset, base_url, model, json_object, new_key),
+        AiCommand::Models => models(data_dir),
         AiCommand::Status => status(data_dir),
         AiCommand::Use { provider, purpose } => use_provider(data_dir, provider, purpose),
         AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
@@ -341,6 +373,101 @@ fn setup_claude(data_dir: &Path, model: String, effort: String, new_key: bool) -
     Ok(())
 }
 
+fn setup_openai(
+    data_dir: &Path,
+    preset: Option<String>,
+    base_url: Option<String>,
+    model: Option<String>,
+    json_object: bool,
+    new_key: bool,
+) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    let base = match (&preset, base_url) {
+        (Some(p), _) => openai::preset_url(p)
+            .with_context(|| {
+                format!(
+                    "Anbieter „{p}“ unbekannt, möglich: {}",
+                    openai::PRESETS
+                        .iter()
+                        .map(|p| p.0)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?
+            .to_string(),
+        (None, Some(u)) => u,
+        (None, None) => cfg.openai.base_url.clone(),
+    };
+    let url = openai::normalize_base(&base)?;
+    let local = learnbro_core::llm::ollama::is_loopback(&url);
+    if !local {
+        if new_key || !keys::has_key(&KeyringStore, KeyProvider::OpenAi)? {
+            println!("{}\n", KeyProvider::OpenAi.key_help());
+            let key = Secret::new(
+                rpassword::prompt_password("API-Key: ")
+                    .context("Key-Eingabe braucht ein Terminal")?
+                    .trim()
+                    .to_string(),
+            );
+            if key.expose().is_empty() {
+                bail!("API-Key ist leer");
+            }
+            eprintln!(
+                "Prüfe den Key bei {} (kostenlos) …",
+                url.host_str().unwrap_or("?")
+            );
+            keys::verify_key_at(KeyProvider::OpenAi, url.as_str(), &key, CHECK_TIMEOUT)
+                .context("Key wurde nicht gespeichert")?;
+            keys::store_key(&KeyringStore, KeyProvider::OpenAi, &key)?;
+        } else {
+            println!("Gespeicherter API-Key wird benutzt (ersetzen: --new-key).");
+        }
+    }
+    cfg.openai.base_url = url.to_string();
+    if model.is_some() {
+        cfg.openai.model = model;
+    }
+    cfg.openai.json_mode = if json_object {
+        JsonMode::Object
+    } else {
+        JsonMode::Schema
+    };
+    if cfg.openai.model.is_none() {
+        cfg.save(data_dir)?;
+        println!("Adresse gespeichert. Modell fehlt noch: `learnbro ai models` zeigt die Liste,");
+        println!("dann `learnbro ai setup openai --model <NAME>`.");
+        return Ok(());
+    }
+    cfg.provider = ProviderChoice::OpenAi;
+    let p = cfg.build(ProviderChoice::OpenAi, &KeyringStore)?;
+    cfg.save(data_dir)?;
+    println!("KI: {}", p.name());
+    if p.locality() == Locality::Cloud {
+        println!("Hinweis: Material eines Fachs geht erst an den Anbieter, wenn du es erlaubst:");
+        println!("  learnbro ai allow-cloud <FACH>");
+    }
+    Ok(())
+}
+
+fn models(data_dir: &Path) -> Result<()> {
+    let cfg = AiConfig::load(data_dir)?;
+    let key = keys::get_key(&KeyringStore, KeyProvider::OpenAi)?;
+    // Die Liste braucht kein Modell, ein Platzhalter genügt.
+    let p = openai::OpenAiCompatProvider::new(
+        &cfg.openai.base_url,
+        key,
+        cfg.openai.model.as_deref().unwrap_or("-"),
+        cfg.openai.json_mode,
+        DEFAULT_TIMEOUT,
+    )?;
+    let mut ms = p.list_models()?;
+    ms.sort();
+    for m in ms {
+        println!("{m}");
+    }
+    Ok(())
+}
+
 fn setup_claude_code(
     data_dir: &Path,
     program: Option<String>,
@@ -380,6 +507,7 @@ fn use_provider(data_dir: &Path, provider: UseChoice, purpose: Option<PurposeArg
         UseChoice::Ollama => Some(ProviderChoice::Ollama),
         UseChoice::Claude => Some(ProviderChoice::Claude),
         UseChoice::ClaudeCode => Some(ProviderChoice::ClaudeCode),
+        UseChoice::Openai => Some(ProviderChoice::OpenAi),
         UseChoice::Standard => None,
     };
     match (purpose.map(Purpose::from), choice) {
@@ -476,6 +604,16 @@ fn status(data_dir: &Path) -> Result<()> {
         cfg.claude.model,
         cfg.claude.effort,
         if has_key { "gespeichert" } else { "fehlt" }
+    );
+    println!(
+        "OpenAI-kompatibel: {} – Modell {} – API-Key {}",
+        cfg.openai.base_url,
+        cfg.openai.model.as_deref().unwrap_or("noch keins gewählt"),
+        if keys::has_key(&KeyringStore, KeyProvider::OpenAi).unwrap_or(false) {
+            "gespeichert"
+        } else {
+            "fehlt (bei lokalen Servern nicht nötig)"
+        }
     );
     match cfg.claude_code() {
         Ok(cc) => {

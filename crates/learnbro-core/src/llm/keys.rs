@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-use super::claude;
+use super::{claude, openai};
 use crate::error::{Error, Result};
 use crate::moodle::token_store::TokenStore;
 use crate::secret::Secret;
@@ -23,15 +23,18 @@ use crate::secret::Secret;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyProvider {
     Claude,
+    /// OpenAI und kompatible Anbieter (ein Key für den gewählten Anbieter).
+    OpenAi,
 }
 
 impl KeyProvider {
-    pub const ALL: &'static [KeyProvider] = &[KeyProvider::Claude];
+    pub const ALL: &'static [KeyProvider] = &[KeyProvider::Claude, KeyProvider::OpenAi];
 
     /// Kurzname für die CLI, z.B. `claude`.
     pub fn id(self) -> &'static str {
         match self {
             KeyProvider::Claude => "claude",
+            KeyProvider::OpenAi => "openai",
         }
     }
 
@@ -39,6 +42,7 @@ impl KeyProvider {
     pub fn label(self) -> &'static str {
         match self {
             KeyProvider::Claude => "Claude (Anthropic)",
+            KeyProvider::OpenAi => "OpenAI-kompatibel",
         }
     }
 
@@ -46,6 +50,7 @@ impl KeyProvider {
     pub fn keyring_key(self) -> &'static str {
         match self {
             KeyProvider::Claude => claude::KEYRING_KEY,
+            KeyProvider::OpenAi => openai::KEYRING_KEY,
         }
     }
 
@@ -53,6 +58,7 @@ impl KeyProvider {
     pub fn key_help(self) -> &'static str {
         match self {
             KeyProvider::Claude => CLAUDE_KEY_HELP,
+            KeyProvider::OpenAi => OPENAI_KEY_HELP,
         }
     }
 
@@ -60,6 +66,7 @@ impl KeyProvider {
     pub fn parse(s: &str) -> Result<Self> {
         match s.trim().to_lowercase().as_str() {
             "claude" | "anthropic" => Ok(KeyProvider::Claude),
+            "openai" | "openrouter" | "mistral" | "groq" | "gemini" => Ok(KeyProvider::OpenAi),
             other => Err(Error::InvalidInput(format!(
                 "Anbieter „{other}“ unbekannt, möglich: {}",
                 Self::ALL
@@ -71,6 +78,15 @@ impl KeyProvider {
         }
     }
 }
+
+const OPENAI_KEY_HELP: &str = "\
+Für OpenAI-kompatible Anbieter (OpenAI, OpenRouter, Mistral, Groq, Gemini) braucht
+LearnBro einen API-Key des Anbieters, z.B. von https://platform.openai.com/api-keys.
+Abgerechnet wird pro Anfrage. Es wird ein Key für den Anbieter gespeichert, den du
+mit `learnbro ai setup openai` gewählt hast. Lokale Server (LM Studio, llama.cpp)
+brauchen keinen Key.
+
+Der Key wird nur im Schlüsselbund gespeichert, nie in Dateien.";
 
 const CLAUDE_KEY_HELP: &str = "\
 Für Claude braucht LearnBro einen API-Key aus der Claude Console
@@ -109,6 +125,7 @@ pub fn has_key(store: &dyn TokenStore, p: KeyProvider) -> Result<bool> {
 pub fn verify_key(p: KeyProvider, key: &Secret<String>, timeout: Duration) -> Result<()> {
     match p {
         KeyProvider::Claude => verify_key_at(p, claude::API_URL, key, timeout),
+        KeyProvider::OpenAi => verify_key_at(p, openai::PRESETS[0].1, key, timeout),
     }
 }
 
@@ -121,6 +138,7 @@ pub fn verify_key_at(
 ) -> Result<()> {
     match p {
         KeyProvider::Claude => claude::check_key(base, key, timeout),
+        KeyProvider::OpenAi => openai::check_key(base, key, timeout),
     }
 }
 
