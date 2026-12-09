@@ -61,6 +61,10 @@ pub enum Error {
     #[error("Cloud-KI ist für das Fach „{0}“ nicht erlaubt – lokal arbeiten oder mit `learnbro ai allow-cloud {0}` erlauben")]
     CloudNotAllowed(String),
 
+    /// Übertragung auf das Handy fehlgeschlagen (adb o.ä.).
+    #[error("Übertragung: {0}")]
+    Transport(String),
+
     /// Abgeleiteter Inhalt ohne Quell-Chunk (Grounding-Regel).
     #[error("{0} hat keine Quelle – ohne Quelle wird nichts gespeichert")]
     MissingSource(String),
