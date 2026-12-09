@@ -90,6 +90,10 @@ pub struct Content {
     pub timemodified: Option<i64>,
     #[serde(default)]
     pub mimetype: Option<String>,
+    /// Inline-Inhalt (bei `type = "content"`, z.B. das Inhaltsverzeichnis eines
+    /// Buchs als JSON-Text).
+    #[serde(default)]
+    pub content: Option<String>,
 }
 
 /// `mod_assign_get_assignments`
@@ -120,6 +124,32 @@ pub struct Assignment {
     pub intro: Option<String>,
     #[serde(default)]
     pub duedate: Option<i64>,
+    #[serde(default)]
+    pub timemodified: Option<i64>,
+}
+
+/// `mod_page_get_pages_by_courses`
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct PagesResponse {
+    #[serde(default)]
+    pub pages: Vec<Page>,
+}
+
+/// Eine Textseite (`page`). Felder laut Moodle-Quelltext
+/// (`mod/page/classes/external.php`, `get_pages_by_courses_returns`).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct Page {
+    pub id: i64,
+    /// Kursmodul-ID, entspricht [`Module::id`].
+    #[serde(default)]
+    pub coursemodule: Option<i64>,
+    pub name: String,
+    /// Beschreibung (HTML).
+    #[serde(default)]
+    pub intro: Option<String>,
+    /// Seiteninhalt (HTML).
+    #[serde(default)]
+    pub content: Option<String>,
     #[serde(default)]
     pub timemodified: Option<i64>,
 }
