@@ -106,3 +106,11 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - Vektor-DB: sqlite-vec (https://github.com/asg017/sqlite-vec).
 - OCR Android: ML Kit Text Recognition. Desktop-OCR offen.
 - Browser-Agent als Fallback für Plattformen ohne API: browser-use (https://github.com/browser-use/browser-use).
+
+## Lernpaket `learnbro.package` v1 (#29, Stand Dez. 2026)
+- Eine JSON-Datei, erzeugt mit `learnbro package export FACH… [--out DATEI]`, geprüft mit `learnbro package check DATEI`. Schema: [`docs/learnbro-package.schema.json`](learnbro-package.schema.json) (JSON Schema 2020-12), Code: `learnbro-core/src/package/`.
+- Manifest: `format: "learnbro.package"`, `version: 1`, `createdAt`. Unbekannte Version, unbekanntes Format und unbekannte Felder werden abgelehnt (`deny_unknown_fields`).
+- Inhalt: `subjects`, `chunks` (nur zitierte Texte, mit `itemTitle` und Seiten), `questions` (inkl. `choices`, `checkNote`, `stale`), `exams` (Aufgaben-IDs in Reihenfolge), `cards`, `studySheets`. Jede Aufgabe, Karte und jeder Lernzettel-Abschnitt hat `sourceChunkIds` (≥ 1), die auf einen Chunk im Paket zeigen; ein nicht zitierter Chunk macht das Paket ungültig.
+- Nicht enthalten: Embeddings, Zugangsdaten, Quell-Adressen (`baseUrl`, Item-`url`), Dateipfade, Hashes, Modellnamen, abgelehnte Aufgaben, Lernfortschritt (ReviewState/ReviewLog bleiben auf dem Gerät). Ein Test legt Embeddings, Token-URL und Basis-URL an und prüft, dass nichts davon im Paket steht.
+- Übungsblätter kommen nur ins Paket, wenn alle ihre Fächer und Aufgaben darin sind.
+- Nicht im Schema ausdrückbare Regeln (eindeutige IDs, Verweise) prüft `package::parse`; die Android-App (#32) muss sie ebenfalls prüfen.

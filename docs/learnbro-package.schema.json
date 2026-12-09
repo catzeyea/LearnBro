@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/catzeyea/LearnBro/docs/learnbro-package.schema.json",
+  "title": "learnbro.package v1",
+  "description": "Lernpaket vom PC fürs Handy. Keine Embeddings, keine Zugangsdaten, keine Adressen. Unbekannte Felder und Versionen werden abgelehnt. Zusätzlich zu diesem Schema gilt (nicht ausdrückbar): IDs sind je Liste eindeutig, jede sourceChunkIds-Angabe zeigt auf einen Chunk im Paket, jeder Chunk wird mindestens einmal zitiert, Fächer/Aufgaben in exams existieren im Paket.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "createdAt", "subjects", "chunks", "questions", "exams", "cards", "studySheets"],
+  "properties": {
+    "format": { "const": "learnbro.package" },
+    "version": { "const": 1 },
+    "createdAt": { "type": "integer", "description": "Unix-Sekunden, UTC" },
+    "subjects": { "type": "array", "items": { "$ref": "#/$defs/subject" } },
+    "chunks": { "type": "array", "items": { "$ref": "#/$defs/chunk" } },
+    "questions": { "type": "array", "items": { "$ref": "#/$defs/question" } },
+    "exams": { "type": "array", "items": { "$ref": "#/$defs/exam" } },
+    "cards": { "type": "array", "items": { "$ref": "#/$defs/card" } },
+    "studySheets": { "type": "array", "items": { "$ref": "#/$defs/studySheet" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "sourceIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "name": { "type": "string" } }
+    },
+    "chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "itemTitle", "text", "pageFrom", "pageTo"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "itemTitle": { "type": "string", "description": "Titel des Materials, kein Pfad, keine Adresse" },
+        "text": { "type": "string" },
+        "pageFrom": { "type": ["integer", "null"] },
+        "pageTo": { "type": ["integer", "null"] }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "correct"],
+      "properties": { "text": { "type": "string" }, "correct": { "type": "boolean" } }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subjectId", "type", "prompt", "solution", "points", "origin", "status", "difficulty", "choices", "checkNote", "stale", "sourceChunkIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "subjectId": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["mc", "free", "calc", "case"] },
+        "prompt": { "type": "string" },
+        "solution": { "type": "string" },
+        "points": { "type": ["number", "null"] },
+        "origin": { "enum": ["generated", "exam-derived"] },
+        "status": { "enum": ["ok", "flagged"] },
+        "difficulty": { "enum": ["easy", "medium", "hard", null] },
+        "choices": { "type": "array", "items": { "$ref": "#/$defs/choice" } },
+        "checkNote": { "type": ["string", "null"] },
+        "stale": { "type": "boolean", "description": "Material hat sich seit der Erzeugung geändert" },
+        "sourceChunkIds": { "$ref": "#/$defs/sourceIds" }
+      }
+    },
+    "exam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "subjectIds", "timeLimitMinutes", "questionIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "subjectIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+        "timeLimitMinutes": { "type": ["integer", "null"] },
+        "questionIds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" }, "description": "Aufgaben in Reihenfolge" }
+      }
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subjectId", "front", "back", "sourceChunkIds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "subjectId": { "$ref": "#/$defs/id" },
+        "front": { "type": "string" },
+        "back": { "type": "string" },
+        "sourceChunkIds": { "$ref": "#/$defs/sourceIds" }
+      }
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heading", "body", "sourceChunkIds"],
+      "properties": {
+        "heading": { "type": "string" },
+        "body": { "type": "string" },
+        "sourceChunkIds": { "$ref": "#/$defs/sourceIds" }
+      }
+    },
+    "studySheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subjectId", "title", "sections"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "subjectId": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "sections": { "type": "array", "items": { "$ref": "#/$defs/section" } }
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@
 //! Nur vorwärts. Neue Migration = neue Datei hinten an [`MIGRATIONS`] anhängen,
 //! alte Dateien nie ändern.
 
+mod export;
 mod repo;
 mod vec;
 mod vectors;
