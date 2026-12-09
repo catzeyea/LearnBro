@@ -18,6 +18,7 @@ pub mod rag;
 pub mod redact;
 pub mod secret;
 pub mod sheet;
+pub mod transport;
 
 pub use db::Db;
 pub use error::{Error, Result};

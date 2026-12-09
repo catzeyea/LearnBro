@@ -115,3 +115,8 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - Nicht enthalten: Embeddings, Zugangsdaten, Quell-Adressen (`baseUrl`, Item-`url`), Dateipfade, Hashes, Modellnamen, abgelehnte Aufgaben, Lernfortschritt (ReviewState/ReviewLog bleiben auf dem Gerät). Ein Test legt Embeddings, Token-URL und Basis-URL an und prüft, dass nichts davon im Paket steht.
 - Übungsblätter kommen nur ins Paket, wenn alle ihre Fächer und Aufgaben darin sind.
 - Nicht im Schema ausdrückbare Regeln (eindeutige IDs, Verweise) prüft `package::parse`; die Android-App (#32) muss sie ebenfalls prüfen.
+## Transport PC → Handy (#30, Stand Dez. 2026)
+- Trait `Transport` (`transport/mod.rs`): `devices`, `push` (gibt den Pfad auf dem Gerät zurück), `notify`, `send` = genau ein Gerät erkennen, pushen, App informieren. Erste Implementierung `AdbTransport` (USB). WLAN/Tailscale später als weitere Implementierung.
+- CLI: `learnbro devices`, `learnbro send DATEI [--adb PFAD]`.
+- Annahmen (bis LearnBroAndroid #31 sie festlegt): Zielordner `/sdcard/Android/data/app.learnbro/files/import/`, App-Paket `app.learnbro`, Benachrichtigung per `am broadcast -p app.learnbro -a app.learnbro.IMPORT_PACKAGE --es path <Pfad>`. Nicht an einem echten Gerät getestet, nur mit einem falschen `adb` im Test. Ab Android 11 ist der Zugriff auf `Android/data` eingeschränkt; ob `adb push` dort ankommt, ist am echten Gerät zu prüfen.
+- Dateinamen sind auf `A–Z a–z 0–9 . _ -` beschränkt, weil sie in einem Shell-Befehl auf dem Handy landen.
