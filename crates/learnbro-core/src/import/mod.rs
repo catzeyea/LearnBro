@@ -15,6 +15,7 @@
 
 pub mod local;
 pub mod moodle;
+pub mod sync;
 
 use std::path::{Path, PathBuf};
 

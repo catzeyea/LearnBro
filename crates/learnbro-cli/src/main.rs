@@ -11,6 +11,7 @@ mod moodle_cmd;
 mod package_cmd;
 mod send_cmd;
 mod sheet_cmd;
+mod sync_cmd;
 mod task_cmd;
 
 use std::path::PathBuf;
@@ -99,6 +100,14 @@ enum Command {
     /// Übungsaufgaben erstellen, auflisten und anzeigen (MC, Freitext, Rechnen, Fall)
     #[command(subcommand)]
     Task(task_cmd::TaskCommand),
+    /// Prüft Moodle-Kurse auf neue/geänderte Dateien (ohne Download; `--apply` importiert)
+    Sync {
+        /// Nur dieses Fach (Standard: alle mit Moodle-Kurs)
+        subject: Option<String>,
+        /// Neues und Geändertes gleich importieren
+        #[arg(long)]
+        apply: bool,
+    },
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -183,6 +192,7 @@ fn run() -> Result<()> {
         }) => chat_cmd::chat(&data_dir()?, &subject, question, k, ai.map(Into::into))?,
         Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Sync { subject, apply }) => sync_cmd::run(&data_dir()?, subject, apply)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,

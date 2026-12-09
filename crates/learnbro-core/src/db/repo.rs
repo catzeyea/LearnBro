@@ -253,6 +253,17 @@ impl Db {
         Ok(())
     }
 
+    /// Verknüpfungen eines Fachs mit Quellen: (Quell-ID, entfernte Referenz,
+    /// z.B. Moodle-Kurs-ID).
+    pub fn subject_refs(&self, subject_id: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT source_id, remote_ref FROM subject_source_refs WHERE subject_id = ?1
+             ORDER BY source_id, remote_ref",
+        )?;
+        let rows = st.query_map([subject_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     // ---------- Items ----------
 
     /// Legt ein Item an oder aktualisiert es. Die ID ist deterministisch,
