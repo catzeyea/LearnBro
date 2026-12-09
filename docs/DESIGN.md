@@ -16,6 +16,11 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 - IHK-Prüfungen laden Nutzer selbst hoch (Zusatzfunktion).
 - Reihenfolge: Import → Fach-Chat (RAG) → Prüfungs-/Aufgaben-Generator → Active Recall.
 
+## Lernzettel-Formate (#21, Stand Dez. 2026)
+- `learnbro sheet new FACH --style standard|glossar|cheatsheet|uebersicht|vergleich|einsteiger` (mit `--topic`/`--item`/`--length` wie bisher). Alle Formate laufen durch dieselbe Pipeline (Entwurf → Kritik → Überarbeitung) und dieselbe Quellenpflicht; nur die Vorlage im Prompt wechselt (`sheet::Style`, `generate_styled`; `generate` bleibt der Standard).
+- Glossar: Begriff + Ein-Satz-Definition, alphabetisch. Cheat-Sheet: Stichpunkte für eine A4-Seite. Übersicht: Mermaid-`mindmap` plus Erklärung der Zusammenhänge. Vergleich: Markdown-Tabellen, fehlende Angaben als „–“. Einsteiger: einfache Sprache, Alltagsvergleiche nur als Vergleich, Fakten aus den Quellen.
+- Mermaid und Tabellen sind Markdown-Text im Abschnitt; Markdown-Ausgabe zeigt sie in jedem Mermaid-fähigen Viewer. Die HTML-Druckansicht (#20) rendert beides noch nicht (Tabellen/Mermaid erscheinen als Text).
+
 ## Moodle-Fakten (an der echten Instanz bestätigt)
 - Instanz: `https://moodle.bildung.koblenz.de`
 - Token: `/login/token.php` mit **Benutzername** (nicht E-Mail) + Passwort und `service=moodle_mobile_app`. Doku: https://docs.moodle.org/dev/Creating_a_web_service_client
