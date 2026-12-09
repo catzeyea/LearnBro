@@ -6,10 +6,10 @@
 
 mod ai_cmd;
 mod chat_cmd;
-mod exam_cmd;
 mod import_cmd;
 mod moodle_cmd;
 mod package_cmd;
+mod pruefung_cmd;
 mod send_cmd;
 mod sheet_cmd;
 mod task_cmd;
@@ -114,7 +114,7 @@ enum Command {
     },
     /// Prüfung aus einer hochgeladenen IHK-Vorlage neu erstellen und im Prüfungsmodus lösen
     #[command(subcommand)]
-    Exam(exam_cmd::ExamCommand),
+    Exam(pruefung_cmd::ExamCommand),
     /// Liest eine lokale Datei aus (Parser testen, ohne Datenbank)
     Extract {
         /// Pfad zur Datei (pdf, docx, txt, md)
@@ -189,7 +189,7 @@ fn run() -> Result<()> {
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
-        Some(Command::Exam(cmd)) => exam_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Exam(cmd)) => pruefung_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,
         None => {
             tracing::info!("Kein Befehl angegeben. Siehe `learnbro --help`.");
