@@ -10,11 +10,13 @@
 //! alte Dateien nie ändern.
 
 mod export;
+mod flags;
 mod repo;
 mod usage;
 mod vec;
 mod vectors;
 
+pub use flags::{FlagKind, FlagRow, FlagStat};
 pub use repo::{NewChunk, NewItem};
 pub use usage::UsageRow;
 pub use vectors::{EmbeddingSpace, Hit};
@@ -33,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0004_embeddings.sql"),
     include_str!("migrations/0005_question_details.sql"),
     include_str!("migrations/0006_ai_usage.sql"),
+    include_str!("migrations/0007_flags.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

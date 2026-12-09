@@ -14,11 +14,11 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// IDs der Karten eines Fachs in Erstellungsreihenfolge.
+    /// IDs der Karten eines Fachs in Erstellungsreihenfolge (ohne als fehlerhaft gemeldete).
     pub fn list_card_ids(&self, subject_id: &str) -> Result<Vec<String>> {
         let mut st = self
             .conn
-            .prepare("SELECT id FROM cards WHERE subject_id = ?1 ORDER BY created_at, rowid")?;
+            .prepare("SELECT id FROM cards WHERE subject_id = ?1 AND status = 'ok' ORDER BY created_at, rowid")?;
         let rows = st.query_map([subject_id], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
