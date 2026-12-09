@@ -9,6 +9,7 @@ mod chat_cmd;
 mod import_cmd;
 mod moodle_cmd;
 mod package_cmd;
+mod send_cmd;
 mod sheet_cmd;
 mod task_cmd;
 
@@ -45,6 +46,20 @@ enum Command {
     /// Lernpaket fürs Handy erzeugen und prüfen
     #[command(subcommand)]
     Package(package_cmd::PackageCommand),
+    /// Zeigt per USB (adb) erreichbare Handys
+    Devices {
+        /// Pfad zu adb (Standard: adb aus dem PATH)
+        #[arg(long)]
+        adb: Option<String>,
+    },
+    /// Schickt eine Lernpaket-Datei per USB (adb push) aufs Handy
+    Send {
+        /// Paketdatei (Name nur aus Buchstaben, Ziffern, . _ -)
+        file: PathBuf,
+        /// Pfad zu adb (Standard: adb aus dem PATH)
+        #[arg(long)]
+        adb: Option<String>,
+    },
     /// Lokale Datenbank
     #[command(subcommand)]
     Db(DbCommand),
@@ -152,6 +167,8 @@ fn run() -> Result<()> {
             println!("sqlite-vec:     {}", db.vec_version()?);
         }
         Some(Command::Package(cmd)) => package_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Devices { adb }) => send_cmd::devices(adb.as_deref())?,
+        Some(Command::Send { file, adb }) => send_cmd::send(&file, adb.as_deref())?,
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Ai(cmd)) => ai_cmd::run(cmd, &data_dir()?)?,
