@@ -1166,7 +1166,7 @@ mod usage_tracking {
         };
         assert!((price.cost(c) - (2.0 * 2.0 + 1.0 * 10.0)).abs() < 1e-9);
         assert_eq!(price.cost(l), 0.0);
-        assert!(find_price(&[price.clone()], "FAKE-1").is_some());
+        assert!(find_price(std::slice::from_ref(&price), "FAKE-1").is_some());
         assert!(find_price(&[price], "andere").is_none());
     }
 
