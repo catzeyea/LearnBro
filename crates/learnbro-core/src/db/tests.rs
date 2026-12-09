@@ -433,3 +433,49 @@ fn study_sheet_needs_source_per_section() {
     f.db.insert_study_sheet(&sheet).unwrap();
     assert_eq!(f.db.get_study_sheet(&sheet.id).unwrap(), Some(sheet));
 }
+
+#[test]
+fn review_card_updates_state_and_logs_every_answer() {
+    use crate::scheduler::{Rating, Sm2, DAY};
+    let mut f = fixture();
+    let c = Card {
+        id: ids::new_id("card"),
+        subject_id: f.subject.id.clone(),
+        front: "Was ist OPC UA?".into(),
+        back: "Ein Kommunikationsstandard.".into(),
+        source_chunk_ids: vec![f.chunks[0].id.clone()],
+    };
+    f.db.insert_card(&c).unwrap();
+    // Neue Karte ist fällig.
+    assert_eq!(
+        f.db.due_card_ids(&f.subject.id, 1000, 10).unwrap(),
+        vec![c.id.clone()]
+    );
+
+    let st =
+        f.db.review_card(&Sm2, &c.id, Rating::Good, Some("Standard"), 1000)
+            .unwrap();
+    assert_eq!(st.due, 1000 + DAY);
+    assert!(f
+        .db
+        .due_card_ids(&f.subject.id, 1000, 10)
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        f.db.due_card_ids(&f.subject.id, 1000 + DAY, 10)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    f.db.review_card(&Sm2, &c.id, Rating::Again, None, 2000)
+        .unwrap();
+    assert_eq!(f.db.review_log_count(&c.id).unwrap(), 2);
+    let (algo, st) = f.db.get_review_state(&c.id).unwrap().unwrap();
+    assert_eq!(algo, "sm2");
+    assert_eq!(st.last_review, Some(2000));
+    assert!(f
+        .db
+        .review_card(&Sm2, "card_fehlt", Rating::Good, None, 1)
+        .is_err());
+}

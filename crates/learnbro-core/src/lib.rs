@@ -16,6 +16,7 @@ pub mod parse;
 pub mod paths;
 pub mod rag;
 pub mod redact;
+pub mod scheduler;
 pub mod secret;
 pub mod sheet;
 pub mod transport;

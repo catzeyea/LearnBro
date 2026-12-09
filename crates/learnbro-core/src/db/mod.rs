@@ -11,6 +11,7 @@
 
 mod export;
 mod repo;
+mod review;
 mod usage;
 mod vec;
 mod vectors;
