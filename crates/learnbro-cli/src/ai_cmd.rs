@@ -9,6 +9,7 @@ use learnbro_core::llm::claude;
 use learnbro_core::llm::config::{AiConfig, ProviderChoice, Purpose};
 use learnbro_core::llm::keys::{self, KeyProvider};
 use learnbro_core::llm::openai::{self, JsonMode};
+use learnbro_core::llm::usage::{self, Metered, Price, UsageLog};
 use learnbro_core::llm::{self, ChatRequest, LlmProvider, Locality, DEFAULT_TIMEOUT};
 use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::{paths, Db, Secret};
@@ -22,6 +23,15 @@ pub enum AiCommand {
     Setup(SetupCommand),
     /// Listet die Modelle des eingerichteten OpenAI-kompatiblen Anbieters
     Models,
+    /// Verbrauch (Token) und geschätzte Kosten je Anbieter und Modell
+    Usage {
+        /// Nur der laufende Kalendermonat (UTC)
+        #[arg(long)]
+        month: bool,
+    },
+    /// Preise pro Modell für die Kostenschätzung (von dir gepflegt)
+    #[command(subcommand)]
+    Price(PriceCommand),
     /// Zeigt Anbieter, Modell, Erreichbarkeit und Cloud-Erlaubnis der Fächer
     Status,
     /// Wechselt den Anbieter (ohne neu einzurichten)
@@ -71,6 +81,28 @@ pub enum KeyCommand {
         /// Anbieter, z.B. claude
         provider: String,
     },
+}
+
+#[derive(Subcommand)]
+pub enum PriceCommand {
+    /// Preis eines Modells setzen (pro Million Token, Zahlen mit Punkt: 2.5)
+    Set {
+        /// Modellname wie in `ai usage`
+        model: String,
+        /// Preis je 1 Mio. Eingabe-Token
+        #[arg(long)]
+        input: f64,
+        /// Preis je 1 Mio. Ausgabe-Token
+        #[arg(long)]
+        output: f64,
+        /// Währung (nur Anzeige)
+        #[arg(long, default_value = "USD")]
+        currency: String,
+    },
+    /// Zeigt die hinterlegten Preise
+    List,
+    /// Entfernt den Preis eines Modells
+    Remove { model: String },
 }
 
 #[derive(Subcommand)]
@@ -210,6 +242,8 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
             new_key,
         }) => setup_openai(data_dir, preset, base_url, model, json_object, new_key),
         AiCommand::Models => models(data_dir),
+        AiCommand::Usage { month } => show_usage(data_dir, month),
+        AiCommand::Price(cmd) => price_cmd(data_dir, cmd),
         AiCommand::Status => status(data_dir),
         AiCommand::Use { provider, purpose } => use_provider(data_dir, provider, purpose),
         AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
@@ -543,20 +577,165 @@ fn use_provider(data_dir: &Path, provider: UseChoice, purpose: Option<PurposeArg
 /// Generator- und (optional) Kritik-KI für Lernzettel bzw. Aufgaben.
 pub(crate) type GenModels = (Box<dyn LlmProvider>, Option<Box<dyn LlmProvider>>);
 
+/// Anbieter für `purpose`, umhüllt mit Verbrauchszählung ([`UsageLog`]).
+pub(crate) fn metered_for(
+    cfg: &AiConfig,
+    purpose: Purpose,
+    ai: Option<ProviderChoice>,
+    log: &UsageLog,
+) -> Result<Box<dyn LlmProvider>> {
+    let choice = cfg.choice_for(purpose, ai);
+    let p = cfg.build(choice, &KeyringStore)?;
+    Ok(Box::new(Metered::new(
+        p,
+        choice.id(),
+        purpose_id(purpose),
+        log,
+    )))
+}
+
+fn purpose_id(p: Purpose) -> &'static str {
+    match p {
+        Purpose::Chat => "chat",
+        Purpose::Sheet => "sheet",
+        Purpose::Task => "task",
+        Purpose::Critic => "critic",
+    }
+}
+
 pub(crate) fn generator_models(
     cfg: &AiConfig,
     purpose: Purpose,
     ai: Option<Choice>,
     critic: bool,
+    log: &UsageLog,
 ) -> Result<GenModels> {
     let choice = cfg.choice_for(purpose, ai.map(Into::into));
-    let main = cfg.build(choice, &KeyringStore)?;
+    let main: Box<dyn LlmProvider> = Box::new(Metered::new(
+        cfg.build(choice, &KeyringStore)?,
+        choice.id(),
+        purpose_id(purpose),
+        log,
+    ));
     let critic = if critic {
-        cfg.critic_for(choice, &KeyringStore)?
+        cfg.critic_for(choice, &KeyringStore)?.map(|c| {
+            let id = cfg.tasks.critic.unwrap_or(choice).id();
+            Box::new(Metered::new(c, id, "critic", log)) as Box<dyn LlmProvider>
+        })
     } else {
         None
     };
     Ok((main, critic))
+}
+
+fn show_usage(data_dir: &Path, month: bool) -> Result<()> {
+    let db = open_db(data_dir)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let since = month.then(|| usage::month_start(now_secs()));
+    let rows = db.usage_summary(since)?;
+    println!(
+        "KI-Verbrauch {}",
+        if month {
+            "im laufenden Monat (UTC)"
+        } else {
+            "gesamt"
+        }
+    );
+    if rows.is_empty() {
+        println!("  noch nichts aufgezeichnet.");
+        return Ok(());
+    }
+    println!(
+        "  {:<12} {:<28} {:>7} {:>12} {:>12}  Kosten",
+        "Anbieter", "Modell", "Aufr.", "Eingabe", "Ausgabe"
+    );
+    let mut totals: Vec<(String, f64)> = Vec::new();
+    let mut missing = false;
+    for r in &rows {
+        let cost = if !r.cloud {
+            "– (lokal)".to_string()
+        } else if let Some(p) = usage::find_price(&cfg.prices, &r.model) {
+            let c = p.cost(r);
+            match totals.iter_mut().find(|t| t.0 == p.currency) {
+                Some(t) => t.1 += c,
+                None => totals.push((p.currency.clone(), c)),
+            }
+            format!("{c:.4} {}", p.currency)
+        } else {
+            missing = true;
+            "? (kein Preis)".to_string()
+        };
+        println!(
+            "  {:<12} {:<28} {:>7} {:>12} {:>12}  {cost}",
+            r.provider, r.model, r.calls, r.input_tokens, r.output_tokens
+        );
+    }
+    for (cur, c) in totals {
+        println!("  Summe geschätzt: {c:.4} {cur}");
+    }
+    if missing {
+        println!(
+            "  Preis hinterlegen: learnbro ai price set MODELL --input 1.0 --output 3.0 (je 1 Mio. Token, laut Preisliste des Anbieters)"
+        );
+    }
+    println!("  Kosten sind Schätzungen aus deiner Preistabelle, maßgeblich ist die Rechnung des Anbieters.");
+    Ok(())
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn price_cmd(data_dir: &Path, cmd: PriceCommand) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    match cmd {
+        PriceCommand::Set {
+            model,
+            input,
+            output,
+            currency,
+        } => {
+            if !(input.is_finite() && output.is_finite() && input >= 0.0 && output >= 0.0) {
+                bail!("Preise müssen Zahlen ab 0 sein");
+            }
+            let model = model.trim().to_string();
+            cfg.prices.retain(|p| p.model != model);
+            cfg.prices.push(Price {
+                model: model.clone(),
+                input_per_mtok: input,
+                output_per_mtok: output,
+                currency: currency.trim().to_uppercase(),
+            });
+            cfg.save(data_dir)?;
+            println!("Preis für {model} gespeichert.");
+        }
+        PriceCommand::List => {
+            if cfg.prices.is_empty() {
+                println!(
+                    "Keine Preise hinterlegt. `learnbro ai price set MODELL --input X --output Y`"
+                );
+            }
+            for p in &cfg.prices {
+                println!(
+                    "{}: {} / {} {} je 1 Mio. Token (Eingabe / Ausgabe)",
+                    p.model, p.input_per_mtok, p.output_per_mtok, p.currency
+                );
+            }
+        }
+        PriceCommand::Remove { model } => {
+            let n = cfg.prices.len();
+            cfg.prices.retain(|p| p.model != model.trim());
+            if cfg.prices.len() == n {
+                bail!("kein Preis für „{model}“ hinterlegt");
+            }
+            cfg.save(data_dir)?;
+            println!("Preis für {model} entfernt.");
+        }
+    }
+    Ok(())
 }
 
 /// Zeile für `ai status`: welche KI für welche Aufgabe.
@@ -643,16 +822,19 @@ fn status(data_dir: &Path) -> Result<()> {
 
 fn ask(data_dir: &Path, prompt: &str, subject: Option<String>) -> Result<()> {
     let cfg = AiConfig::load(data_dir)?;
-    let p = cfg.provider(&KeyringStore)?;
+    let log = UsageLog::new();
+    let p = Metered::new(cfg.provider(&KeyringStore)?, cfg.provider.id(), "ask", &log);
     if let Some(name) = subject {
         let db = open_db(data_dir)?;
         let s = db
             .subject_by_name(&name)?
             .with_context(|| format!("Fach „{name}“ gibt es nicht"))?;
-        llm::ensure_allowed(&db, &s, p.as_ref())?;
+        llm::ensure_allowed(&db, &s, &p)?;
     }
     eprintln!("{} denkt nach …", p.name());
-    let resp = p.chat(&ChatRequest::simple(prompt))?;
+    let resp = p.chat(&ChatRequest::simple(prompt));
+    log.flush(&open_db(data_dir)?)?;
+    let resp = resp?;
     println!("{}", resp.text.trim());
     if resp.truncated {
         eprintln!("(Antwort wurde abgeschnitten)");

@@ -42,6 +42,7 @@ impl LlmProvider for ScriptedLlm {
             text,
             model: "fake".into(),
             truncated: false,
+            usage: None,
         })
     }
 }

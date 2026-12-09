@@ -329,6 +329,7 @@ impl LlmProvider for OpenAiCompatProvider {
                 .unwrap_or(&self.model)
                 .to_string(),
             truncated: finish == "length",
+            usage: super::Usage::from_json(v.get("usage"), "prompt_tokens", "completion_tokens"),
         })
     }
 }

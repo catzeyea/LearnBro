@@ -218,6 +218,7 @@ impl LlmProvider for ClaudeProvider {
                 .unwrap_or(&self.model)
                 .to_string(),
             truncated: stop == "max_tokens",
+            usage: super::Usage::from_json(v.get("usage"), "input_tokens", "output_tokens"),
         })
     }
 }

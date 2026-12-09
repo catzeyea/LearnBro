@@ -13,6 +13,7 @@ use learnbro_core::sheet::Scope;
 use crate::ai_cmd::{generator_models, Choice};
 use crate::import_cmd::{find_item, find_subject, open_db};
 use crate::sheet_cmd::{ago, output};
+use learnbro_core::llm::usage::UsageLog;
 
 #[derive(Subcommand)]
 pub enum TaskCommand {
@@ -172,7 +173,8 @@ fn new(
     let mut db = open_db(data_dir)?;
     let s = find_subject(&db, subject)?;
     let cfg = AiConfig::load(data_dir)?;
-    let (model, critic_model) = generator_models(&cfg, Purpose::Task, ai, opts.critic)?;
+    let log = UsageLog::new();
+    let (model, critic_model) = generator_models(&cfg, Purpose::Task, ai, opts.critic, &log)?;
     let models = Models::with_critic(model.as_ref(), critic_model.as_deref());
     let embedder;
     let item_id;
@@ -198,7 +200,9 @@ fn new(
             Step::Revise => "  überarbeiten",
         };
         eprintln!("{msg}");
-    })?;
+    });
+    log.flush(&db)?;
+    let g = g?;
     if !g.problems.is_empty() {
         eprintln!("  Gefunden und zur Überarbeitung gegeben:");
         for p in &g.problems {

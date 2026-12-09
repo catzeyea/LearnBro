@@ -987,3 +987,228 @@ mod openai_compat {
         assert!(json.contains("\"provider\":\"openai\""));
     }
 }
+
+// ---------- Verbrauch und Kosten (#48) ----------
+
+mod usage_tracking {
+    use super::*;
+    use crate::db::Db;
+    use crate::llm::openai::{JsonMode, OpenAiCompatProvider};
+    use crate::llm::usage::{find_price, month_start, Metered, Price, UsageLog};
+
+    #[test]
+    fn ollama_usage_from_eval_counts() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/api/chat")
+            .with_status(200)
+            .with_body(
+                json!({"model": "synth:1b", "message": {"role": "assistant", "content": "ok"},
+                       "done": true, "done_reason": "stop",
+                       "prompt_eval_count": 12, "eval_count": 34})
+                .to_string(),
+            )
+            .create();
+        let p = OllamaProvider::new(&server.url(), "synth:1b", T).unwrap();
+        let u = p.chat(&ChatRequest::simple("x")).unwrap().usage.unwrap();
+        assert_eq!((u.input_tokens, u.output_tokens), (12, 34));
+    }
+
+    #[test]
+    fn ollama_stream_usage_from_last_line() {
+        let mut server = Server::new();
+        let body = [
+            json!({"model": "synth:1b", "message": {"content": "Hal"}, "done": false}),
+            json!({"model": "synth:1b", "message": {"content": "lo"}, "done": true,
+                   "done_reason": "stop", "prompt_eval_count": 5, "eval_count": 2}),
+        ]
+        .map(|v| v.to_string())
+        .join("\n");
+        server
+            .mock("POST", "/api/chat")
+            .with_status(200)
+            .with_body(body)
+            .create();
+        let p = OllamaProvider::new(&server.url(), "synth:1b", T).unwrap();
+        let r = p
+            .chat_stream(&ChatRequest::simple("x"), &mut |_| {})
+            .unwrap();
+        assert_eq!(r.text, "Hallo");
+        assert_eq!(r.usage.unwrap().output_tokens, 2);
+    }
+
+    #[test]
+    fn claude_and_openai_usage() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/messages")
+            .with_status(200)
+            .with_body(
+                json!({"model": "claude-synth", "stop_reason": "end_turn",
+                       "content": [{"type": "text", "text": "ok"}],
+                       "usage": {"input_tokens": 100, "output_tokens": 20}})
+                .to_string(),
+            )
+            .create();
+        let c = ClaudeProvider::with_base(
+            &server.url(),
+            Secret::new(KEY.into()),
+            "claude-synth",
+            "high",
+            T,
+        )
+        .unwrap();
+        let u = c.chat(&ChatRequest::simple("x")).unwrap().usage.unwrap();
+        assert_eq!((u.input_tokens, u.output_tokens), (100, 20));
+
+        let mut server = Server::new();
+        server
+            .mock("POST", "/v1/chat/completions")
+            .with_status(200)
+            .with_body(
+                json!({"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}],
+                       "usage": {"prompt_tokens": 7, "completion_tokens": 8, "total_tokens": 15}})
+                .to_string(),
+            )
+            .create();
+        let o = OpenAiCompatProvider::new(
+            &format!("{}/v1", server.url()),
+            Some(Secret::new("sk-SYNTH".into())),
+            "m",
+            JsonMode::Schema,
+            T,
+        )
+        .unwrap();
+        let u = o.chat(&ChatRequest::simple("x")).unwrap().usage.unwrap();
+        assert_eq!((u.input_tokens, u.output_tokens), (7, 8));
+    }
+
+    #[test]
+    fn missing_usage_is_none() {
+        let mut server = Server::new();
+        server
+            .mock("POST", "/api/chat")
+            .with_status(200)
+            .with_body(json!({"message": {"content": "ok"}, "done": true}).to_string())
+            .create();
+        let p = OllamaProvider::new(&server.url(), "m", T).unwrap();
+        assert!(p.chat(&ChatRequest::simple("x")).unwrap().usage.is_none());
+    }
+
+    struct Fake(bool);
+    impl LlmProvider for Fake {
+        fn name(&self) -> String {
+            "fake".into()
+        }
+        fn locality(&self) -> Locality {
+            if self.0 {
+                Locality::Cloud
+            } else {
+                Locality::Local
+            }
+        }
+        fn chat(&self, _: &ChatRequest) -> Result<ChatResponse> {
+            Ok(ChatResponse {
+                text: "GEHEIMER INHALT".into(),
+                model: "fake-1".into(),
+                truncated: false,
+                usage: Some(Usage {
+                    input_tokens: 1_000_000,
+                    output_tokens: 500_000,
+                }),
+            })
+        }
+    }
+
+    #[test]
+    fn metered_records_and_db_sums_without_content() {
+        let db = Db::open_in_memory().unwrap();
+        let log = UsageLog::new();
+        let cloud = Metered::new(Box::new(Fake(true)), "claude", "sheet", &log);
+        let local = Metered::new(Box::new(Fake(false)), "ollama", "chat", &log);
+        cloud.chat(&ChatRequest::simple("x")).unwrap();
+        cloud.chat(&ChatRequest::simple("x")).unwrap();
+        local.chat(&ChatRequest::simple("x")).unwrap();
+        assert_eq!(log.len(), 3);
+        assert_eq!(log.flush(&db).unwrap(), 3);
+        assert!(log.is_empty());
+
+        let rows = db.usage_summary(None).unwrap();
+        assert_eq!(rows.len(), 2);
+        let c = rows.iter().find(|r| r.provider == "claude").unwrap();
+        assert!(c.cloud);
+        assert_eq!(
+            (c.calls, c.input_tokens, c.output_tokens),
+            (2, 2_000_000, 1_000_000)
+        );
+        let l = rows.iter().find(|r| r.provider == "ollama").unwrap();
+        assert!(!l.cloud);
+
+        // Keine Inhalte in der Tabelle
+        let dump: String = db
+            .conn_for_test()
+            .prepare("SELECT provider||model||purpose FROM ai_usage")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert!(!dump.contains("GEHEIMER"));
+
+        // Kosten: lokal immer 0, Cloud aus Preistabelle
+        let price = Price {
+            model: "fake-1".into(),
+            input_per_mtok: 2.0,
+            output_per_mtok: 10.0,
+            currency: "EUR".into(),
+        };
+        assert!((price.cost(c) - (2.0 * 2.0 + 1.0 * 10.0)).abs() < 1e-9);
+        assert_eq!(price.cost(l), 0.0);
+        assert!(find_price(&[price.clone()], "FAKE-1").is_some());
+        assert!(find_price(&[price], "andere").is_none());
+    }
+
+    #[test]
+    fn usage_since_filters_by_time() {
+        let db = Db::open_in_memory().unwrap();
+        let e = crate::llm::usage::UsageEntry {
+            provider: "claude".into(),
+            model: "m".into(),
+            purpose: "ask".into(),
+            usage: Usage {
+                input_tokens: 1,
+                output_tokens: 1,
+            },
+            cloud: true,
+        };
+        db.record_usage_at(&e, 1_000).unwrap();
+        db.record_usage_at(&e, 5_000_000).unwrap();
+        assert_eq!(db.usage_summary(None).unwrap()[0].calls, 2);
+        assert_eq!(db.usage_summary(Some(2_000_000)).unwrap()[0].calls, 1);
+    }
+
+    #[test]
+    fn month_start_is_first_of_month_utc() {
+        // 2026-12-09T21:48:26Z = 1796852906 → 2026-12-01T00:00:00Z = 1795305600
+        assert_eq!(month_start(1_796_852_906), 1_796_083_200);
+        assert_eq!(month_start(1_796_083_200), 1_796_083_200);
+        // Schaltjahr: 2024-02-29T12:00:00Z = 1709208000 → 2024-02-01 = 1706745600
+        assert_eq!(month_start(1_709_208_000), 1_706_745_600);
+        assert_eq!(month_start(0), 0);
+    }
+
+    #[test]
+    fn prices_roundtrip_in_config_without_secrets() {
+        let mut cfg = AiConfig::default();
+        cfg.prices.push(Price {
+            model: "m".into(),
+            input_per_mtok: 1.5,
+            output_per_mtok: 6.0,
+            currency: "USD".into(),
+        });
+        let dir = std::env::temp_dir().join(crate::ids::new_id("lbprice"));
+        cfg.save(&dir).unwrap();
+        assert_eq!(AiConfig::load(&dir).unwrap().prices, cfg.prices);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
