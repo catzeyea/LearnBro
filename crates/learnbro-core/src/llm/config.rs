@@ -10,6 +10,7 @@ use super::claude_code::{self, ClaudeCodeProvider};
 use super::keys::{self, KeyProvider};
 use super::ollama::{self, OllamaEmbedder, OllamaProvider};
 use super::openai::{self, JsonMode, OpenAiCompatProvider};
+use super::usage::Price;
 use super::{LlmProvider, DEFAULT_TIMEOUT};
 use crate::error::{Error, Result};
 use crate::moodle::token_store::TokenStore;
@@ -191,7 +192,7 @@ impl ProviderChoice {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AiConfig {
     /// Standard-Anbieter.
@@ -200,6 +201,8 @@ pub struct AiConfig {
     pub claude: ClaudeSettings,
     pub claude_code: ClaudeCodeSettings,
     pub openai: OpenAiSettings,
+    /// Preise pro Modell für die Kostenschätzung (vom Nutzer gepflegt, #48).
+    pub prices: Vec<Price>,
     /// Abweichende Anbieter pro Aufgabe.
     pub tasks: TaskProviders,
 }

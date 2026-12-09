@@ -67,6 +67,7 @@ impl LlmProvider for FakeLlm {
             text: self.reply.clone(),
             model: "fake".into(),
             truncated: false,
+            usage: None,
         })
     }
 }

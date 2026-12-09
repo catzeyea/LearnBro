@@ -24,6 +24,7 @@ pub mod config;
 pub mod keys;
 pub mod ollama;
 pub mod openai;
+pub mod usage;
 
 use std::time::Duration;
 
@@ -88,6 +89,31 @@ pub struct ChatResponse {
     pub model: String,
     /// Antwort wurde wegen des Längenlimits abgeschnitten.
     pub truncated: bool,
+    /// Token-Verbrauch, falls der Anbieter ihn meldet (#48).
+    pub usage: Option<Usage>,
+}
+
+/// Token-Verbrauch eines Aufrufs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+impl Usage {
+    /// Liest zwei Zahlenfelder aus `v`; fehlen beide, gibt es keine Angabe.
+    pub(crate) fn from_json(v: Option<&Value>, input: &str, output: &str) -> Option<Self> {
+        let v = v?;
+        let i = v.get(input).and_then(Value::as_u64);
+        let o = v.get(output).and_then(Value::as_u64);
+        if i.is_none() && o.is_none() {
+            return None;
+        }
+        Some(Self {
+            input_tokens: i.unwrap_or(0),
+            output_tokens: o.unwrap_or(0),
+        })
+    }
 }
 
 /// Wo das Modell läuft – entscheidet über den Datenschutz-Check.

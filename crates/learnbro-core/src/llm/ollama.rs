@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use url::Url;
 
 use super::{
-    agent, http_err, read_json, ChatRequest, ChatResponse, Embedder, LlmProvider, Locality,
+    agent, http_err, read_json, ChatRequest, ChatResponse, Embedder, LlmProvider, Locality, Usage,
 };
 use crate::error::{Error, Result};
 
@@ -151,6 +151,7 @@ impl LlmProvider for OllamaProvider {
                 .unwrap_or(&self.model)
                 .to_string(),
             truncated: v.get("done_reason").and_then(Value::as_str) == Some("length"),
+            usage: Usage::from_json(Some(&v), "prompt_eval_count", "eval_count"),
         })
     }
 
@@ -175,6 +176,7 @@ impl LlmProvider for OllamaProvider {
         let mut text = String::new();
         let mut truncated = false;
         let mut model = self.model.clone();
+        let mut usage = None;
         for line in reader.lines() {
             let line = line?;
             if line.trim().is_empty() {
@@ -194,6 +196,7 @@ impl LlmProvider for OllamaProvider {
                 if let Some(m) = v.get("model").and_then(Value::as_str) {
                     model = m.to_string();
                 }
+                usage = Usage::from_json(Some(&v), "prompt_eval_count", "eval_count");
                 break;
             }
         }
@@ -201,6 +204,7 @@ impl LlmProvider for OllamaProvider {
             text,
             model,
             truncated,
+            usage,
         })
     }
 }

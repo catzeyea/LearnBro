@@ -344,7 +344,19 @@ fn parse_result(out: &Output, want_json: bool, fallback_model: &str) -> Result<C
         text,
         model,
         truncated: v.get("stop_reason").and_then(Value::as_str) == Some("max_tokens"),
+        // Annahme: `usage` hat dieselben Felder wie die Messages-API; Cache-Tokens
+        // zählen als Eingabe. Fehlt das Feld, bleibt es bei `None`.
+        usage: claude_code_usage(v.get("usage")),
     })
+}
+
+fn claude_code_usage(u: Option<&Value>) -> Option<super::Usage> {
+    let u = u?;
+    let mut usage = super::Usage::from_json(Some(u), "input_tokens", "output_tokens")?;
+    for k in ["cache_creation_input_tokens", "cache_read_input_tokens"] {
+        usage.input_tokens += u.get(k).and_then(Value::as_u64).unwrap_or(0);
+    }
+    Some(usage)
 }
 
 impl LlmProvider for ClaudeCodeProvider {

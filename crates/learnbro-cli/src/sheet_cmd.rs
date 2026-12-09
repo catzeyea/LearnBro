@@ -11,6 +11,7 @@ use learnbro_core::sheet::{self, Length, Scope, Step};
 
 use crate::ai_cmd::{generator_models, Choice};
 use crate::import_cmd::{find_item, find_subject, open_db};
+use learnbro_core::llm::usage::UsageLog;
 
 #[derive(Subcommand)]
 pub enum SheetCommand {
@@ -117,7 +118,8 @@ fn new(
     let mut db = open_db(data_dir)?;
     let s = find_subject(&db, subject)?;
     let cfg = AiConfig::load(data_dir)?;
-    let (model, critic_model) = generator_models(&cfg, Purpose::Sheet, ai, critic)?;
+    let log = UsageLog::new();
+    let (model, critic_model) = generator_models(&cfg, Purpose::Sheet, ai, critic, &log)?;
     let models = Models::with_critic(model.as_ref(), critic_model.as_deref());
     let embedder;
     let item_id;
@@ -152,7 +154,9 @@ fn new(
             };
             eprintln!("{msg}");
         },
-    )?;
+    );
+    log.flush(&db)?;
+    let g = g?;
     if !g.problems.is_empty() {
         let n = g.problems.len();
         let word = if n == 1 { "Punkt" } else { "Punkte" };

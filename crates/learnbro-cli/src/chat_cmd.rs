@@ -1,12 +1,12 @@
 //! `learnbro index FACH` und `learnbro chat FACH [FRAGE]` – Fach-Chat (P6).
 
+use learnbro_core::llm::usage::UsageLog;
 use std::io::{BufRead, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use learnbro_core::llm::config::{AiConfig, ProviderChoice, Purpose};
 use learnbro_core::llm::{ChatMessage, Role};
-use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::rag::{self, Answer};
 use learnbro_core::{paths, Db};
 
@@ -52,7 +52,8 @@ pub fn chat(
     let (db, s) = open(data_dir, subject)?;
     let cfg = AiConfig::load(data_dir)?;
     let emb = cfg.embedder()?;
-    let model = cfg.provider_for(Purpose::Chat, ai, &KeyringStore)?;
+    let log = UsageLog::new();
+    let model = crate::ai_cmd::metered_for(&cfg, Purpose::Chat, ai, &log)?;
 
     let mut history: Vec<ChatMessage> = Vec::new();
     let run = |q: &str, history: &mut Vec<ChatMessage>| -> Result<()> {
@@ -60,7 +61,9 @@ pub fn chat(
         let a = rag::ask(&db, &s, &emb, model.as_ref(), q, history, k, &mut |t| {
             print!("{t}");
             let _ = out.flush();
-        })?;
+        });
+        log.flush(&db)?;
+        let a = a?;
         println!();
         print_sources(&a);
         history.push(ChatMessage::user(q));

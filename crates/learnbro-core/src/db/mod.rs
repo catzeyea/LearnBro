@@ -11,10 +11,12 @@
 
 mod export;
 mod repo;
+mod usage;
 mod vec;
 mod vectors;
 
 pub use repo::{NewChunk, NewItem};
+pub use usage::UsageRow;
 pub use vectors::{EmbeddingSpace, Hit};
 
 use std::path::Path;
@@ -30,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0003_cloud_ai.sql"),
     include_str!("migrations/0004_embeddings.sql"),
     include_str!("migrations/0005_question_details.sql"),
+    include_str!("migrations/0006_ai_usage.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.
