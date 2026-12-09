@@ -647,6 +647,23 @@ impl Db {
         }
     }
 
+    /// Alle Karten eines Fachs (älteste zuerst), samt Quellen.
+    pub fn list_cards(&self, subject_id: &str) -> Result<Vec<Card>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM cards WHERE subject_id = ?1 ORDER BY created_at, rowid")?;
+        let ids: Vec<String> = stmt
+            .query_map([subject_id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(c) = self.get_card(&id)? {
+                out.push(c);
+            }
+        }
+        Ok(out)
+    }
+
     // ---------- Study sheets ----------
 
     /// Speichert einen Lernzettel. Jeder Abschnitt braucht eine Quelle,
