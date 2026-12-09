@@ -12,6 +12,7 @@ mod package_cmd;
 mod send_cmd;
 mod sheet_cmd;
 mod task_cmd;
+mod weak_cmd;
 
 use std::path::PathBuf;
 
@@ -92,6 +93,11 @@ enum Command {
         /// KI nur für diesen Aufruf (sonst `ai use … --for chat` bzw. Standard)
         #[arg(long, value_enum)]
         ai: Option<ai_cmd::Choice>,
+    },
+    /// Schwachstellen: welche Themen zuletzt oft verfehlt wurden (aus dem ReviewLog)
+    Weak {
+        /// Fach, z.B. LF7
+        subject: String,
     },
     /// Lernzettel erstellen, auflisten und anzeigen (nur aus dem Material, mit Quellen)
     #[command(subcommand)]
@@ -181,6 +187,7 @@ fn run() -> Result<()> {
             k,
             ai,
         }) => chat_cmd::chat(&data_dir()?, &subject, question, k, ai.map(Into::into))?,
+        Some(Command::Weak { subject }) => weak_cmd::run(&data_dir()?, &subject)?,
         Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,

@@ -74,6 +74,11 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Verbrauch (#48): `ChatResponse.usage` aus den API-Antworten (Ollama `prompt_eval_count`/`eval_count`, Claude `usage.input/output_tokens`, OpenAI `usage.prompt/completion_tokens`, Claude Code `usage` – Feldnamen dort angenommen, nicht gegen echte Ausgabe geprüft). `llm/usage.rs`: `Metered` umhüllt den Anbieter und sammelt in einem `UsageLog`, der Befehl schreibt es mit `flush` in Tabelle `ai_usage` (Migration 0006: Zeit, Anbieter, Modell, Zweck, Tokens, cloud; keine Inhalte). Kosten erst bei der Anzeige aus `ai.json` → `prices` (vom Nutzer gepflegt, keine eingebauten Preise), lokal immer 0. Offen: Monatsgrenze/Warnung.
 - Einstellungen in `ai.json` im Datenordner (ohne Key). Cloud-KI pro Fach: Spalte `subjects.cloud_ai` (Migration 0003, Standard aus), geprüft von `llm::ensure_allowed`.
 
+## Schwachstellen-Analyse (#27, Stand Dez. 2026)
+- `learnbro weak FACH`: wertet das ReviewLog je Material-Eintrag aus (über die Quell-Chunks der Karten) und zeigt „Das solltest du vor der Prüfung nochmal machen“ mit fertigen Befehlen für Lernzettel (`sheet new --item`) und Aufgaben (`task new --item`). Code: `weakness/`, `db/weakness.rs`.
+- Regel (Annahme): schwach ab 5 Antworten und mindestens 40 % verfehlt (Qualität < 3); weniger Antworten ergeben keine Aussage. Sortiert nach Fehlerquote.
+- Nicht enthalten: Prüfungsergebnisse (werden noch nicht gespeichert) und das automatische Nachgenerieren (die Befehle werden vorgeschlagen, nicht ausgeführt). Braucht Karten (#25) und den Planer (#26) für Daten.
+
 ## Fach-Chat (Stand Dez. 2026)
 - Trait `Embedder`, Implementierung über Ollama `POST /api/embed`. Modell frei wählbar (`ai.json` → `ollama.embed_model`), Vorschlag `qwen3-embedding`; Vergleich an deutschem Material offen (#16).
 - Vektoren in sqlite-vec: je Modell ein Raum (`embedding_spaces`, Migration 0004) und eine Tabelle `vec_chunks_<id>` mit `subject_id` als Partitionsschlüssel, Kosinus-Abstand, `+chunk_id` als Hilfsspalte. KNN-Abfrage als `MATERIALIZED`-CTE, weil vec0 keine weiteren Bedingungen auf Hilfsspalten erlaubt.

@@ -14,10 +14,12 @@ mod repo;
 mod usage;
 mod vec;
 mod vectors;
+mod weakness;
 
 pub use repo::{NewChunk, NewItem};
 pub use usage::UsageRow;
 pub use vectors::{EmbeddingSpace, Hit};
+pub use weakness::ItemReviews;
 
 use std::path::Path;
 
