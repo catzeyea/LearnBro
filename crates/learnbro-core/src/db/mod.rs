@@ -136,4 +136,6 @@ pub(crate) fn now() -> i64 {
 }
 
 #[cfg(test)]
+mod flag_tests;
+#[cfg(test)]
 mod tests;
