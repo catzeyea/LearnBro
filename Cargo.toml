@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/learnbro-core", "crates/learnbro-cli"]
+members = ["crates/learnbro-core", "crates/learnbro-cli", "app/src-tauri"]
+# Ohne Tauri-Systempakete (webkit2gtk): `cargo test` im Wurzelordner baut die App nicht.
+# App einbeziehen: `cargo build -p learnbro-app` bzw. `--workspace`.
+default-members = ["crates/learnbro-core", "crates/learnbro-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -31,6 +34,10 @@ mockito = "1.7"
 pdf-extract = { version = "0.12", default-features = false }
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 quick-xml = "0.42"
+
+# Oberfläche (app/src-tauri): https://v2.tauri.app/
+tauri = { version = "2.13", default-features = false, features = ["wry", "compression", "common-controls-v6", "dynamic-acl"] }
+tauri-build = { version = "2.8", features = [] }
 
 [workspace.lints.rust]
 # deny statt forbid: genau ein Modul (db/vec.rs) darf unsafe mit Begründung erlauben
