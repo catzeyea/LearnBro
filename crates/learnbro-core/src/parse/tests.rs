@@ -188,6 +188,7 @@ fn chunks_keep_page_ranges_and_skip_empty_pages() {
     };
     let pages = vec![p(1, "Kurz eins."), p(2, "   \n "), p(3, "Kurz drei.")];
     let chunks = chunk_pages(&pages);
+    // Seite 1 ist kurz, aber ein Satz → kein Deckblatt
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].text, "Kurz eins.\n\nKurz drei.");
     assert_eq!((chunks[0].page_from, chunks[0].page_to), (Some(1), Some(3)));
@@ -219,4 +220,106 @@ fn long_text_is_split_within_limits() {
         long.split_whitespace().count(),
         "kein Wort darf verloren gehen"
     );
+}
+
+// Synthetische Testdokumente (keine echten Kursdaten).
+
+fn pg(n: i64, t: &str) -> Page {
+    Page {
+        number: Some(n),
+        text: t.to_string(),
+    }
+}
+
+fn prose(topic: &str, sentences: usize) -> String {
+    (0..sentences)
+        .map(|i| format!("Satz {i} erklärt {topic} im synthetischen Beispiel."))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn headings_start_new_chunks_with_page_ranges() {
+    let a = prose("Netzwerke", 8);
+    let b = prose("Protokolle", 8);
+    let pages = vec![
+        pg(1, &format!("1 Netzwerke\n{a}")),
+        pg(2, &format!("2 Protokolle\n{b}")),
+    ];
+    let chunks = chunk_pages(&pages);
+    assert_eq!(chunks.len(), 2, "{chunks:?}");
+    assert!(chunks[0].text.starts_with("1 Netzwerke"));
+    assert!(chunks[1].text.starts_with("2 Protokolle"));
+    assert_eq!((chunks[0].page_from, chunks[0].page_to), (Some(1), Some(1)));
+    assert_eq!((chunks[1].page_from, chunks[1].page_to), (Some(2), Some(2)));
+}
+
+#[test]
+fn short_section_does_not_become_tiny_chunk() {
+    let pages = vec![pg(
+        1,
+        &format!("# A\nKurz.\n\n# B\n{}", prose("Routing", 8)),
+    )];
+    let chunks = chunk_pages(&pages);
+    assert_eq!(chunks.len(), 1);
+    assert!(chunks[0].text.contains("Kurz."));
+    assert!(chunks[0].text.contains("# B") || chunks[0].text.contains("\nB\n"));
+}
+
+#[test]
+fn split_section_repeats_heading() {
+    let paras: Vec<String> = (0..12).map(|i| prose(&format!("Thema{i}"), 8)).collect();
+    let pages = vec![pg(
+        4,
+        &format!("3.1 Großer Abschnitt\n{}", paras.join("\n\n")),
+    )];
+    let chunks = chunk_pages(&pages);
+    assert!(chunks.len() > 2);
+    for c in &chunks {
+        assert!(c.text.starts_with("3.1 Großer Abschnitt"), "{}", c.text);
+        assert!(c.text.chars().count() <= MAX_CHARS);
+        assert_eq!(c.page_from, Some(4));
+    }
+}
+
+#[test]
+fn layout_line_breaks_are_joined_but_lists_and_headings_stay() {
+    let t = normalize("Ein Satz, der mitten\nim Layout umbricht\nund weitergeht.\n- Punkt eins\n- Punkt zwei\nNEUES KAPITEL\nText danach.");
+    let r = super::chunk::chunk_pages(&[pg(1, &t)]);
+    let text = &r[0].text;
+    assert!(text.contains("Ein Satz, der mitten im Layout umbricht und weitergeht."));
+    assert!(text.contains("\n- Punkt eins\n- Punkt zwei\n"));
+    assert!(text.contains("\nNEUES KAPITEL\n"));
+}
+
+#[test]
+fn toc_and_cover_pages_are_dropped() {
+    let toc = "Inhaltsverzeichnis\n1 Einleitung ........ 3\n2 Netzwerke ........ 5\n3 Protokolle ........ 9";
+    let body = prose("Netzwerke", 10);
+    let pages = vec![
+        pg(1, "Lernfeld 7\nSynthetisches Skript\nStand 2026"),
+        pg(2, toc),
+        pg(3, &format!("1 Einleitung\n{body}")),
+    ];
+    let chunks = chunk_pages(&pages);
+    assert_eq!(chunks.len(), 1, "{chunks:?}");
+    assert!(chunks[0].text.starts_with("1 Einleitung"));
+    assert_eq!(chunks[0].page_from, Some(3));
+}
+
+#[test]
+fn short_tail_is_merged_but_unpaged_short_text_is_kept() {
+    let pages = vec![
+        pg(1, &format!("1 Teil\n{}", prose("A", 12))),
+        pg(2, "Ende."),
+    ];
+    let chunks = chunk_pages(&pages);
+    assert!(chunks.last().unwrap().text.ends_with("Ende."));
+    assert_eq!(chunks.last().unwrap().page_to, Some(2));
+
+    let label = chunk_pages(&[Page {
+        number: None,
+        text: "Abgabe bis Freitag.".into(),
+    }]);
+    assert_eq!(label.len(), 1);
 }
