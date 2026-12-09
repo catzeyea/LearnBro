@@ -968,8 +968,10 @@ mod openai_compat {
     #[test]
     fn config_builds_provider_and_needs_model_and_key() {
         let store = MemoryTokenStore::default();
-        let mut cfg = AiConfig::default();
-        cfg.provider = ProviderChoice::OpenAi;
+        let mut cfg = AiConfig {
+            provider: ProviderChoice::OpenAi,
+            ..Default::default()
+        };
         cfg.openai.base_url = "https://api.openai.com/v1".into();
         assert!(cfg.provider(&store).is_err()); // kein Modell
         cfg.openai.model = Some("synth".into());
