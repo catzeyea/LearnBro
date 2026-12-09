@@ -412,5 +412,7 @@ pub(crate) fn describe_chunk(db: &Db, chunk_id: &str) -> Result<String> {
     Ok(format!("{title}{pages}"))
 }
 
+pub mod html;
+
 #[cfg(test)]
 mod tests;

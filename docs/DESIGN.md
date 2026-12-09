@@ -52,6 +52,10 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 | ReviewLog | cardId, timestamp, rating, answerText |
 | StudySheet (Lernzettel) | id, subjectId, title, sections[] (je Abschnitt: text, sourceChunkIds), generatorModel, createdAt |
 
+## Lernzettel exportieren (#20, Stand Dez. 2026)
+- Markdown: `learnbro sheet show FACH [NR] --out DATEI` (Quellen als Fußnoten). Druckansicht: `--format html` – eine Datei, A4, Quellen als Fußnoten am Ende; im Browser drucken und „Als PDF speichern“. Kein PDF-Crate nötig. Code: `sheet/html.rs`; Inhalte werden maskiert.
+- Fürs Handy: Lernzettel stehen schon im Lernpaket (`package export`, #29).
+
 ## Importer-Regeln
 - Datei-Whitelist (pdf, docx, pptx, txt, md, odt) und Größenlimit. Alles andere → `skipped` mit Grund.
 - `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (`description`), Foren vorerst überspringen.
