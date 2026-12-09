@@ -2,6 +2,11 @@
 
 Stand: P0–P2 fertig, P3/P4 teilweise (Dez. 2026). Quelle: Planungschats, Moodle-Test vom 25.11.2026.
 
+## Hardware-Check und Modellempfehlung (#15, Stand Dez. 2026)
+- `learnbro ai hardware [--vram GB] [--ram GB] [--pull [MODELL]]`: liest RAM/Threads (`/proc`), GPU/VRAM (NVIDIA: `nvidia-smi`; AMD: sysfs `mem_info_vram_total`, nur Linux), prüft, ob Ollama läuft, und empfiehlt ein Modell. Code: `learnbro-core/src/hardware/`.
+- Empfehlung = Faustregel: größtes Modell aus der Liste (Ollama-Modellseiten: qwen3 4b 2,5 / 8b 5,2 / 14b 9,3 / 30b 19 / 32b 20 GB, gpt-oss:20b 14 GB) mit 10 % Aufschlag für Kontext (geschätzt) im VRAM. Ohne passende GPU: CPU-Weg nur bis 8B und mit Warnung „langsam“; reicht auch das nicht: Hinweis auf Cloud-KI.
+- `--pull` lädt über `POST /api/pull` (Stream) mit Fortschritt. Windows/macOS-Erkennung fehlt; dort `--vram`/`--ram` angeben. Der App-Button (#35) kann dieselben Core-Funktionen nutzen.
+
 ## Ziel
 Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen, pro Fach eine Wissensbasis bauen und daraus mit KI Lernzettel, Aufgaben, neu generierte Prüfungen und Active-Recall-Karten erstellen. Nutzer: Alek und Freunde, privat. Start mit **LF7**, später alle Fächer. **Kern ist Active Recall.**
 

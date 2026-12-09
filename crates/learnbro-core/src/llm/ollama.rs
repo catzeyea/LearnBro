@@ -4,6 +4,9 @@
 //! - `GET /api/tags`: lokal vorhandene Modelle (`models[].name`, `size`).
 //! - Streaming: `stream: true` liefert eine JSON-Zeile je Stück
 //!   (`message.content`), die letzte mit `done: true`.
+//! - `POST /api/pull` mit `model`, `stream: true`: eine JSON-Zeile je Schritt
+//!   (`status`, bei Downloads `total`/`completed` in Bytes), am Ende
+//!   `status: "success"`; Fehler als `{"error": ...}`.
 //! - `POST /api/embed` mit `model`, `input` (Liste) → `embeddings` (Liste).
 //!
 //! Läuft Ollama nicht auf diesem Rechner (Host ist nicht localhost), gilt es
@@ -209,7 +212,75 @@ impl LlmProvider for OllamaProvider {
     }
 }
 
+/// Fortschritt eines Modell-Downloads (`/api/pull`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullProgress {
+    pub status: String,
+    pub completed: Option<u64>,
+    pub total: Option<u64>,
+}
+
 impl OllamaProvider {
+    /// Lädt ein Modell (`ollama pull`) und meldet den Fortschritt.
+    /// Das Zeitlimit des Providers gilt für den ganzen Download; für große
+    /// Modelle mit einem langen Limit anlegen.
+    pub fn pull(&self, model: &str, on_progress: &mut dyn FnMut(&PullProgress)) -> Result<()> {
+        if model.trim().is_empty() {
+            return Err(Error::InvalidInput("kein Modellname angegeben".into()));
+        }
+        let mut resp = self
+            .agent
+            .post(self.endpoint("/api/pull")?.as_str())
+            .send_json(json!({"model": model.trim(), "stream": true}))
+            .map_err(|e| {
+                Error::Llm(format!(
+                    "Ollama unter {} nicht erreichbar ({})",
+                    self.base,
+                    http_err(e)
+                ))
+            })?;
+        let status = resp.status().as_u16();
+        if !(200..300).contains(&status) {
+            let (_, v) = read_json(resp)?;
+            check(status, v)?;
+            return Err(Error::Llm(format!("Ollama: HTTP-Status {status}")));
+        }
+        let reader = BufReader::new(
+            resp.body_mut()
+                .with_config()
+                .limit(super::MAX_RESPONSE_BYTES)
+                .reader(),
+        );
+        let mut done = false;
+        for line in reader.lines() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let v: Value = serde_json::from_str(&line)
+                .map_err(|e| Error::Llm(format!("Ollama: ungültige Stream-Zeile: {e}")))?;
+            let v = check(200, Some(v))?;
+            let p = PullProgress {
+                status: v
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                completed: v.get("completed").and_then(Value::as_u64),
+                total: v.get("total").and_then(Value::as_u64),
+            };
+            done |= p.status == "success";
+            on_progress(&p);
+        }
+        if done {
+            Ok(())
+        } else {
+            Err(Error::Llm(
+                "Ollama: Download ohne Abschluss (kein „success“)".into(),
+            ))
+        }
+    }
+
     fn post_chat(
         &self,
         req: &ChatRequest,
