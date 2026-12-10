@@ -70,6 +70,10 @@
     ollama_apply: () => null, ollama_pull: () => null, claude_connect: (a) => { if (a.key === "falsch") throw "Der Key wurde abgelehnt."; return "Claude (claude-test)"; },
     claude_has_key: () => false, claude_forget: () => null,
     settings_get_goal: () => window.__GOAL ?? 20, settings_set_goal: (a) => { window.__GOAL = a.goal; return a.goal; },
+    cards_list: () => [
+      { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture.", sources: ["LA1 Blind-Doku.pdf, S. 3"], flagged: null },
+      { id: "c2", front: "Was ist ein Lastenheft?", back: "Falsch beantwortet im Test.", sources: ["Skript.pdf, S. 7"], flagged: "Antwort falsch" }],
+    cards_restore: () => null,
     study_answer: () => null,
     study_report: () => null,
     ...(window.__HANDLERS || {}),

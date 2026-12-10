@@ -44,8 +44,31 @@ export async function render(root, nav) {
   root.append(h("div", { class: "picker" }, withDue.map((s) =>
     h("button", { class: "card pick", onclick: () => nav.go("lernen", s.id) },
       h("b", {}, s.name), h("span", { class: "hint" }, plural(s.due, "Karte fällig", "Karten fällig"))))));
+  root.append(browser(home.subjects.filter((s) => s.cards > 0)));
   root.append(h("details", { class: "more" }, h("summary", {}, "Mehr Karten erzeugen"),
     panel({ kind: "cards", subjects: home.subjects.filter((s) => s.chunks > 0), nav, onDone: () => {} })));
+}
+
+function browser(subjects) {
+  if (subjects.length === 0) return null;
+  const box = h("details", { class: "more" }, h("summary", {}, "Alle Karten ansehen"));
+  const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+  const list = h("div", {});
+  const load = async () => {
+    list.replaceChildren(h("p", { class: "hint" }, "Lade …"));
+    let cards;
+    try { cards = await call("cards_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(h("p", { class: "error" }, friendly(e))); return; }
+    list.replaceChildren(h("p", { class: "hint" }, `${plural(cards.length, "Karte", "Karten")}, ${cards.filter((c) => c.flagged).length} als fehlerhaft gemeldet.`),
+      h("ul", { class: "cardlist" }, cards.map((c) => h("li", { class: c.flagged ? "flagged" : "" },
+        h("b", {}, c.front), h("div", {}, c.back),
+        c.sources.length > 0 && h("div", { class: "hint" }, "Quelle: ", c.sources.join(" · ")),
+        c.flagged && h("div", { class: "row" }, h("span", { class: "tag bad" }, "gemeldet"), h("span", { class: "hint" }, c.flagged),
+          h("button", { onclick: async () => { try { await call("cards_restore", { cardId: c.id }); toast("Karte ist wieder dabei."); load(); } catch (e) { toast(friendly(e)); } } }, "Wieder aufnehmen"))))));
+  };
+  select.addEventListener("change", load);
+  box.addEventListener("toggle", () => { if (box.open && !list.children.length) load(); });
+  box.append(select, list);
+  return box;
 }
 
 function empty(title, text, label, onclick) {
