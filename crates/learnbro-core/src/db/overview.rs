@@ -33,6 +33,60 @@ pub struct StudyStreak {
     pub streak_days: i64,
 }
 
+/// Was als Nächstes sinnvoll ist; die Oberfläche macht daraus einen großen Knopf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NextAction {
+    /// Noch kein Fach oder kein Material: Material importieren.
+    Import,
+    /// Material da, aber keine Karten: Karten erzeugen.
+    MakeCards,
+    /// Karten sind fällig: lernen.
+    Study,
+    /// Alles erledigt für heute.
+    Done,
+}
+
+/// Empfehlung für die Startseite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Suggestion {
+    pub action: NextAction,
+    /// Betroffenes Fach (nicht bei `Import` ohne Fach und `Done`).
+    pub subject: Option<SubjectOverview>,
+    /// Anzahl, bei `Study` die fälligen Karten insgesamt.
+    pub count: i64,
+}
+
+/// Wählt den nächsten Schritt: lernen vor Karten erzeugen vor importieren.
+pub fn suggest_next(subjects: &[SubjectOverview]) -> Suggestion {
+    let total_due: i64 = subjects.iter().map(|s| s.due).sum();
+    if let Some(s) = subjects.iter().filter(|s| s.due > 0).max_by_key(|s| s.due) {
+        return Suggestion {
+            action: NextAction::Study,
+            subject: Some(s.clone()),
+            count: total_due,
+        };
+    }
+    if let Some(s) = subjects.iter().find(|s| s.chunks > 0 && s.cards == 0) {
+        return Suggestion {
+            action: NextAction::MakeCards,
+            subject: Some(s.clone()),
+            count: s.chunks,
+        };
+    }
+    if subjects.iter().all(|s| s.chunks == 0) {
+        return Suggestion {
+            action: NextAction::Import,
+            subject: subjects.first().cloned(),
+            count: 0,
+        };
+    }
+    Suggestion {
+        action: NextAction::Done,
+        subject: None,
+        count: 0,
+    }
+}
+
 impl Db {
     /// Kennzahlen je Fach, sortiert nach Name.
     pub fn subject_overviews(&self, now: i64) -> Result<Vec<SubjectOverview>> {
@@ -98,5 +152,36 @@ impl Db {
             today: today_count,
             streak_days: streak,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn so(name: &str, chunks: i64, cards: i64, due: i64) -> SubjectOverview {
+        SubjectOverview {
+            id: name.into(),
+            name: name.into(),
+            items: 1,
+            chunks,
+            cards,
+            due,
+            sheets: 0,
+        }
+    }
+
+    #[test]
+    fn suggestion_prefers_study_then_cards_then_import() {
+        assert_eq!(suggest_next(&[]).action, NextAction::Import);
+        assert_eq!(suggest_next(&[so("A", 0, 0, 0)]).action, NextAction::Import);
+        let s = suggest_next(&[so("A", 5, 0, 0), so("B", 5, 4, 2), so("C", 5, 4, 7)]);
+        assert_eq!(s.action, NextAction::Study);
+        assert_eq!(s.subject.unwrap().name, "C");
+        assert_eq!(s.count, 9);
+        let s = suggest_next(&[so("A", 5, 4, 0), so("B", 5, 0, 0)]);
+        assert_eq!(s.action, NextAction::MakeCards);
+        assert_eq!(s.subject.unwrap().name, "B");
+        assert_eq!(suggest_next(&[so("A", 5, 4, 0)]).action, NextAction::Done);
     }
 }

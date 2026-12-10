@@ -7,16 +7,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><h1>LearnBro</h1><span id="version"></span></header>
-  <main>
-    <section>
-      <h2>Fächer</h2>
-      <ul id="subjects"></ul>
-      <p id="empty" hidden>Noch keine Fächer. Importiere Material mit <code>learnbro import</code>.</p>
-    </section>
-    <p id="error" role="alert" hidden></p>
-  </main>
-  <footer id="datadir"></footer>
-  <script src="app.js"></script>
+  <a class="skip" href="#view">Zum Inhalt springen</a>
+  <div class="layout">
+    <nav id="nav" aria-label="Hauptmenü">
+      <div class="brand">LearnBro</div>
+      <ul id="navlist"></ul>
+      <div class="nav-foot"><span id="version"></span></div>
+    </nav>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
