@@ -8,6 +8,7 @@ use learnbro_core::moodle::session as moodle_session;
 use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::paths;
 use learnbro_core::study;
+use learnbro_core::weakness;
 use learnbro_core::Secret;
 use serde::Serialize;
 
@@ -692,6 +693,48 @@ async fn moodle_import(course_id: i64, subject: String) -> CmdResult<ImportResul
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct WeakDto {
+    subject_id: String,
+    subject: String,
+    item_id: String,
+    title: String,
+    reviews: i64,
+    failures: i64,
+    /// Anteil verfehlter Antworten in Prozent (gerundet).
+    percent: i64,
+}
+
+fn weak_of(db: &Db, limit: usize) -> CmdResult<Vec<WeakDto>> {
+    let mut all = Vec::new();
+    for s in db.list_subjects().map_err(|e| e.to_string())? {
+        let a = weakness::analyze_subject(db, &s.id).map_err(|e| e.to_string())?;
+        for t in a.weak {
+            all.push((
+                t.failure_rate,
+                WeakDto {
+                    subject_id: s.id.clone(),
+                    subject: s.name.clone(),
+                    item_id: t.stats.item_id,
+                    title: t.stats.title,
+                    reviews: t.stats.reviews,
+                    failures: t.stats.failures,
+                    percent: (t.failure_rate * 100.0).round() as i64,
+                },
+            ));
+        }
+    }
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Ok(all.into_iter().take(limit).map(|(_, d)| d).collect())
+}
+
+/// Themen (Materialien), bei denen die meisten Karten verfehlt werden.
+#[tauri::command]
+fn weak_topics(limit: usize) -> CmdResult<Vec<WeakDto>> {
+    let (db, _) = open_db()?;
+    weak_of(&db, limit)
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -755,7 +798,8 @@ pub fn run() {
             moodle_login,
             moodle_logout,
             moodle_courses,
-            moodle_import
+            moodle_import,
+            weak_topics
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
@@ -810,6 +854,13 @@ mod tests {
             source_of("subject", ""),
             Ok(assistant::Source::Subject)
         ));
+    }
+
+    #[test]
+    fn no_weak_topics_without_reviews() {
+        let db = Db::open_in_memory().unwrap();
+        db.create_subject("Testfach").unwrap();
+        assert!(weak_of(&db, 5).unwrap().is_empty());
     }
 
     #[test]

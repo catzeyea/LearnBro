@@ -50,6 +50,7 @@
     moodle_logout: () => { window.__MOODLE_IN = false; },
     moodle_courses: () => [{ id: 4052, name: "LF7", fullname: "Lernfeld 7 Netzwerke (Testdaten)" }, { id: 9, name: "WiSo", fullname: "WiSo" }],
     moodle_import: () => ({ ignored: [], entries: [{ title: "Folien.pdf", outcome: "new", detail: "12 Textstücke" }] }),
+    weak_topics: () => (sc === "lernen" ? [{ subject_id: "s1", subject: "LF7 (Testdaten)", item_id: "i1", title: "Skript.pdf", reviews: 12, failures: 7, percent: 58 }] : []),
     study_answer: () => null,
     study_report: () => null,
     ...(window.__HANDLERS || {}),
