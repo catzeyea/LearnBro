@@ -433,6 +433,8 @@ struct ProviderDto {
     id: &'static str,
     label: &'static str,
     active: bool,
+    ready: bool,
+    problem: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -495,6 +497,8 @@ fn ai_status() -> CmdResult<AiStatusDto> {
                 id: p.id,
                 label: p.label,
                 active: p.active,
+                ready: p.ready,
+                problem: p.problem,
             })
             .collect(),
         ready: s.ready,
@@ -583,6 +587,95 @@ async fn claude_code_apply(model: Option<String>, effort: Option<String>) -> Cmd
 fn ai_set_provider(id: String) -> CmdResult<()> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     assistant::set_provider(&dir, &id).map_err(|e| e.to_string())
+}
+
+/// KI für eine Aufgabe wählen (`chat`, `sheet`, `task`, `critic`); leer = Standard.
+#[tauri::command]
+fn ai_set_task(purpose: String, provider: Option<String>) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    learnbro_core::ai_usage::set_task_provider(&dir, &purpose, provider.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct UsageLineDto {
+    provider: String,
+    model: String,
+    cloud: bool,
+    calls: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+    cost: Option<f64>,
+    currency: Option<String>,
+    missing_price: bool,
+}
+
+#[derive(Serialize)]
+struct PriceDto {
+    model: String,
+    input_per_mtok: f64,
+    output_per_mtok: f64,
+    currency: String,
+}
+
+#[derive(Serialize)]
+struct UsageDto {
+    month: bool,
+    lines: Vec<UsageLineDto>,
+    totals: Vec<(String, f64)>,
+    prices: Vec<PriceDto>,
+}
+
+/// Verbrauch und geschätzte Kosten (`month`: laufender Monat, sonst gesamt).
+#[tauri::command]
+fn ai_usage(month: bool) -> CmdResult<UsageDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let r = learnbro_core::ai_usage::usage_report(&dir, month, now_secs())
+        .map_err(|e| e.to_string())?;
+    Ok(UsageDto {
+        month: r.month,
+        lines: r
+            .lines
+            .into_iter()
+            .map(|l| UsageLineDto {
+                provider: l.provider,
+                model: l.model,
+                cloud: l.cloud,
+                calls: l.calls,
+                input_tokens: l.input_tokens,
+                output_tokens: l.output_tokens,
+                cost: l.cost,
+                currency: l.currency,
+                missing_price: l.missing_price,
+            })
+            .collect(),
+        totals: r.totals,
+        prices: r
+            .prices
+            .into_iter()
+            .map(|p| PriceDto {
+                model: p.model,
+                input_per_mtok: p.input_per_mtok,
+                output_per_mtok: p.output_per_mtok,
+                currency: p.currency,
+            })
+            .collect(),
+    })
+}
+
+/// Preis eines Modells setzen (je 1 Mio. Token, laut Preisliste des Anbieters).
+#[tauri::command]
+fn ai_price_set(model: String, input: f64, output: f64, currency: String) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    learnbro_core::ai_usage::set_price(&dir, &model, input, output, &currency)
+        .map_err(|e| e.to_string())
+}
+
+/// Preis eines Modells entfernen.
+#[tauri::command]
+fn ai_price_remove(model: String) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    learnbro_core::ai_usage::remove_price(&dir, &model).map_err(|e| e.to_string())
 }
 
 /// Testfrage an die gewählte KI (ohne Material).
@@ -1470,6 +1563,10 @@ pub fn run() {
             ai_provider_status,
             estimate_run,
             ai_set_provider,
+            ai_set_task,
+            ai_usage,
+            ai_price_set,
+            ai_price_remove,
             ai_test,
             ai_set_cloud,
             items_of,

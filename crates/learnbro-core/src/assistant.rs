@@ -112,6 +112,10 @@ pub struct ProviderInfo {
     pub id: &'static str,
     pub label: &'static str,
     pub active: bool,
+    /// Eingerichtet (Modell gewählt, Key vorhanden); bei Claude Code nur „Programm konfiguriert“.
+    pub ready: bool,
+    /// Wenn nicht eingerichtet: was fehlt.
+    pub problem: Option<String>,
 }
 
 /// Fach mit Cloud-Erlaubnis.
@@ -207,10 +211,15 @@ pub fn ai_status(data_dir: &Path) -> Result<AiStatus> {
     Ok(AiStatus {
         providers: CHOICES
             .iter()
-            .map(|c| ProviderInfo {
-                id: c.id(),
-                label: c.label(),
-                active: *c == cfg.provider,
+            .map(|c| {
+                let built = cfg.build(*c, &KeyringStore);
+                ProviderInfo {
+                    id: c.id(),
+                    label: c.label(),
+                    active: *c == cfg.provider,
+                    ready: built.is_ok(),
+                    problem: built.err().map(|e| e.to_string()),
+                }
             })
             .collect(),
         ready,

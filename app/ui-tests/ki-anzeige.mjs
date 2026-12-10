@@ -40,7 +40,7 @@ await page.waitForSelector("h1:has-text('Einstellungen')");
 page = await t.page({ handlers: noCards });
 await page.goto(`${t.base}/#einstellungen`);
 await page.waitForSelector(".aichip.local");
-await page.click("label.choice:has-text('Claude (API-Key)') input");
+await page.click(".prov[data-provider=claude] button:has-text('Als Standard verwenden')");
 await page.waitForSelector(".aichip.cloud");
 await t.close();
 assert.deepEqual(t.errors, []);
