@@ -1,6 +1,8 @@
 //! Tauri-Oberfläche. Enthält keine Logik: alles läuft über `learnbro-core`.
 
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
+use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
+use learnbro_core::model::ItemKind;
 use learnbro_core::paths;
 use learnbro_core::study;
 use serde::Serialize;
@@ -138,6 +140,135 @@ fn study_report(card_id: String, reason: String) -> CmdResult<()> {
     study::report_card(&mut db, &card_id, &reason).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct PreviewFileDto {
+    title: String,
+    size: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct PreviewSkipDto {
+    title: String,
+    reason: String,
+}
+
+#[derive(Serialize)]
+struct PreviewDto {
+    importable: Vec<PreviewFileDto>,
+    skipped: Vec<PreviewSkipDto>,
+    total_bytes: u64,
+}
+
+fn preview_of(path: &str) -> CmdResult<PreviewDto> {
+    let src = LocalFileSource::new(std::path::Path::new(path), ItemKind::File)
+        .map_err(|e| e.to_string())?;
+    let p = import::preview(&src, &ImportOptions::default()).map_err(|e| e.to_string())?;
+    Ok(PreviewDto {
+        total_bytes: p.total_bytes(),
+        importable: p
+            .importable
+            .into_iter()
+            .map(|f| PreviewFileDto {
+                title: f.title,
+                size: f.size,
+            })
+            .collect(),
+        skipped: p
+            .skipped
+            .into_iter()
+            .map(|s| PreviewSkipDto {
+                title: s.title,
+                reason: s.reason,
+            })
+            .collect(),
+    })
+}
+
+/// Datei oder Ordner wählen (System-Dialog). `None`, wenn abgebrochen.
+#[tauri::command]
+async fn pick_path(app: tauri::AppHandle, folder: bool) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        let picked = if folder {
+            dialog.blocking_pick_folder()
+        } else {
+            dialog.blocking_pick_file()
+        };
+        picked
+            .map(|p| p.into_path().map(|p| p.display().to_string()))
+            .transpose()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Vorschau: was würde importiert, was übersprungen. Schreibt nichts.
+#[tauri::command]
+fn import_preview(path: String) -> CmdResult<PreviewDto> {
+    preview_of(&path)
+}
+
+#[derive(Serialize)]
+struct ImportEntryDto {
+    title: String,
+    /// `new`, `changed`, `unchanged`, `skipped` oder `failed`
+    outcome: &'static str,
+    detail: String,
+}
+
+#[derive(Serialize)]
+struct ImportResultDto {
+    entries: Vec<ImportEntryDto>,
+    ignored: Vec<String>,
+}
+
+fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDto> {
+    let (mut db, dir) = open_db()?;
+    let report = import::import_path(
+        &mut db,
+        std::path::Path::new(path),
+        subject,
+        exam,
+        &paths::files_dir(&dir),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(ImportResultDto {
+        ignored: report.ignored,
+        entries: report
+            .entries
+            .into_iter()
+            .map(|e| {
+                let (outcome, detail) = match e.outcome {
+                    Outcome::New => ("new", format!("{} Textstücke", e.chunks)),
+                    Outcome::Changed => ("changed", format!("{} Textstücke", e.chunks)),
+                    Outcome::Unchanged => ("unchanged", String::new()),
+                    Outcome::Skipped(r) => ("skipped", r),
+                    Outcome::Failed(r) => ("failed", r),
+                };
+                ImportEntryDto {
+                    title: e.title,
+                    outcome,
+                    detail: match e.note {
+                        Some(n) if detail.is_empty() => n,
+                        Some(n) => format!("{detail}, {n}"),
+                        None => detail,
+                    },
+                }
+            })
+            .collect(),
+    })
+}
+
+/// Import ausführen. `exam`: als Prüfungsvorlage statt Lernmaterial.
+#[tauri::command]
+async fn import_run(path: String, subject: String, exam: bool) -> CmdResult<ImportResultDto> {
+    tauri::async_runtime::spawn_blocking(move || run_import(&path, &subject, exam))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -175,13 +306,17 @@ fn subjects_of(db: &Db) -> CmdResult<Vec<SubjectDto>> {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_subjects,
             home,
             study_queue,
             study_answer,
-            study_report
+            study_report,
+            pick_path,
+            import_preview,
+            import_run
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
@@ -201,6 +336,19 @@ mod tests {
         let h = home_of(&db, 1000, 0).unwrap();
         assert_eq!(h.subjects.len(), 1);
         assert_eq!(h.streak_days, 0);
+    }
+
+    #[test]
+    fn preview_and_import_a_synthetic_folder() {
+        let dir = std::env::temp_dir().join(format!("lb_app_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notiz.txt"), "Synthetischer Text.").unwrap();
+        std::fs::write(dir.join("spiel.exe"), [0u8; 3]).unwrap();
+        let p = preview_of(dir.to_str().unwrap()).unwrap();
+        assert_eq!(p.importable.len(), 1);
+        assert_eq!(p.skipped.len(), 1);
+        assert!(preview_of("/gibt/es/nicht").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

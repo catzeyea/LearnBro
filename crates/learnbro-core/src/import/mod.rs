@@ -29,7 +29,7 @@ use crate::model::{Item, ItemKind, ItemStatus, Source, Subject};
 use crate::moodle::Download;
 use crate::parse::{self, chunk::chunk_pages, html::html_to_text, Page, Parser};
 
-pub use local::LocalFileSource;
+pub use local::{import_path, LocalFileSource};
 pub use moodle::MoodleSource;
 pub use preview::{preview, Preview};
 

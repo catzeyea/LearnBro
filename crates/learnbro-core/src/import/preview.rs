@@ -118,3 +118,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(test)]
+mod import_path_tests {
+    use crate::db::Db;
+    use crate::import::local::import_path;
+
+    /// SYNTHETISCHE Testdatei.
+    #[test]
+    fn import_path_creates_subject_and_rejects_empty_name() {
+        let dir = std::env::temp_dir().join(format!("lb_ip_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "Ein kurzer Testtext.").unwrap();
+        let mut db = Db::open_in_memory().unwrap();
+        let files = dir.join("_files");
+        assert!(import_path(&mut db, &dir, "  ", false, &files).is_err());
+        let r = import_path(&mut db, &dir, "Testfach", false, &files).unwrap();
+        assert_eq!(r.entries.len(), 1);
+        assert!(db.subject_by_name("Testfach").unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

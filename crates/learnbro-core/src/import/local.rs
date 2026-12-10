@@ -173,3 +173,31 @@ impl MaterialSource for LocalFileSource {
         })
     }
 }
+
+/// Importiert eine Datei oder einen Ordner in ein Fach (wird angelegt, falls neu).
+/// Gemeinsamer Einstieg für die Oberfläche. `exam` markiert alles als Prüfungsvorlage.
+pub fn import_path(
+    db: &mut crate::db::Db,
+    path: &Path,
+    subject_name: &str,
+    exam: bool,
+    files_dir: &Path,
+) -> Result<super::ImportReport> {
+    let name = subject_name.trim();
+    if name.is_empty() {
+        return Err(Error::InvalidInput("Bitte ein Fach angeben.".into()));
+    }
+    let kind = if exam { ItemKind::Exam } else { ItemKind::File };
+    let src = LocalFileSource::new(path, kind)?;
+    let subject = match db.subject_by_name(name)? {
+        Some(s) => s,
+        None => db.create_subject(name)?,
+    };
+    super::import(
+        db,
+        &src,
+        &subject,
+        files_dir,
+        &super::ImportOptions::default(),
+    )
+}
