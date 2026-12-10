@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
+import { fmtElapsed, progress } from "../progress.js";
 
 export async function render(root) {
   root.replaceChildren(h("h1", {}, "Einstellungen"),
@@ -8,7 +9,7 @@ export async function render(root) {
   try { st = await call("ai_status"); } catch (e) { root.append(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
 
   const reload = () => render(root);
-  const result = h("p", { class: "hint", "aria-live": "polite" });
+  const result = h("div", { class: "hint", "aria-live": "polite" });
 
   const radios = st.providers.map((p) =>
     h("label", { class: "choice" },
@@ -21,9 +22,11 @@ export async function render(root) {
     : h("p", { class: "warn" }, `Noch nicht eingerichtet: ${st.problem}`);
 
   const test = h("button", { disabled: !st.ready, onclick: async () => {
-    test.disabled = true; result.textContent = "Teste … (kann bei lokalen Modellen etwas dauern)";
-    try { result.textContent = `Antwort: ${await call("ai_test")}`; }
-    catch (e) { result.textContent = `Hat nicht geklappt: ${friendly(e)}`; }
+    test.disabled = true;
+    const p = progress({ title: "Teste die KI …", note: "Bei lokalen Modellen kann der erste Start etwas dauern (Modell wird geladen)." });
+    result.replaceChildren(p.el);
+    try { const a = await call("ai_test"); result.replaceChildren(`Antwort: ${a} (${fmtElapsed(p.stop())})`); }
+    catch (e) { p.stop(); result.replaceChildren(`Hat nicht geklappt: ${friendly(e)}`); }
     test.disabled = false;
   } }, "KI testen");
 
