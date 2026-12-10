@@ -98,10 +98,20 @@ impl AdbTransport {
     }
 
     fn run(&self, args: &[&str]) -> Result<String> {
-        let out = Command::new(&self.adb)
-            .args(args)
-            .output()
-            .map_err(|e| Error::Transport(format!("adb konnte nicht gestartet werden ({e})")))?;
+        // ETXTBSY (os error 26) kann kurz auftreten, wenn ein anderer Thread beim
+        // Forken noch einen Schreibzugriff auf die frisch geschriebene Datei hält
+        // (v.a. in Tests mit selbst erzeugtem `adb`): ein paar Mal wiederholen.
+        let mut tries = 0;
+        let out = loop {
+            match Command::new(&self.adb).args(args).output() {
+                Err(e) if e.raw_os_error() == Some(26) && tries < 5 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                r => break r,
+            }
+        }
+        .map_err(|e| Error::Transport(format!("adb konnte nicht gestartet werden ({e})")))?;
         if !out.status.success() {
             return Err(Error::Transport(format!(
                 "adb fehlgeschlagen: {}",

@@ -68,7 +68,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 
 ## „Fehlerhaft“-Meldungen (#24, Stand Dez. 2026)
 - `learnbro flag question FACH BLATT AUFGABE --reason …`, `flag card FACH NR …`, `flag section FACH LERNZETTEL ABSCHNITT …`, `flag clear …`, `flag list FACH`, `flag stats`. Code: `db/flags.rs`, Migration 0007.
-- Eine Meldung setzt den Status auf `flagged` (Karten und Abschnitte haben jetzt wie Aufgaben ein Statusfeld) und speichert Grund und Zeitpunkt in `flags`. Gemeldete Karten kommen nicht ins Lernpaket und nicht in die Abfrage (`due_card_ids` des Planers soll `status = 'ok'` prüfen, sobald #26 und #24 beide in main sind). Nichts wird gelöscht; Zurücknehmen geht.
+- Eine Meldung setzt den Status auf `flagged` (Karten und Abschnitte haben jetzt wie Aufgaben ein Statusfeld) und speichert Grund und Zeitpunkt in `flags`. Gemeldete Karten kommen nicht ins Lernpaket und nicht in die Abfrage (`due_card_ids` des Planers prüft `status = 'ok'`). Nichts wird gelöscht; Zurücknehmen geht.
 - `flag stats`: gemeldet/erzeugt je Modell. Karten haben noch kein Modellfeld (laufen unter „unbekannt“), Abschnitte zählen für das Modell ihres Lernzettels.
 - Offen: Neu erzeugen mit besserem Modell; gemeldete Lernzettel-Abschnitte werden in der Anzeige noch nicht markiert.
 

@@ -88,3 +88,24 @@ fn flagging_questions_and_sections_works() {
     f.db.flag(FlagKind::Section, &sec, "veraltet").unwrap();
     assert_eq!(f.db.list_flags(&f.subject.id).unwrap().len(), 2);
 }
+
+#[test]
+fn flagged_cards_are_not_due() {
+    use crate::scheduler::{Rating, Sm2, DAY};
+    let mut f = fixture();
+    let c = Card {
+        id: ids::new_id("card"),
+        subject_id: f.subject.id.clone(),
+        front: "Frage?".into(),
+        back: "Antwort.".into(),
+        source_chunk_ids: vec![f.chunks[0].id.clone()],
+    };
+    f.db.insert_card(&c).unwrap();
+    assert_eq!(f.db.due_card_ids(&f.subject.id, 0, 10).unwrap().len(), 1);
+    f.db.flag(super::FlagKind::Card, &c.id, "falsch").unwrap();
+    assert!(f.db.due_card_ids(&f.subject.id, 0, 10).unwrap().is_empty());
+    f.db.unflag(super::FlagKind::Card, &c.id).unwrap();
+    f.db.review_card(&Sm2, &c.id, Rating::Good, None, 0)
+        .unwrap();
+    assert_eq!(f.db.due_card_ids(&f.subject.id, DAY, 10).unwrap().len(), 1);
+}
