@@ -121,3 +121,10 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - CLI: `learnbro devices`, `learnbro send DATEI [--adb PFAD]`.
 - Annahmen (bis LearnBroAndroid #31 sie festlegt): Zielordner `/sdcard/Android/data/app.learnbro/files/import/`, App-Paket `app.learnbro`, Benachrichtigung per `am broadcast -p app.learnbro -a app.learnbro.IMPORT_PACKAGE --es path <Pfad>`. Nicht an einem echten Gerät getestet, nur mit einem falschen `adb` im Test. Ab Android 11 ist der Zugriff auf `Android/data` eingeschränkt; ob `adb push` dort ankommt, ist am echten Gerät zu prüfen.
 - Dateinamen sind auf `A–Z a–z 0–9 . _ -` beschränkt, weil sie in einem Shell-Befehl auf dem Handy landen.
+
+## Wiederholungsplaner (#26, Stand Dez. 2026)
+- Trait `Scheduler` (`scheduler/mod.rs`): `id`, `new_state`, `review`. Der Zustand liegt als JSON in `review_states.algo_state`, der Verfahrensname in `review_states.algo`. FSRS (#28) kommt als weitere Implementierung dazu.
+- `Sm2` nach https://super-memory.com/english/ol/sm2.htm: Intervalle 1, 6, dann `Intervall × EF` (gerundet); EF startet bei 2,5, nie unter 1,3; bei Qualität < 3 Neubeginn mit 1 Tag und unverändertem EF.
+- Bewertung `Rating` = Again/Hard/Good/Easy, gespeichert als SM-2-Qualität 1/3/4/5 im ReviewLog.
+- `Db::review_card` speichert Zustand und ReviewLog in einer Transaktion, `Db::due_card_ids` liefert fällige Karten (neue gelten als fällig, veraltete nicht). Wechselt der Algorithmus, startet die Karte neu.
+- Noch keine CLI: Karten entstehen erst mit #25, danach kommt `learnbro review`.
