@@ -2,6 +2,7 @@
 
 use learnbro_core::assistant;
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
+use learnbro_core::examgen;
 use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
 use learnbro_core::model::ItemKind;
 use learnbro_core::moodle::session as moodle_session;
@@ -812,6 +813,111 @@ async fn moodle_update(subject_id: String) -> CmdResult<ImportResultDto> {
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct ExamListDto {
+    id: String,
+    title: String,
+    questions: i64,
+    stale: bool,
+    created_at: i64,
+}
+
+/// Übungsblätter und Prüfungen eines Fachs.
+#[tauri::command]
+fn exam_list(subject_id: String) -> CmdResult<Vec<ExamListDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_exams(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|e| ExamListDto {
+            id: e.id,
+            title: e.title,
+            questions: e.questions,
+            stale: e.stale,
+            created_at: e.created_at,
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+struct TaskDto {
+    id: String,
+    kind: String,
+    prompt: String,
+    points: f64,
+    choices: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct ExamDto {
+    title: String,
+    time_limit_minutes: Option<i64>,
+    total_points: f64,
+    tasks: Vec<TaskDto>,
+}
+
+/// Prüfung zum Bearbeiten (ohne Lösungen).
+#[tauri::command]
+fn exam_load(exam_id: String) -> CmdResult<ExamDto> {
+    let (db, _) = open_db()?;
+    let v = examgen::session::load(&db, &exam_id).map_err(|e| e.to_string())?;
+    Ok(ExamDto {
+        title: v.title,
+        time_limit_minutes: v.time_limit_minutes,
+        total_points: v.total_points,
+        tasks: v
+            .tasks
+            .into_iter()
+            .map(|t| TaskDto {
+                id: t.id,
+                kind: t.kind,
+                prompt: t.prompt,
+                points: t.points,
+                choices: t.choices,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Serialize)]
+struct SolutionDto {
+    solution: String,
+    note: Option<String>,
+    sources: Vec<String>,
+    max_points: f64,
+    auto_points: Option<f64>,
+    correct_choice: Option<usize>,
+}
+
+/// Lösung, Quelle und bei Multiple Choice die Punkte zur Antwort.
+#[tauri::command]
+fn exam_solution(question_id: String, answer: String) -> CmdResult<SolutionDto> {
+    let (db, _) = open_db()?;
+    let v = examgen::session::solution(&db, &question_id, &answer).map_err(|e| e.to_string())?;
+    Ok(SolutionDto {
+        solution: v.solution,
+        note: v.note,
+        sources: v.sources,
+        max_points: v.max_points,
+        auto_points: v.auto_points,
+        correct_choice: v.correct_choice,
+    })
+}
+
+#[derive(Serialize)]
+struct GradeDto {
+    percent: f64,
+    grade: u8,
+}
+
+/// Prozent und Note (üblicher IHK-Schlüssel).
+#[tauri::command]
+fn exam_grade(got: f64, total: f64) -> GradeDto {
+    let (percent, grade) = examgen::session::result(got, total);
+    GradeDto { percent, grade }
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -880,7 +986,11 @@ pub fn run() {
             material_list,
             material_preview,
             moodle_check,
-            moodle_update
+            moodle_update,
+            exam_list,
+            exam_load,
+            exam_solution,
+            exam_grade
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");

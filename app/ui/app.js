@@ -7,6 +7,7 @@ const PAGES = [
   { id: "lernen", icon: "🧠", label: "Lernen" },
   { id: "material", icon: "📥", label: "Material" },
   { id: "lernzettel", icon: "📝", label: "Lernzettel" },
+  { id: "pruefung", icon: "🎯", label: "Prüfung üben" },
   { id: "fragen", icon: "💬", label: "Fragen stellen" },
   { id: "einstellungen", icon: "⚙️", label: "Einstellungen" },
 ];
