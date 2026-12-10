@@ -122,3 +122,7 @@ ol.gensteps li.now::before { content: "● "; color: var(--accent); }
 ol.gensteps li.done::before { content: "✓ "; color: var(--good); }
 section.gen .row { margin: 10px 0; }
 details.more { margin-top: 20px; } details.more summary { cursor: pointer; margin-bottom: 10px; }
+.form { display: grid; gap: 12px; margin-top: 8px; }
+.form label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+.form input { color: var(--text); }
+li.course { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }

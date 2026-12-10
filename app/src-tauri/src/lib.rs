@@ -4,8 +4,11 @@ use learnbro_core::assistant;
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
 use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
 use learnbro_core::model::ItemKind;
+use learnbro_core::moodle::session as moodle_session;
+use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::paths;
 use learnbro_core::study;
+use learnbro_core::Secret;
 use serde::Serialize;
 
 /// Fehler für das Frontend: nur Text, keine Geheimnisse.
@@ -235,7 +238,11 @@ fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDt
         &paths::files_dir(&dir),
     )
     .map_err(|e| e.to_string())?;
-    Ok(ImportResultDto {
+    Ok(result_dto(report))
+}
+
+fn result_dto(report: import::ImportReport) -> ImportResultDto {
+    ImportResultDto {
         ignored: report.ignored,
         entries: report
             .entries
@@ -259,7 +266,7 @@ fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDt
                 }
             })
             .collect(),
-    })
+    }
 }
 
 /// Import ausführen. `exam`: als Prüfungsvorlage statt Lernmaterial.
@@ -594,6 +601,97 @@ async fn make_sheet(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct MoodleStatusDto {
+    logged_in: bool,
+    base_url: String,
+    username: String,
+}
+
+fn moodle_opts() -> learnbro_core::moodle::ClientOptions {
+    learnbro_core::moodle::ClientOptions::default()
+}
+
+/// Ist ein Moodle-Zugang gespeichert?
+#[tauri::command]
+fn moodle_status() -> CmdResult<MoodleStatusDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let s = moodle_session::status(&dir, &KeyringStore).map_err(|e| e.to_string())?;
+    Ok(MoodleStatusDto {
+        logged_in: s.logged_in,
+        base_url: s.base_url,
+        username: s.username,
+    })
+}
+
+/// Anmelden. Das Passwort wird sofort in ein `Secret` gepackt, nie gespeichert
+/// und nie geloggt; gespeichert wird nur der Token im Schlüsselbund.
+#[tauri::command]
+async fn moodle_login(base_url: String, username: String, password: String) -> CmdResult<String> {
+    let password = Secret::new(password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        moodle_session::login(
+            &dir,
+            &KeyringStore,
+            &base_url,
+            &username,
+            password,
+            &moodle_opts(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Abmelden (Token aus dem Schlüsselbund entfernen).
+#[tauri::command]
+fn moodle_logout() -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    moodle_session::logout(&dir, &KeyringStore).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct CourseDto {
+    id: i64,
+    name: String,
+    fullname: String,
+}
+
+/// Kurse der angemeldeten Person.
+#[tauri::command]
+async fn moodle_courses() -> CmdResult<Vec<CourseDto>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        Ok(moodle_session::courses(&dir, &KeyringStore, &moodle_opts())
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|c| CourseDto {
+                id: c.id,
+                name: c.name,
+                fullname: c.fullname,
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Moodle-Kurs in ein Fach importieren.
+#[tauri::command]
+async fn moodle_import(course_id: i64, subject: String) -> CmdResult<ImportResultDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let report =
+            moodle_session::import_course(&dir, &KeyringStore, &moodle_opts(), course_id, &subject)
+                .map_err(|e| e.to_string())?;
+        Ok(result_dto(report))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -652,7 +750,12 @@ pub fn run() {
             ai_set_cloud,
             items_of,
             make_cards,
-            make_sheet
+            make_sheet,
+            moodle_status,
+            moodle_login,
+            moodle_logout,
+            moodle_courses,
+            moodle_import
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
