@@ -269,6 +269,104 @@ async fn import_run(path: String, subject: String, exam: bool) -> CmdResult<Impo
         .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct SheetListDto {
+    id: String,
+    title: String,
+    created_at: i64,
+    stale: bool,
+}
+
+#[derive(Serialize)]
+struct SheetSectionDto {
+    heading: String,
+    /// Markdown schon in HTML gewandelt; der Core maskiert dabei alle Zeichen (kein Roh-HTML).
+    body_html: String,
+    sources: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct SheetDto {
+    id: String,
+    title: String,
+    model: Option<String>,
+    sections: Vec<SheetSectionDto>,
+}
+
+/// Lernzettel eines Fachs, neueste zuerst.
+#[tauri::command]
+fn sheet_list(subject_id: String) -> CmdResult<Vec<SheetListDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_study_sheets(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(id, title, created_at, stale)| SheetListDto {
+            id,
+            title,
+            created_at,
+            stale,
+        })
+        .collect())
+}
+
+fn sheet_of(db: &Db, id: &str) -> CmdResult<SheetDto> {
+    let sheet = db
+        .get_study_sheet(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Lernzettel nicht gefunden.".to_string())?;
+    let mut sections = Vec::new();
+    for s in sheet.sections {
+        sections.push(SheetSectionDto {
+            sources: study::source_labels(db, &s.source_chunk_ids).map_err(|e| e.to_string())?,
+            heading: s.heading,
+            body_html: learnbro_core::sheet::html::md_to_html(&s.body),
+        });
+    }
+    Ok(SheetDto {
+        id: sheet.id,
+        title: sheet.title,
+        model: sheet.generator_model,
+        sections,
+    })
+}
+
+/// Ein Lernzettel mit Abschnitten und lesbaren Quellenangaben.
+#[tauri::command]
+fn sheet_get(id: String) -> CmdResult<SheetDto> {
+    let (db, _) = open_db()?;
+    sheet_of(&db, &id)
+}
+
+/// Lernzettel als HTML-Datei speichern (zum Drucken oder als PDF drucken).
+/// Liefert den Speicherort oder `None`, wenn abgebrochen.
+#[tauri::command]
+async fn sheet_export(app: tauri::AppHandle, id: String) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (db, _) = open_db()?;
+        let sheet = db
+            .get_study_sheet(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Lernzettel nicht gefunden.".to_string())?;
+        let html = learnbro_core::sheet::html::to_html(&db, &sheet).map_err(|e| e.to_string())?;
+        let target = app
+            .dialog()
+            .file()
+            .add_filter("Webseite", &["html"])
+            .set_file_name("Lernzettel.html")
+            .blocking_save_file();
+        let Some(target) = target else {
+            return Ok(None);
+        };
+        let path = target.into_path().map_err(|e| e.to_string())?;
+        std::fs::write(&path, html).map_err(|e| e.to_string())?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -316,7 +414,10 @@ pub fn run() {
             study_report,
             pick_path,
             import_preview,
-            import_run
+            import_run,
+            sheet_list,
+            sheet_get,
+            sheet_export
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
@@ -349,6 +450,14 @@ mod tests {
         assert_eq!(p.skipped.len(), 1);
         assert!(preview_of("/gibt/es/nicht").is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sheet_body_is_escaped_html() {
+        let html = learnbro_core::sheet::html::md_to_html("- <script>alert(1)</script> **fett**");
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(html.contains("<strong>fett</strong>") || html.contains("<b>fett</b>"));
     }
 
     #[test]
