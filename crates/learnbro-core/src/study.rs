@@ -26,6 +26,44 @@ pub fn page_label(c: &Chunk) -> String {
     }
 }
 
+/// Eine Karte in der Übersicht, auch gemeldete.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowseCard {
+    pub id: String,
+    pub front: String,
+    pub back: String,
+    pub sources: Vec<String>,
+    /// Grund der Meldung, wenn die Karte als fehlerhaft gemeldet ist.
+    pub flagged: Option<String>,
+}
+
+/// Alle Karten eines Fachs mit Quellen und Meldungen (älteste zuerst).
+pub fn browse(db: &Db, subject_id: &str) -> Result<Vec<BrowseCard>> {
+    let flags: std::collections::HashMap<String, String> = db
+        .list_flags(subject_id)?
+        .into_iter()
+        .filter(|f| f.kind == "card")
+        .map(|f| (f.target_id, f.reason))
+        .collect();
+    db.list_cards(subject_id)?
+        .into_iter()
+        .map(|c| {
+            Ok(BrowseCard {
+                sources: source_labels(db, &c.source_chunk_ids)?,
+                flagged: flags.get(&c.id).cloned(),
+                id: c.id,
+                front: c.front,
+                back: c.back,
+            })
+        })
+        .collect()
+}
+
+/// Nimmt eine Meldung zurück; die Karte kommt wieder dran.
+pub fn restore_card(db: &mut Db, card_id: &str) -> Result<()> {
+    db.unflag(FlagKind::Card, card_id)
+}
+
 /// Lesbare Quellenangaben („Datei, S. 3“) zu Chunk-IDs, ohne Doppelte.
 pub fn source_labels(db: &Db, chunk_ids: &[String]) -> Result<Vec<String>> {
     let mut labels: Vec<String> = Vec::new();
@@ -150,6 +188,21 @@ mod tests {
         assert!(due > 1000);
         assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
         assert!(answer(&mut db, &card, 9, 1000).is_err());
+    }
+
+    #[test]
+    fn browse_shows_flagged_cards_and_restore_brings_them_back() {
+        let (mut db, subject, card) = setup();
+        let all = browse(&db, &subject).unwrap();
+        assert_eq!(all.len(), 1);
+        assert!(all[0].flagged.is_none());
+        report_card(&mut db, &card, "Antwort falsch").unwrap();
+        let all = browse(&db, &subject).unwrap();
+        assert_eq!(all[0].flagged.as_deref(), Some("Antwort falsch"));
+        assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
+        restore_card(&mut db, &card).unwrap();
+        assert!(browse(&db, &subject).unwrap()[0].flagged.is_none());
+        assert_eq!(queue(&db, &subject, 1000, 10).unwrap().len(), 1);
     }
 
     #[test]

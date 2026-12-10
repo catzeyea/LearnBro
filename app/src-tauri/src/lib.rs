@@ -1065,6 +1065,39 @@ fn settings_set_goal(goal: u32) -> CmdResult<u32> {
         .map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct BrowseCardDto {
+    id: String,
+    front: String,
+    back: String,
+    sources: Vec<String>,
+    flagged: Option<String>,
+}
+
+/// Alle Karten eines Fachs, auch gemeldete.
+#[tauri::command]
+fn cards_list(subject_id: String) -> CmdResult<Vec<BrowseCardDto>> {
+    let (db, _) = open_db()?;
+    Ok(study::browse(&db, &subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|c| BrowseCardDto {
+            id: c.id,
+            front: c.front,
+            back: c.back,
+            sources: c.sources,
+            flagged: c.flagged,
+        })
+        .collect())
+}
+
+/// Meldung einer Karte zurücknehmen.
+#[tauri::command]
+fn cards_restore(card_id: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::restore_card(&mut db, &card_id).map_err(|e| e.to_string())
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -1145,7 +1178,9 @@ pub fn run() {
             claude_has_key,
             claude_forget,
             settings_get_goal,
-            settings_set_goal
+            settings_set_goal,
+            cards_list,
+            cards_restore
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
