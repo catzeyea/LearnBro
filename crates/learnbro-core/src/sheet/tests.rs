@@ -8,15 +8,15 @@ use crate::llm::{ChatResponse, LlmProvider, Locality};
 use crate::model::{ItemKind, Source as SourceRow, SourceType};
 
 /// Gibt der Reihe nach feste Antworten zurück und merkt sich die Anfragen.
-struct ScriptedLlm {
+pub(super) struct ScriptedLlm {
     replies: RefCell<Vec<String>>,
     locality: Locality,
-    seen: RefCell<Vec<ChatRequest>>,
+    pub(super) seen: RefCell<Vec<ChatRequest>>,
     name: &'static str,
 }
 
 impl ScriptedLlm {
-    fn new(replies: &[&str]) -> Self {
+    pub(super) fn new(replies: &[&str]) -> Self {
         Self {
             replies: RefCell::new(replies.iter().rev().map(|s| s.to_string()).collect()),
             locality: Locality::Local,
@@ -49,7 +49,7 @@ impl LlmProvider for ScriptedLlm {
     }
 }
 
-fn setup() -> (Db, Subject, String) {
+pub(super) fn setup() -> (Db, Subject, String) {
     let db = Db::open_in_memory().unwrap();
     db.upsert_source(&SourceRow {
         id: "src_s".into(),
@@ -90,7 +90,7 @@ fn setup() -> (Db, Subject, String) {
     (db, subject, item.id)
 }
 
-const DRAFT: &str = r#"{"title":"Protokolle","sections":[
+pub(super) const DRAFT: &str = r#"{"title":"Protokolle","sections":[
  {"heading":"Überblick","body":"OPC UA ist Client-Server.","sources":[1]},
  {"heading":"Erfunden","body":"Etwas ohne Quelle.","sources":[]},
  {"heading":"Falsche Nummer","body":"Quelle 9 gibt es nicht.","sources":[9]},

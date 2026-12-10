@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use learnbro_core::llm::config::{AiConfig, Purpose};
 use learnbro_core::llm::Models;
-use learnbro_core::sheet::{self, Length, Scope, Step};
+use learnbro_core::sheet::{self, Length, Scope, Step, Style};
 
 use crate::ai_cmd::{generator_models, Choice};
 use crate::import_cmd::{find_item, find_subject, open_db};
@@ -28,6 +28,9 @@ pub enum SheetCommand {
         /// Umfang
         #[arg(long, value_enum, default_value_t = LengthArg::Normal)]
         length: LengthArg,
+        /// Format: standard, glossar, cheatsheet, uebersicht (Mindmap), vergleich, einsteiger
+        #[arg(long, value_enum, default_value_t = StyleArg::Standard)]
+        style: StyleArg,
         /// Ohne Kritik- und Überarbeitungsschritt (schneller, weniger gründlich)
         #[arg(long)]
         no_critic: bool,
@@ -69,6 +72,29 @@ pub enum FormatArg {
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
+pub enum StyleArg {
+    Standard,
+    Glossar,
+    Cheatsheet,
+    Uebersicht,
+    Vergleich,
+    Einsteiger,
+}
+
+impl From<StyleArg> for Style {
+    fn from(s: StyleArg) -> Self {
+        match s {
+            StyleArg::Standard => Style::Standard,
+            StyleArg::Glossar => Style::Glossary,
+            StyleArg::Cheatsheet => Style::CheatSheet,
+            StyleArg::Uebersicht => Style::Mindmap,
+            StyleArg::Vergleich => Style::Comparison,
+            StyleArg::Einsteiger => Style::Beginner,
+        }
+    }
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
 pub enum LengthArg {
     Kurz,
     Normal,
@@ -92,6 +118,7 @@ pub fn run(cmd: SheetCommand, data_dir: &Path) -> Result<()> {
             topic,
             item,
             length,
+            style,
             no_critic,
             k,
             ai,
@@ -102,6 +129,7 @@ pub fn run(cmd: SheetCommand, data_dir: &Path) -> Result<()> {
             topic.as_deref(),
             item.as_deref(),
             length.into(),
+            style.into(),
             !no_critic,
             k,
             ai,
@@ -124,6 +152,7 @@ fn new(
     topic: Option<&str>,
     item: Option<&str>,
     length: Length,
+    style: Style,
     critic: bool,
     k: usize,
     ai: Option<Choice>,
@@ -151,14 +180,15 @@ fn new(
         Scope::Subject
     };
 
-    eprintln!("Lernzettel für {} mit {} …", s.name, models.label());
-    let g = sheet::generate(
+    eprintln!("{} für {} mit {} …", style.label(), s.name, models.label());
+    let g = sheet::generate_styled(
         &mut db,
         &s,
         models,
         &scope,
         topic,
         length,
+        style,
         critic,
         &mut |step| {
             let msg = match step {
