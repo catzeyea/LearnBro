@@ -18,6 +18,25 @@
       next_action: subjects.length === 0 ? "import" : due ? "study" : "done",
       next_subject: subjects[0]?.name ?? null, next_subject_id: subjects[0]?.id ?? null, next_count: due,
     }),
+    study_queue: () => [
+      { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
+      { id: "c2", front: "Was beschreibt ein Lastenheft?", back: "Die Anforderungen des Auftraggebers.", sources: ["Skript.pdf, S. 7–8"] },
+    ],
+    list_subjects: () => subjects.map((s) => ({ id: s.id, name: s.name })),
+    pick_path: () => "/home/test/Berufsschule/LF7",
+    import_preview: () => ({ importable: [{ title: "Folien Woche 1.pdf", size: 2500000 }, { title: "Mitschrift.txt", size: 4000 }],
+      skipped: [{ title: "Setup.msi", reason: "Dateityp .msi wird nicht importiert" }], total_bytes: 2504000 }),
+    import_run: () => ({ ignored: [], entries: [
+      { title: "Folien Woche 1.pdf", outcome: "new", detail: "42 Textstücke" },
+      { title: "Mitschrift.txt", outcome: "unchanged", detail: "" },
+      { title: "Setup.msi", outcome: "skipped", detail: "Dateityp .msi wird nicht importiert" }] }),
+    sheet_list: () => [{ id: "h1", title: "LF7 Lernzettel Netzwerke", created_at: 1760000000, stale: false }],
+    sheet_get: () => ({ id: "h1", title: "LF7 Lernzettel Netzwerke", model: "test", sections: [
+      { heading: "OPC UA", body_html: "<p><strong>OPC UA</strong> ist ein Standard für Maschinenkommunikation.</p><ul><li>plattformunabhängig</li><li>sicher</li></ul>", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
+      { heading: "Lastenheft", body_html: "<p>Beschreibt die Anforderungen des Auftraggebers.</p>", sources: ["Skript.pdf, S. 7–8"] }] }),
+    sheet_export: () => "/home/test/Lernzettel.html",
+    study_answer: () => null,
+    study_report: () => null,
     ...(window.__HANDLERS || {}),
   };
   window.__CALLS = [];

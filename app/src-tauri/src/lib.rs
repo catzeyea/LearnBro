@@ -1,7 +1,10 @@
 //! Tauri-Oberfläche. Enthält keine Logik: alles läuft über `learnbro-core`.
 
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
+use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
+use learnbro_core::model::ItemKind;
 use learnbro_core::paths;
+use learnbro_core::study;
 use serde::Serialize;
 
 /// Fehler für das Frontend: nur Text, keine Geheimnisse.
@@ -92,6 +95,278 @@ fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
     home_of(&db, now_secs(), tz_offset_secs)
 }
 
+#[derive(Serialize)]
+struct StudyCardDto {
+    id: String,
+    front: String,
+    back: String,
+    sources: Vec<String>,
+}
+
+/// Fällige Karten eines Fachs, bis zu `limit` Stück.
+#[tauri::command]
+fn study_queue(subject_id: String, limit: usize) -> CmdResult<Vec<StudyCardDto>> {
+    let (db, _) = open_db()?;
+    queue_of(&db, &subject_id, now_secs(), limit)
+}
+
+fn queue_of(db: &Db, subject_id: &str, now: i64, limit: usize) -> CmdResult<Vec<StudyCardDto>> {
+    let cards =
+        study::queue(db, subject_id, now, limit.clamp(1, 200)).map_err(|e| e.to_string())?;
+    Ok(cards
+        .into_iter()
+        .map(|c| StudyCardDto {
+            id: c.id,
+            front: c.front,
+            back: c.back,
+            sources: c.sources,
+        })
+        .collect())
+}
+
+/// Bewertung 1–4 speichern (Nochmal, Schwer, Gut, Einfach).
+#[tauri::command]
+fn study_answer(card_id: String, button: u8) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::answer(&mut db, &card_id, button, now_secs())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Karte als fehlerhaft melden; sie wird nicht mehr abgefragt.
+#[tauri::command]
+fn study_report(card_id: String, reason: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::report_card(&mut db, &card_id, &reason).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct PreviewFileDto {
+    title: String,
+    size: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct PreviewSkipDto {
+    title: String,
+    reason: String,
+}
+
+#[derive(Serialize)]
+struct PreviewDto {
+    importable: Vec<PreviewFileDto>,
+    skipped: Vec<PreviewSkipDto>,
+    total_bytes: u64,
+}
+
+fn preview_of(path: &str) -> CmdResult<PreviewDto> {
+    let src = LocalFileSource::new(std::path::Path::new(path), ItemKind::File)
+        .map_err(|e| e.to_string())?;
+    let p = import::preview(&src, &ImportOptions::default()).map_err(|e| e.to_string())?;
+    Ok(PreviewDto {
+        total_bytes: p.total_bytes(),
+        importable: p
+            .importable
+            .into_iter()
+            .map(|f| PreviewFileDto {
+                title: f.title,
+                size: f.size,
+            })
+            .collect(),
+        skipped: p
+            .skipped
+            .into_iter()
+            .map(|s| PreviewSkipDto {
+                title: s.title,
+                reason: s.reason,
+            })
+            .collect(),
+    })
+}
+
+/// Datei oder Ordner wählen (System-Dialog). `None`, wenn abgebrochen.
+#[tauri::command]
+async fn pick_path(app: tauri::AppHandle, folder: bool) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = app.dialog().file();
+        let picked = if folder {
+            dialog.blocking_pick_folder()
+        } else {
+            dialog.blocking_pick_file()
+        };
+        picked
+            .map(|p| p.into_path().map(|p| p.display().to_string()))
+            .transpose()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Vorschau: was würde importiert, was übersprungen. Schreibt nichts.
+#[tauri::command]
+fn import_preview(path: String) -> CmdResult<PreviewDto> {
+    preview_of(&path)
+}
+
+#[derive(Serialize)]
+struct ImportEntryDto {
+    title: String,
+    /// `new`, `changed`, `unchanged`, `skipped` oder `failed`
+    outcome: &'static str,
+    detail: String,
+}
+
+#[derive(Serialize)]
+struct ImportResultDto {
+    entries: Vec<ImportEntryDto>,
+    ignored: Vec<String>,
+}
+
+fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDto> {
+    let (mut db, dir) = open_db()?;
+    let report = import::import_path(
+        &mut db,
+        std::path::Path::new(path),
+        subject,
+        exam,
+        &paths::files_dir(&dir),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(ImportResultDto {
+        ignored: report.ignored,
+        entries: report
+            .entries
+            .into_iter()
+            .map(|e| {
+                let (outcome, detail) = match e.outcome {
+                    Outcome::New => ("new", format!("{} Textstücke", e.chunks)),
+                    Outcome::Changed => ("changed", format!("{} Textstücke", e.chunks)),
+                    Outcome::Unchanged => ("unchanged", String::new()),
+                    Outcome::Skipped(r) => ("skipped", r),
+                    Outcome::Failed(r) => ("failed", r),
+                };
+                ImportEntryDto {
+                    title: e.title,
+                    outcome,
+                    detail: match e.note {
+                        Some(n) if detail.is_empty() => n,
+                        Some(n) => format!("{detail}, {n}"),
+                        None => detail,
+                    },
+                }
+            })
+            .collect(),
+    })
+}
+
+/// Import ausführen. `exam`: als Prüfungsvorlage statt Lernmaterial.
+#[tauri::command]
+async fn import_run(path: String, subject: String, exam: bool) -> CmdResult<ImportResultDto> {
+    tauri::async_runtime::spawn_blocking(move || run_import(&path, &subject, exam))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct SheetListDto {
+    id: String,
+    title: String,
+    created_at: i64,
+    stale: bool,
+}
+
+#[derive(Serialize)]
+struct SheetSectionDto {
+    heading: String,
+    /// Markdown schon in HTML gewandelt; der Core maskiert dabei alle Zeichen (kein Roh-HTML).
+    body_html: String,
+    sources: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct SheetDto {
+    id: String,
+    title: String,
+    model: Option<String>,
+    sections: Vec<SheetSectionDto>,
+}
+
+/// Lernzettel eines Fachs, neueste zuerst.
+#[tauri::command]
+fn sheet_list(subject_id: String) -> CmdResult<Vec<SheetListDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_study_sheets(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(id, title, created_at, stale)| SheetListDto {
+            id,
+            title,
+            created_at,
+            stale,
+        })
+        .collect())
+}
+
+fn sheet_of(db: &Db, id: &str) -> CmdResult<SheetDto> {
+    let sheet = db
+        .get_study_sheet(id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Lernzettel nicht gefunden.".to_string())?;
+    let mut sections = Vec::new();
+    for s in sheet.sections {
+        sections.push(SheetSectionDto {
+            sources: study::source_labels(db, &s.source_chunk_ids).map_err(|e| e.to_string())?,
+            heading: s.heading,
+            body_html: learnbro_core::sheet::html::md_to_html(&s.body),
+        });
+    }
+    Ok(SheetDto {
+        id: sheet.id,
+        title: sheet.title,
+        model: sheet.generator_model,
+        sections,
+    })
+}
+
+/// Ein Lernzettel mit Abschnitten und lesbaren Quellenangaben.
+#[tauri::command]
+fn sheet_get(id: String) -> CmdResult<SheetDto> {
+    let (db, _) = open_db()?;
+    sheet_of(&db, &id)
+}
+
+/// Lernzettel als HTML-Datei speichern (zum Drucken oder als PDF drucken).
+/// Liefert den Speicherort oder `None`, wenn abgebrochen.
+#[tauri::command]
+async fn sheet_export(app: tauri::AppHandle, id: String) -> CmdResult<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (db, _) = open_db()?;
+        let sheet = db
+            .get_study_sheet(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Lernzettel nicht gefunden.".to_string())?;
+        let html = learnbro_core::sheet::html::to_html(&db, &sheet).map_err(|e| e.to_string())?;
+        let target = app
+            .dialog()
+            .file()
+            .add_filter("Webseite", &["html"])
+            .set_file_name("Lernzettel.html")
+            .blocking_save_file();
+        let Some(target) = target else {
+            return Ok(None);
+        };
+        let path = target.into_path().map_err(|e| e.to_string())?;
+        std::fs::write(&path, html).map_err(|e| e.to_string())?;
+        Ok(Some(path.display().to_string()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -129,7 +404,21 @@ fn subjects_of(db: &Db) -> CmdResult<Vec<SubjectDto>> {
 
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_info, list_subjects, home])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            list_subjects,
+            home,
+            study_queue,
+            study_answer,
+            study_report,
+            pick_path,
+            import_preview,
+            import_run,
+            sheet_list,
+            sheet_get,
+            sheet_export
+        ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
 }
@@ -148,6 +437,33 @@ mod tests {
         let h = home_of(&db, 1000, 0).unwrap();
         assert_eq!(h.subjects.len(), 1);
         assert_eq!(h.streak_days, 0);
+    }
+
+    #[test]
+    fn preview_and_import_a_synthetic_folder() {
+        let dir = std::env::temp_dir().join(format!("lb_app_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("notiz.txt"), "Synthetischer Text.").unwrap();
+        std::fs::write(dir.join("spiel.exe"), [0u8; 3]).unwrap();
+        let p = preview_of(dir.to_str().unwrap()).unwrap();
+        assert_eq!(p.importable.len(), 1);
+        assert_eq!(p.skipped.len(), 1);
+        assert!(preview_of("/gibt/es/nicht").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sheet_body_is_escaped_html() {
+        let html = learnbro_core::sheet::html::md_to_html("- <script>alert(1)</script> **fett**");
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(html.contains("<strong>fett</strong>") || html.contains("<b>fett</b>"));
+    }
+
+    #[test]
+    fn empty_queue_for_unknown_subject() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(queue_of(&db, "gibt-es-nicht", 1000, 20).unwrap().is_empty());
     }
 
     #[test]

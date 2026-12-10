@@ -46,7 +46,12 @@ async function show() {
   let mod;
   try {
     mod = await import(`./views/${id}.js`);
-  } catch {
+  } catch (e) {
+    // Ein Fehler im Code der Ansicht ist kein „kommt bald“, sondern soll sichtbar sein.
+    if (e instanceof SyntaxError || e instanceof ReferenceError) {
+      view.replaceChildren(h("p", { class: "error", role: "alert" }, `Fehler in der Ansicht: ${e.message}`));
+      return;
+    }
     // Datei fehlt (Bereich noch nicht gebaut) oder lässt sich nicht laden.
     view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id).label),
       h("p", { class: "lead" }, "Dieser Bereich kommt in einer der nächsten Versionen."));

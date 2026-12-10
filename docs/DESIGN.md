@@ -184,3 +184,6 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 
 ## Import-Trockenlauf (#77, Stand Dez. 2026)
 `import::preview` listet eine Quelle und trennt „würde importiert“ von „übersprungen“ (Dateityp, Größe) samt Grund, ohne Download und ohne Datenbank. CLI: `learnbro import file <pfad> --subject X --dry-run`. Ordner werden schon rekursiv gelesen (versteckte Dateien und Symlinks ausgenommen). Die GUI nutzt dieselbe Vorschau vor dem Import.
+
+## Oberfläche (Tauri, Stand Dez. 2026)
+Aufbau: `app/ui/` (reines HTML/CSS/JS ohne Build, CSP `script-src 'self'`), je Menüpunkt eine Datei in `app/ui/views/`. Das Frontend ruft nur Tauri-Befehle aus `app/src-tauri/src/lib.rs`; diese rufen nur `learnbro-core` auf. Texte aus der Datenbank werden nie als HTML eingefügt, Ausnahme Lernzettel (`md_to_html` maskiert im Core). Dateidialoge laufen über `tauri-plugin-dialog` nur aus Rust (`pick_path`, `sheet_export`), das Fenster bekommt keine Plugin-Rechte. Ohne App prüfbar mit `app/ui-tests/` (Mock-Daten, Screenshots, Klickabläufe in Chromium). Menü: Heute (#71), Lernen (#72), Material (#73), Lernzettel (#74), Fragen (#75), Einstellungen (#76).

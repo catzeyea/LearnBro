@@ -26,6 +26,25 @@ pub fn page_label(c: &Chunk) -> String {
     }
 }
 
+/// Lesbare Quellenangaben („Datei, S. 3“) zu Chunk-IDs, ohne Doppelte.
+pub fn source_labels(db: &Db, chunk_ids: &[String]) -> Result<Vec<String>> {
+    let mut labels: Vec<String> = Vec::new();
+    for chunk_id in chunk_ids {
+        if let Some((chunk, title)) = db.chunk_with_title(chunk_id)? {
+            let pages = page_label(&chunk);
+            let label = if pages.is_empty() {
+                title
+            } else {
+                format!("{title}, {pages}")
+            };
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+    }
+    Ok(labels)
+}
+
 /// Bis zu `limit` fällige Karten des Fachs, älteste Fälligkeit zuerst.
 pub fn queue(db: &Db, subject_id: &str, now: i64, limit: usize) -> Result<Vec<StudyCard>> {
     let mut out = Vec::new();
@@ -33,17 +52,7 @@ pub fn queue(db: &Db, subject_id: &str, now: i64, limit: usize) -> Result<Vec<St
         let Some(card) = db.get_card(&id)? else {
             continue;
         };
-        let mut sources = Vec::new();
-        for chunk_id in &card.source_chunk_ids {
-            if let Some((chunk, title)) = db.chunk_with_title(chunk_id)? {
-                let pages = page_label(&chunk);
-                sources.push(if pages.is_empty() {
-                    title
-                } else {
-                    format!("{title}, {pages}")
-                });
-            }
-        }
+        let sources = source_labels(db, &card.source_chunk_ids)?;
         out.push(StudyCard {
             id: card.id,
             front: card.front,
