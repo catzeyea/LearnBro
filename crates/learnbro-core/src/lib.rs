@@ -3,6 +3,7 @@
 //! Enthält die gesamte Logik (Import, Wissensbasis, Generierung) und kennt
 //! keine Oberfläche. CLI und App binden diese Bibliothek ein.
 
+pub mod ai_setup;
 pub mod assistant;
 pub mod cards;
 pub mod db;

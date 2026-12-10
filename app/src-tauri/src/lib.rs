@@ -1,5 +1,6 @@
 //! Tauri-Oberfläche. Enthält keine Logik: alles läuft über `learnbro-core`.
 
+use learnbro_core::ai_setup;
 use learnbro_core::assistant;
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
 use learnbro_core::examgen;
@@ -918,6 +919,127 @@ fn exam_grade(got: f64, total: f64) -> GradeDto {
     GradeDto { percent, grade }
 }
 
+#[derive(Serialize)]
+struct ModelDto {
+    name: String,
+    size_bytes: u64,
+    embedding: bool,
+}
+
+#[derive(Serialize)]
+struct OllamaDto {
+    url: String,
+    reachable: bool,
+    error: Option<String>,
+    models: Vec<ModelDto>,
+    chat_model: Option<String>,
+    embed_model: Option<String>,
+    suggested_chat: Option<String>,
+    ram_gb: Option<f64>,
+    vram_gb: Option<f64>,
+    gpu: Option<String>,
+    recommended: Option<String>,
+    recommendation_reason: String,
+    slow_warning: bool,
+}
+
+/// Rechner und lokales Ollama ansehen.
+#[tauri::command]
+async fn ollama_info() -> CmdResult<OllamaDto> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let i = ai_setup::ollama_info(&dir).map_err(|e| e.to_string())?;
+        Ok(OllamaDto {
+            suggested_chat: ai_setup::suggest_chat_model(&i.models),
+            url: i.url,
+            reachable: i.reachable,
+            error: i.error,
+            models: i
+                .models
+                .into_iter()
+                .map(|m| ModelDto {
+                    name: m.name,
+                    size_bytes: m.size_bytes,
+                    embedding: m.embedding,
+                })
+                .collect(),
+            chat_model: i.chat_model,
+            embed_model: i.embed_model,
+            ram_gb: i.ram_gb,
+            vram_gb: i.vram_gb,
+            gpu: i.gpu,
+            recommended: i.recommended,
+            recommendation_reason: i.recommendation_reason,
+            slow_warning: i.slow_warning,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Chat- und Embedding-Modell wählen und Ollama zum Standard machen.
+#[tauri::command]
+async fn ollama_apply(model: String, embed_model: Option<String>) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        ai_setup::ollama_apply(&dir, &model, embed_model.as_deref()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize, Clone)]
+struct PullProgressDto {
+    status: String,
+    percent: Option<f64>,
+}
+
+/// Modell in Ollama laden. Sendet `pull-progress`.
+#[tauri::command]
+async fn ollama_pull(app: tauri::AppHandle, model: String) -> CmdResult<()> {
+    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        ai_setup::ollama_pull(&dir, &model, &mut |status, percent| {
+            let _ = app.emit(
+                "pull-progress",
+                PullProgressDto {
+                    status: status.to_string(),
+                    percent,
+                },
+            );
+        })
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Claude-API-Key prüfen und im Schlüsselbund speichern. Der Key wird sofort
+/// in ein `Secret` gepackt und nie geloggt.
+#[tauri::command]
+async fn claude_connect(key: String) -> CmdResult<String> {
+    let key = Secret::new(key);
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        ai_setup::claude_connect(&dir, &KeyringStore, key, None).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Ist ein Claude-Key gespeichert?
+#[tauri::command]
+fn claude_has_key() -> CmdResult<bool> {
+    ai_setup::claude_has_key(&KeyringStore).map_err(|e| e.to_string())
+}
+
+/// Gespeicherten Claude-Key löschen.
+#[tauri::command]
+fn claude_forget() -> CmdResult<()> {
+    ai_setup::claude_forget(&KeyringStore).map_err(|e| e.to_string())
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -990,7 +1112,13 @@ pub fn run() {
             exam_list,
             exam_load,
             exam_solution,
-            exam_grade
+            exam_grade,
+            ollama_info,
+            ollama_apply,
+            ollama_pull,
+            claude_connect,
+            claude_has_key,
+            claude_forget
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
