@@ -135,3 +135,4 @@ li.right { color: var(--good); font-weight: 600; } li.wrong { color: var(--bad);
 .total h2 { margin: 0 0 6px; }
 .result-q { margin-top: 14px; }
 section.card textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.setup { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; } .setup h3 { margin: 12px 0 6px; font-size: 1rem; }
