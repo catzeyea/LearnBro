@@ -32,6 +32,18 @@ pub enum AiCommand {
     /// Preise pro Modell für die Kostenschätzung (von dir gepflegt)
     #[command(subcommand)]
     Price(PriceCommand),
+    /// Prüft den Rechner (GPU/VRAM, RAM), ob Ollama läuft, und empfiehlt ein Modell
+    Hardware {
+        /// VRAM in GB von Hand angeben (wenn nicht erkannt)
+        #[arg(long)]
+        vram: Option<f64>,
+        /// Arbeitsspeicher in GB von Hand angeben
+        #[arg(long)]
+        ram: Option<f64>,
+        /// Modell laden (`ollama pull`): ohne Namen das empfohlene
+        #[arg(long, value_name = "MODELL", num_args = 0..=1, default_missing_value = "")]
+        pull: Option<String>,
+    },
     /// Zeigt Anbieter, Modell, Erreichbarkeit und Cloud-Erlaubnis der Fächer
     Status,
     /// Wechselt den Anbieter (ohne neu einzurichten)
@@ -244,6 +256,7 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
         AiCommand::Models => models(data_dir),
         AiCommand::Usage { month } => show_usage(data_dir, month),
         AiCommand::Price(cmd) => price_cmd(data_dir, cmd),
+        AiCommand::Hardware { vram, ram, pull } => hardware(data_dir, vram, ram, pull),
         AiCommand::Status => status(data_dir),
         AiCommand::Use { provider, purpose } => use_provider(data_dir, provider, purpose),
         AiCommand::Ask { prompt, subject } => ask(data_dir, &prompt, subject),
@@ -863,5 +876,137 @@ fn set_cloud(data_dir: &Path, name: &str, allowed: bool) -> Result<()> {
             s.name
         );
     }
+    Ok(())
+}
+
+/// `learnbro ai hardware`: Hardware lesen, Ollama prüfen, Modell empfehlen (#15).
+fn hardware(
+    data_dir: &Path,
+    vram_gb: Option<f64>,
+    ram_gb: Option<f64>,
+    pull: Option<String>,
+) -> Result<()> {
+    use learnbro_core::hardware::{self, Placement};
+    let mut hw = hardware::detect();
+    if let Some(r) = ram_gb {
+        hw.ram_mb = Some((r * 1024.0) as u64);
+    }
+    println!("Rechner:");
+    match hw.ram_mb {
+        Some(r) => println!("  Arbeitsspeicher: {:.1} GB", r as f64 / 1024.0),
+        None => println!("  Arbeitsspeicher: nicht erkannt (--ram GB angeben)"),
+    }
+    if let Some(t) = hw.threads {
+        println!("  CPU-Threads:     {t}");
+    }
+    let vram_mb = match vram_gb {
+        Some(v) => {
+            println!("  VRAM:            {v:.1} GB (angegeben)");
+            Some((v * 1024.0) as u64)
+        }
+        None if hw.gpus.is_empty() => {
+            println!("  Grafikkarte:     keine erkannt (--vram GB angeben)");
+            None
+        }
+        None => {
+            for g in &hw.gpus {
+                println!(
+                    "  Grafikkarte:     {} – {:.1} GB VRAM",
+                    g.name,
+                    g.vram_mb as f64 / 1024.0
+                );
+            }
+            hw.best_vram_mb()
+        }
+    };
+
+    let cfg = AiConfig::load(data_dir)?;
+    println!("\nOllama ({}):", cfg.ollama.url);
+    let probe = llm::ollama::OllamaProvider::new(&cfg.ollama.url, "-", DEFAULT_TIMEOUT)?;
+    let have = match probe.list_models() {
+        Ok(models) => {
+            println!(
+                "  läuft, {} Modelle: {}",
+                models.len(),
+                models
+                    .iter()
+                    .map(|m| m.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            Some(models)
+        }
+        Err(e) => {
+            println!("  nicht erreichbar: {e}");
+            println!("  Installieren: https://ollama.com/download, danach `ollama serve`.");
+            None
+        }
+    };
+
+    let rec = hardware::recommend(vram_mb, hw.ram_mb);
+    println!("\nEmpfehlung (Faustregel, kein Benchmark):");
+    println!("  {}", rec.reason);
+    if rec.fitting.len() > 1 {
+        println!(
+            "  Passen würden auch: {}",
+            rec.fitting
+                .iter()
+                .map(|c| c.tag)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    if rec.placement == Some(Placement::Cpu) {
+        println!("  Hinweis: ohne passende GPU ist lokale KI langsam – eine Cloud-KI kann sinnvoller sein.");
+    }
+
+    let Some(want) = pull else {
+        if let Some(m) = rec.model {
+            let installed = have
+                .as_ref()
+                .is_some_and(|h| h.iter().any(|x| x.name == m.tag));
+            if !installed {
+                println!(
+                    "\nLaden: `learnbro ai hardware --pull` (oder `ollama pull {}`)",
+                    m.tag
+                );
+            }
+        }
+        return Ok(());
+    };
+    let model = if want.is_empty() {
+        match rec.model {
+            Some(m) => m.tag.to_string(),
+            None => bail!("Kein Modell empfohlen – Namen angeben: --pull MODELL"),
+        }
+    } else {
+        want
+    };
+    if have.is_none() {
+        bail!("Ollama ist nicht erreichbar – erst starten (`ollama serve`)");
+    }
+    println!("\nLade {model} …");
+    // Downloads dauern: großzügiges Zeitlimit statt des Standards.
+    let puller =
+        llm::ollama::OllamaProvider::new(&cfg.ollama.url, "-", Duration::from_secs(4 * 3600))?;
+    let mut last = String::new();
+    puller.pull(&model, &mut |p| {
+        let line = match (p.completed, p.total) {
+            (Some(c), Some(t)) if t > 0 => format!(
+                "  {}: {:.0} % ({:.1} von {:.1} GB)",
+                p.status,
+                100.0 * c as f64 / t as f64,
+                c as f64 / 1e9,
+                t as f64 / 1e9
+            ),
+            _ => format!("  {}", p.status),
+        };
+        if line != last {
+            print!("\r{line:<70}");
+            let _ = std::io::Write::flush(&mut std::io::stdout());
+            last = line;
+        }
+    })?;
+    println!("\nFertig. Einrichten: `learnbro ai setup ollama --model {model}`");
     Ok(())
 }

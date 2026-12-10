@@ -8,6 +8,7 @@ pub mod db;
 pub mod error;
 pub mod examgen;
 pub mod exercise;
+pub mod hardware;
 pub mod ids;
 pub mod import;
 pub mod llm;
