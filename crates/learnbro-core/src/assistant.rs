@@ -308,6 +308,133 @@ fn subject_of(db: &Db, id: &str) -> Result<crate::model::Subject> {
         .ok_or_else(|| Error::NotFound("Fach".into()))
 }
 
+/// Vorab-Schätzung vor dem Erzeugen (#107). Alles nur Richtwerte.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Estimate {
+    /// Was die Auswahl umfasst (bei Thema: höchstens 12 Chunks, Größe geschätzt).
+    pub chunks: usize,
+    pub chars: usize,
+    /// Richtwert: ein Token entspricht etwa vier Zeichen.
+    pub approx_tokens: usize,
+    /// Anzahl KI-Aufrufe: Entwurf, Kritik und – falls nötig – Überarbeitung.
+    pub calls_min: usize,
+    pub calls_max: usize,
+    /// Die Größe stammt aus einem Durchschnitt (Thema), nicht aus dem echten Text.
+    pub approximate: bool,
+    /// Wenn das Erzeugen so nicht geht (zu viel/kein Material): der Grund.
+    pub blocker: Option<String>,
+    /// Anzeigename des Modells, wenn startklar.
+    pub model: Option<String>,
+    pub local: Option<bool>,
+    pub ready: bool,
+    pub problem: Option<String>,
+    /// Fach ist für Cloud-KI freigegeben.
+    pub cloud_allowed: bool,
+    /// Nur Cloud: Eingabekosten (von, bis) aus deiner Preistabelle und Währung; ohne Preis `None`.
+    pub input_cost: Option<(f64, f64, String)>,
+}
+
+/// Größe von `Quelle` abschätzen, ohne die KI zu rufen. `purpose`: `task` (Karten) oder `sheet`.
+pub fn estimate(
+    data_dir: &Path,
+    subject_id: &str,
+    source: &Source,
+    purpose: &str,
+) -> Result<Estimate> {
+    let purpose = Purpose::ALL
+        .iter()
+        .copied()
+        .find(|p| p.id() == purpose)
+        .ok_or_else(|| Error::InvalidInput(format!("unbekannte Aufgabe „{purpose}“")))?;
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let subject = subject_of(&db, subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let mut all_chunks = 0usize;
+    let mut all_chars = 0usize;
+    let items = db.list_items(&subject.id)?;
+    for i in &items {
+        for c in db.list_chunks(&i.id)? {
+            all_chunks += 1;
+            all_chars += c.text.len();
+        }
+    }
+    let (chunks, chars, approximate, blocker) = match source {
+        Source::Topic(_) => {
+            let n = all_chunks.min(12);
+            let avg = all_chars.checked_div(all_chunks).unwrap_or(0);
+            let b = (all_chunks == 0).then(|| {
+                "kein Material gefunden – erst importieren (und für Themen indexieren)".to_string()
+            });
+            (n, n * avg, true, b)
+        }
+        Source::Subject | Source::Item(_) => {
+            let scope = match source {
+                Source::Item(id) => Scope::Item { item_id: id },
+                _ => Scope::Subject,
+            };
+            match sheet::collect_sources(&db, &subject, &scope) {
+                Ok(src) => (
+                    src.len(),
+                    src.iter().map(|s| s.chunk.text.len()).sum(),
+                    false,
+                    None,
+                ),
+                Err(Error::InvalidInput(m)) => (0, 0, false, Some(m)),
+                Err(e) => return Err(e),
+            }
+        }
+    };
+    let choice = cfg.choice_for(purpose, None);
+    let built = cfg.build(choice, &KeyringStore);
+    let local = built.as_ref().ok().map(|b| b.locality() == Locality::Local);
+    let approx_tokens = chars / 4;
+    let (calls_min, calls_max) = (2, 3);
+    let input_cost = match (local, price_model(&cfg, choice)) {
+        (Some(false), Some(model)) => {
+            input_cost_range(&cfg.prices, &model, approx_tokens, calls_min, calls_max)
+        }
+        _ => None,
+    };
+    Ok(Estimate {
+        chunks,
+        chars,
+        approx_tokens,
+        calls_min,
+        calls_max,
+        approximate,
+        blocker,
+        model: built.as_ref().ok().map(|b| b.name()),
+        local,
+        ready: built.is_ok(),
+        problem: built.as_ref().err().map(|e| e.to_string()),
+        cloud_allowed: db.cloud_ai_allowed(&subject.id)?,
+        input_cost,
+    })
+}
+
+/// Eingabekosten (von, bis, Währung) für `tokens` je Aufruf, wenn ein Preis hinterlegt ist.
+fn input_cost_range(
+    prices: &[crate::llm::usage::Price],
+    model: &str,
+    tokens: usize,
+    calls_min: usize,
+    calls_max: usize,
+) -> Option<(f64, f64, String)> {
+    let p = crate::llm::usage::find_price(prices, model)?;
+    let per = |calls: usize| (tokens * calls) as f64 * p.input_per_mtok / 1_000_000.0;
+    Some((per(calls_min), per(calls_max), p.currency.clone()))
+}
+
+/// Modellname, wie ihn der Anbieter in der Verbrauchstabelle meldet.
+fn price_model(cfg: &AiConfig, choice: ProviderChoice) -> Option<String> {
+    match choice {
+        ProviderChoice::Ollama => cfg.ollama.model.clone(),
+        ProviderChoice::Claude => Some(cfg.claude.model.clone()),
+        ProviderChoice::ClaudeCode => cfg.claude_code.model.clone(),
+        ProviderChoice::OpenAi => cfg.openai.model.clone(),
+    }
+}
+
 /// Erzeugt Lernkarten (jede mit Quelle). `count` 1–30.
 pub fn make_cards(
     data_dir: &Path,
@@ -488,6 +615,79 @@ mod tests {
         assert_eq!(chat.provider_id, "ollama");
         assert!(!chat.custom);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Fach mit einem Material aus `n` synthetischen Chunks à `len` Zeichen.
+    fn subject_with_chunks(dir: &std::path::Path, n: usize, len: usize) -> (String, String) {
+        use crate::db::{NewChunk, NewItem};
+        use crate::model::{ItemKind, Source as SourceRow, SourceType};
+        let mut db = Db::open(&paths::db_path(dir)).unwrap();
+        db.upsert_source(&SourceRow {
+            id: "src_t".into(),
+            source_type: SourceType::Upload,
+            base_url: None,
+            name: "synthetisch".into(),
+        })
+        .unwrap();
+        let s = db.create_subject("Testfach").unwrap();
+        let item = db
+            .upsert_item(&NewItem {
+                subject_id: s.id.clone(),
+                source_id: "src_t".into(),
+                remote_id: "r1".into(),
+                kind: ItemKind::File,
+                title: "Test.pdf".into(),
+                section: None,
+                mime: None,
+                content_hash: None,
+                remote_modified: None,
+                url: None,
+            })
+            .unwrap();
+        let chunks: Vec<_> = (0..n)
+            .map(|_| NewChunk {
+                text: "a".repeat(len),
+                page_from: None,
+                page_to: None,
+            })
+            .collect();
+        db.replace_chunks(&item.id, &chunks).unwrap();
+        (s.id, item.id)
+    }
+
+    #[test]
+    fn estimate_counts_material_and_flags_too_much() {
+        let dir = temp_dir();
+        let (subject, item) = subject_with_chunks(&dir, 10, 400);
+        let e = estimate(&dir, &subject, &Source::Item(item.clone()), "task").unwrap();
+        assert_eq!((e.chunks, e.chars, e.approx_tokens), (10, 4000, 1000));
+        assert!(e.blocker.is_none() && !e.approximate);
+        // Ollama ohne Modell: nicht bereit, aber die Schätzung kommt trotzdem.
+        assert!(!e.ready && e.input_cost.is_none());
+        // Thema: höchstens 12 Chunks, Größe aus dem Durchschnitt.
+        let t = estimate(&dir, &subject, &Source::Topic("x".into()), "sheet").unwrap();
+        assert_eq!((t.chunks, t.chars, t.approximate), (10, 4000, true));
+        assert!(estimate(&dir, &subject, &Source::Subject, "kaputt").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let dir = temp_dir();
+        let (subject, _) = subject_with_chunks(&dir, 100, 400);
+        let big = estimate(&dir, &subject, &Source::Subject, "task").unwrap();
+        assert!(big.blocker.unwrap().contains("zu viel Material"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn input_cost_uses_the_price_table() {
+        let prices = vec![crate::llm::usage::Price {
+            model: "test-modell".into(),
+            input_per_mtok: 3.0,
+            output_per_mtok: 15.0,
+            currency: "EUR".into(),
+        }];
+        let (lo, hi, cur) = input_cost_range(&prices, "TEST-modell", 1000, 2, 3).unwrap();
+        assert!((lo - 0.006).abs() < 1e-9 && (hi - 0.009).abs() < 1e-9 && cur == "EUR");
+        assert!(input_cost_range(&prices, "anderes", 1000, 2, 3).is_none());
     }
 
     #[test]

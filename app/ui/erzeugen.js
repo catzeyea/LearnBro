@@ -3,6 +3,7 @@ import { call, friendly } from "./api.js";
 import { h, plural } from "./dom.js";
 import { fmtElapsed, listen, progress } from "./progress.js";
 import { aiLine } from "./ai-info.js";
+import { estimateBox, rememberDuration } from "./estimate.js";
 
 const STEPS = { draft: "Entwurf schreiben", critique: "Gegen die Quellen prüfen", revise: "Überarbeiten" };
 const STYLES = [["standard", "Lernzettel (Standard)"], ["cheatsheet", "Cheat-Sheet (1 Seite)"], ["glossary", "Glossar"],
@@ -27,6 +28,13 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
   const out = h("div", { "aria-live": "polite" });
   const ai = aiLine(kind === "cards" ? "task" : "sheet", nav);
   let aiName = "";
+  const purpose = kind === "cards" ? "task" : "sheet";
+  const est = estimateBox(purpose, () => {
+    if (!subj.value) return null;
+    if (mode.value === "item" && !item.value) return null;
+    return { subjectId: subj.value, kind: mode.value, value: mode.value === "item" ? item.value : mode.value === "topic" ? topic.value : "" };
+  }, (reason) => { blocked = reason; go.disabled = !!reason; go.title = reason ?? ""; });
+  let blocked = null;
   const go = h("button", { class: "primary" }, kind === "cards" ? "Karten erzeugen" : "Lernzettel erzeugen");
 
   const loadItems = async () => {
@@ -34,9 +42,12 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
       const items = await call("items_of", { subjectId: subj.value });
       item.replaceChildren(...items.map((i) => h("option", { value: i.id }, i.title)));
     } catch { item.replaceChildren(); }
+    est.refresh();
   };
-  const sync = () => { item.hidden = mode.value !== "item"; topic.hidden = mode.value !== "topic"; };
+  const sync = () => { item.hidden = mode.value !== "item"; topic.hidden = mode.value !== "topic"; est.refresh(); };
   mode.addEventListener("change", sync);
+  item.addEventListener("change", () => est.refresh());
+  let typing; topic.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => est.refresh(), 400); });
   const refreshAi = async () => { const r = await ai.refresh(subj.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
   subj.addEventListener("change", () => { loadItems(); refreshAi(); });
   loadItems(); sync(); refreshAi();
@@ -45,6 +56,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
     const value = mode.value === "item" ? item.value : mode.value === "topic" ? topic.value : "";
     if (mode.value === "item" && !value) { out.replaceChildren(h("p", { class: "error" }, "Dieses Fach hat kein lesbares Material.")); return; }
     go.disabled = true;
+    let took = 0;
     const p = progress({ title: kind === "cards" ? "Karten werden erzeugt …" : "Lernzettel wird erzeugt …", steps: Object.entries(STEPS),
       note: "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen.", ai: aiName });
     out.replaceChildren(p.el);
@@ -57,9 +69,10 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
       out.replaceChildren(h("p", { class: "ok" }, kind === "cards"
         ? `✓ ${plural(made.count, "Karte", "Karten")} erzeugt, jede mit Quelle.`
         : `✓ Lernzettel mit ${plural(made.count, "Abschnitt", "Abschnitten")} erzeugt.`),
-        h("p", { class: "hint" }, `Dauer: ${fmtElapsed(p.stop())}`),
+        h("p", { class: "hint" }, `Dauer: ${fmtElapsed(took = p.stop())}`),
         made.fixed > 0 && h("p", { class: "hint" }, `${plural(made.fixed, "Fehler wurde", "Fehler wurden")} beim Prüfen gefunden und korrigiert.`),
         made.dropped.length > 0 && h("p", { class: "hint" }, `Verworfen (keine gültige Quelle): ${made.dropped.length}`));
+      rememberDuration(purpose, aiName, took);
       onDone?.(made);
     } catch (e) {
       p.stop();
@@ -68,12 +81,12 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
         /Modell|Key|Anbieter|Ollama|Verbindung|Embedding|Cloud/i.test(msg) && nav && h("button", { onclick: () => nav.go("einstellungen") }, "KI-Einstellungen öffnen"));
     }
     unlisten();
-    go.disabled = false;
+    go.disabled = !!blocked;
   });
 
   return h("section", { class: "card gen" },
     h("h2", {}, kind === "cards" ? "Karten erzeugen" : "Lernzettel erzeugen"),
     h("p", { class: "hint" }, "Die KI schreibt, prüft gegen deine Quellen und verwirft alles ohne Quelle."),
     h("div", { class: "row" }, subjects.length > 1 && subj, mode, item, topic),
-    h("div", { class: "row" }, kind === "cards" ? count : [style, length]), ai.el, h("div", { class: "row" }, go), out);
+    h("div", { class: "row" }, kind === "cards" ? count : [style, length]), ai.el, est.el, h("div", { class: "row" }, go), out);
 }
