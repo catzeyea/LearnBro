@@ -27,6 +27,12 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 - Datei-Downloads folgen keinen Weiterleitungen (Token-Schutz). Beim Test mit LF7 (Kurs 4052) gab es keine Weiterleitung.
 - `label`-Text steht in `modules[].description` (HTML), Labels haben kein `timemodified` (bestätigt an LF7, #4). Offen: Zuverlässigkeit von `timemodified` bei Dateien.
 
+## Moodle: Ordner, Seiten, Bücher (#7, Stand Dez. 2026)
+- `folder`: Dateien kamen schon über `core_course_get_contents`; `mod_folder_get_folders_by_courses` wird nicht gebraucht.
+- `page`: `mod_page_get_pages_by_courses` (neu in der Whitelist `MoodleFunction::Pages`, nur lesend), `pages[].content` → Item `text`.
+- `book`: Kapitel stehen in `core_course_get_contents` (`contents[]`: Inhaltsverzeichnis als JSON + je Kapitel `index.html`); jedes Kapitel wird mit Token (Host-Check) geladen und als `text` gespeichert. `mod_book_get_books_by_courses` liefert keine Kapitel und bleibt außen vor.
+- **Ungeprüft an einer echten Instanz:** Die Feldnamen stammen aus dem Moodle-Quelltext (`mod/page/classes/external.php`, `mod/book/lib.php`), die Tests nutzen synthetische Antworten. Ein `learnbro moodle dump` an LF7 steht aus.
+
 ## Module (austauschbar)
 Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings) · LLM-Provider · Hardware-Check · Chat (RAG) · Generator (Lernzettel, Aufgaben, Prüfungen) · Active Recall (Scheduler) · Transport
 

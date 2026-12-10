@@ -640,3 +640,105 @@ fn local_fetch_enforces_limit_without_size_hint() {
     entry.url = "/etc/hostname".into();
     assert!(src.fetch(&entry, &dest, 1000).is_err());
 }
+
+// ---------- Moodle: Ordner, Seiten, Bücher (#7), synthetische Antworten ----------
+
+#[test]
+fn moodle_folder_page_and_book_become_items() {
+    let mut server = Server::new();
+    let base = server.url();
+    let chapter =
+        |id: u32| format!("{base}/webservice/pluginfile.php/1/mod_book/chapter/{id}/index.html");
+    let toc = serde_json::json!([
+        {"title": "Synth Einleitung", "href": "101/index.html", "level": 0, "subitems": [
+            {"title": "Synth Detail", "href": "102/index.html", "level": 1}]}
+    ])
+    .to_string();
+    let contents = serde_json::json!([
+        {"id": 1, "name": "Stoff", "modules": [
+            {"id": 21, "name": "Synth-Ordner", "modname": "folder", "contents": [
+                {"type": "file", "filename": "a.txt", "filepath": "/sub/", "filesize": 5,
+                 "fileurl": format!("{base}/webservice/pluginfile.php/1/mod_folder/content/0/sub/a.txt"),
+                 "timemodified": 5, "mimetype": "text/plain"}]},
+            {"id": 22, "name": "Synth-Seite", "modname": "page", "contents": []},
+            {"id": 23, "name": "Synth-Buch", "modname": "book", "contents": [
+                {"type": "content", "filename": "structure", "content": toc},
+                {"type": "file", "filename": "index.html", "filepath": "/101/",
+                 "fileurl": chapter(101), "timemodified": 7},
+                {"type": "file", "filename": "index.html", "filepath": "/102/",
+                 "fileurl": chapter(102), "timemodified": 8}]}
+        ]}
+    ]);
+    let pages = serde_json::json!({"pages": [
+        {"id": 5, "coursemodule": 22, "name": "Synth-Seite",
+         "content": "<p>Seiteninhalt synthetisch</p>", "timemodified": 9},
+        {"id": 6, "coursemodule": 999, "name": "Fremde Seite", "content": "<p>x</p>"}]});
+    rest_mock(
+        &mut server,
+        "core_course_get_contents",
+        &contents.to_string(),
+    );
+    let m_pages = rest_mock(
+        &mut server,
+        "mod_page_get_pages_by_courses",
+        &pages.to_string(),
+    );
+    let m_ch1 = server
+        .mock(
+            "GET",
+            "/webservice/pluginfile.php/1/mod_book/chapter/101/index.html",
+        )
+        .match_query(Matcher::UrlEncoded("token".into(), TOKEN.into()))
+        .with_status(200)
+        .with_header("content-type", "text/html")
+        .with_body("<html><body><h1>Kapitel eins</h1><p>Buchtext synthetisch</p></body></html>")
+        .create();
+    let _m_ch2 = server
+        .mock(
+            "GET",
+            "/webservice/pluginfile.php/1/mod_book/chapter/102/index.html",
+        )
+        .match_query(Matcher::Any)
+        .with_status(404)
+        .with_body("nope")
+        .create();
+
+    let client = MoodleClient::new(
+        parse_base_url(&base).unwrap(),
+        Secret::new(TOKEN.into()),
+        ClientOptions {
+            request_delay: Duration::ZERO,
+            timeout: Duration::from_secs(5),
+            use_env_proxy: false,
+        },
+    );
+    let src = MoodleSource::new(&client, 4052);
+    let listing = src.list().unwrap();
+    let texts: Vec<_> = listing
+        .entries
+        .iter()
+        .filter_map(|e| match e {
+            RemoteEntry::Text(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts.len(), 2, "{:?}", listing.ignored);
+    let page = texts.iter().find(|t| t.title == "Synth-Seite").unwrap();
+    assert_eq!(page.remote_id, "page5");
+    assert!(page.html.contains("Seiteninhalt"));
+    assert_eq!(page.modified, Some(9));
+    let ch = texts
+        .iter()
+        .find(|t| t.title == "Synth-Buch: Synth Einleitung")
+        .unwrap();
+    assert_eq!(ch.remote_id, "cm23:chapter101");
+    assert!(ch.html.contains("Buchtext"));
+    // Ordner-Datei kommt wie bisher als Datei
+    assert!(listing.entries.iter().any(|e| matches!(
+        e, RemoteEntry::File(f) if f.filename == "a.txt" && f.remote_id == "cm21:/sub/a.txt")));
+    // Kaputtes Kapitel stoppt nichts, steht aber im Bericht
+    assert_eq!(listing.ignored.len(), 1);
+    assert!(listing.ignored[0].contains("Synth Detail"));
+    m_pages.assert();
+    m_ch1.assert();
+}

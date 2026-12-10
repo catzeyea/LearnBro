@@ -67,6 +67,8 @@ pub enum MoodleFunction {
     CourseContents { courseid: i64 },
     /// `mod_assign_get_assignments`
     Assignments { courseids: Vec<i64> },
+    /// `mod_page_get_pages_by_courses`
+    Pages { courseids: Vec<i64> },
 }
 
 impl MoodleFunction {
@@ -77,6 +79,7 @@ impl MoodleFunction {
             Self::UsersCourses { .. } => "core_enrol_get_users_courses",
             Self::CourseContents { .. } => "core_course_get_contents",
             Self::Assignments { .. } => "mod_assign_get_assignments",
+            Self::Pages { .. } => "mod_page_get_pages_by_courses",
         }
     }
 
@@ -86,7 +89,7 @@ impl MoodleFunction {
             Self::SiteInfo => vec![],
             Self::UsersCourses { userid } => vec![("userid".into(), userid.to_string())],
             Self::CourseContents { courseid } => vec![("courseid".into(), courseid.to_string())],
-            Self::Assignments { courseids } => courseids
+            Self::Assignments { courseids } | Self::Pages { courseids } => courseids
                 .iter()
                 .enumerate()
                 .map(|(i, id)| (format!("courseids[{i}]"), id.to_string()))
@@ -322,6 +325,25 @@ impl MoodleClient {
         self.call(&MoodleFunction::Assignments {
             courseids: courseids.to_vec(),
         })
+    }
+
+    /// Textseiten (inkl. Inhalt) der angegebenen Kurse.
+    pub fn pages(&self, courseids: &[i64]) -> Result<PagesResponse> {
+        self.call(&MoodleFunction::Pages {
+            courseids: courseids.to_vec(),
+        })
+    }
+
+    /// Lädt eine kleine Textdatei (z.B. ein Buchkapitel als HTML) und gibt den
+    /// Inhalt zurück. Gleiche Schutzregeln wie [`Self::download_file`]
+    /// (Host-Check, keine Weiterleitungen, Größenlimit).
+    pub fn fetch_text(&self, fileurl: &str, max_bytes: u64) -> Result<String> {
+        let tmp = std::env::temp_dir().join(format!("{}.txt", crate::ids::new_id("txt")));
+        let result = self
+            .download_file(fileurl, &tmp, max_bytes)
+            .and_then(|_| Ok(std::fs::read(&tmp)?));
+        let _ = std::fs::remove_file(&tmp);
+        Ok(String::from_utf8_lossy(&result?).into_owned())
     }
 
     /// Lädt eine Datei herunter und schreibt sie nach `dest`.
