@@ -36,6 +36,13 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 ## Module (austauschbar)
 Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings) · LLM-Provider · Hardware-Check · Chat (RAG) · Generator (Lernzettel, Aufgaben, Prüfungen) · Active Recall (Scheduler) · Transport
 
+## Karten (#25, Stand Dez. 2026)
+- `learnbro card new FACH [--topic T | --item TITEL | --sheet NR] [-n 10] [--no-critic]`, `learnbro card list FACH [--out DATEI]`. Code: `learnbro-core/src/cards/`.
+- Ablauf wie bei Lernzetteln: Entwurf → Prüfung per Code → Kritik → Überarbeitung. Karte = eine Frage vorn, kurze Antwort hinten (≤ 400 Zeichen, höchstens ein „?“). Ohne gültige Quelle wird nichts gespeichert.
+- Aus einem Lernzettel (`--sheet`): dessen zitierte Chunks sind die Quellen, der Lernzettel-Text dient nur als Hinweis, was wichtig ist.
+- Duplikate: gleiche Frage nach Normalisierung oder Wortmengen-Ähnlichkeit ≥ 0,8, gegen vorhandene Karten und im selben Entwurf. Die Quelle (Datei, Seite) steht in der Anzeige unter der Rückseite.
+- KI-Wahl wie bei Aufgaben (`ai use X --for task`, `--ai`).
+
 ## Leitprinzipien Datenmodell
 1. Rohmaterial (Items, Chunks) und Abgeleitetes (Embeddings, Fragen, Karten, Lernzettel) trennen. Abgeleitetes ist neu erzeugbar.
 2. Herkunft überall: jede Frage, Karte und jeder Lernzettel-Abschnitt hat mindestens einen Quell-Chunk.

@@ -5,6 +5,7 @@
 //! oder `-v`/`-vv`.
 
 mod ai_cmd;
+mod card_cmd;
 mod chat_cmd;
 mod import_cmd;
 mod moodle_cmd;
@@ -99,6 +100,9 @@ enum Command {
     /// Übungsaufgaben erstellen, auflisten und anzeigen (MC, Freitext, Rechnen, Fall)
     #[command(subcommand)]
     Task(task_cmd::TaskCommand),
+    /// Lernkarten erstellen und anzeigen (eine Info pro Karte, mit Quelle)
+    #[command(subcommand)]
+    Card(card_cmd::CardCommand),
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -183,6 +187,7 @@ fn run() -> Result<()> {
         }) => chat_cmd::chat(&data_dir()?, &subject, question, k, ai.map(Into::into))?,
         Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Card(cmd)) => card_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,
