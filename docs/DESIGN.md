@@ -5,6 +5,12 @@ Stand: P0–P2 fertig, P3/P4 teilweise (Dez. 2026). Quelle: Planungschats, Moodl
 ## Ziel
 Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen, pro Fach eine Wissensbasis bauen und daraus mit KI Lernzettel, Aufgaben, neu generierte Prüfungen und Active-Recall-Karten erstellen. Nutzer: Alek und Freunde, privat. Start mit **LF7**, später alle Fächer. **Kern ist Active Recall.**
 
+## Prüfung aus IHK-Vorlage (#23, Stand Dez. 2026)
+- Vorlage: eigene alte Prüfung mit `learnbro import file PDF --subject LF7 --kind exam`. Dann `learnbro exam new LF7 --template TITEL [--topic T | --item TITEL] [--difficulty schwer]`.
+- Ablauf (`examgen/`): Das Modell liest nur den **Aufbau** (Titel, Zeit, je Aufgabe Typ, Punkte, Thema) aus dem Vorlagentext. Die neuen Aufgaben entstehen aus dem Fachmaterial; die Vorlage selbst ist nie Quelle (Items der Art `exam` werden ausgefiltert) und ihre Aufgaben werden nicht übernommen. Danach derselbe Weg wie bei Übungsaufgaben (Code-Prüfung, Nachrechnen, Kritik, Überarbeitung, Quellenpflicht). Gespeichert mit `derived_from_item_id` und `time_limit_minutes`.
+- Prüfungsmodus: `learnbro exam run FACH [NR] [--minutes N]`. Aufgaben nacheinander mit Restzeit; die Zeit wird nach jeder Antwort geprüft (ein blockierendes Lesen lässt sich im Terminal nicht abbrechen). Auswertung: Multiple Choice automatisch, sonst Musterlösung mit Quelle und eigene Punkte; Gesamtnote nach dem üblichen IHK-Schlüssel (100–92 = 1 … unter 30 = 6, eine Annahme). Ergebnisse werden noch nicht gespeichert.
+- Scans: ohne Text (kein OCR, #13) bricht `exam new` mit Hinweis ab. Nur selbst hochgeladene Prüfungen; die Vorlage landet nicht im Lernpaket, ihr Text geht nur an das gewählte Modell (Cloud-Erlaubnis pro Fach gilt).
+
 ## Entscheidungen
 - PC-Teil in Rust (Tauri 2), Android-Teil in Kotlin/Compose (minSdk 33), zwei Repos nach ThorBro-Vorbild.
 - Lokale KI (Ollama) auf dem PC **oder** beliebiges KI-Abo/API. Hardware-Check und Modell-Setup in der App.

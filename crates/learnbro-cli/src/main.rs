@@ -11,6 +11,7 @@ mod flag_cmd;
 mod import_cmd;
 mod moodle_cmd;
 mod package_cmd;
+mod pruefung_cmd;
 mod send_cmd;
 mod sheet_cmd;
 mod sync_cmd;
@@ -120,6 +121,9 @@ enum Command {
         /// Titel bzw. Dateiname (oder ein eindeutiger Teil davon)
         title: String,
     },
+    /// Prüfung aus einer hochgeladenen IHK-Vorlage neu erstellen und im Prüfungsmodus lösen
+    #[command(subcommand)]
+    Exam(pruefung_cmd::ExamCommand),
     /// Liest eine lokale Datei aus (Parser testen, ohne Datenbank)
     Extract {
         /// Pfad zur Datei (pdf, docx, txt, md)
@@ -204,6 +208,7 @@ fn run() -> Result<()> {
         Some(Command::Flag(cmd)) => flag_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
+        Some(Command::Exam(cmd)) => pruefung_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,
         Some(Command::Sync { subject, apply }) => sync_cmd::run(&data_dir()?, subject, apply)?,
         None => {

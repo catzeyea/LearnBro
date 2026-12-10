@@ -6,6 +6,7 @@
 pub mod cards;
 pub mod db;
 pub mod error;
+pub mod examgen;
 pub mod exercise;
 pub mod ids;
 pub mod import;
