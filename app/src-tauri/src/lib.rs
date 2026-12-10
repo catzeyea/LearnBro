@@ -468,6 +468,20 @@ struct AiStatusDto {
     data_dir: String,
 }
 
+fn purpose_dto(p: assistant::PurposeAi) -> PurposeAiDto {
+    PurposeAiDto {
+        purpose: p.purpose,
+        label: p.label,
+        provider_id: p.provider_id,
+        provider_label: p.provider_label,
+        custom: p.custom,
+        ready: p.ready,
+        problem: p.problem,
+        model: p.model,
+        local: p.local,
+    }
+}
+
 /// KI-Zustand für die Einstellungen.
 #[tauri::command]
 fn ai_status() -> CmdResult<AiStatusDto> {
@@ -497,23 +511,17 @@ fn ai_status() -> CmdResult<AiStatusDto> {
                 cloud_allowed: c.cloud_allowed,
             })
             .collect(),
-        purposes: s
-            .purposes
-            .into_iter()
-            .map(|p| PurposeAiDto {
-                purpose: p.purpose,
-                label: p.label,
-                provider_id: p.provider_id,
-                provider_label: p.provider_label,
-                custom: p.custom,
-                ready: p.ready,
-                problem: p.problem,
-                model: p.model,
-                local: p.local,
-            })
-            .collect(),
+        purposes: s.purposes.into_iter().map(purpose_dto).collect(),
         data_dir: dir.display().to_string(),
     })
+}
+
+/// Zustand eines bestimmten Anbieters (für „KI nur für diesen Lauf“).
+#[tauri::command]
+fn ai_provider_status(id: String) -> CmdResult<PurposeAiDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let p = assistant::provider_status(&dir, &id).map_err(|e| e.to_string())?;
+    Ok(purpose_dto(p))
 }
 
 /// Standard-KI wählen.
@@ -572,11 +580,14 @@ struct MadeDto {
     fixed: usize,
 }
 
-/// `kind`: `subject`, `item` oder `topic`; `value`: Material-ID bzw. Thema.
-fn source_of(kind: &str, value: &str) -> CmdResult<assistant::Source> {
+/// `kind`: `subject`, `item`, `items` oder `topic`; `value`: Material-ID bzw. Thema,
+/// `items`: Material-IDs bei `items`.
+fn source_of(kind: &str, value: &str, items: &[String]) -> CmdResult<assistant::Source> {
     match kind {
         "subject" => Ok(assistant::Source::Subject),
         "item" => Ok(assistant::Source::Item(value.to_string())),
+        "items" if items.is_empty() => Err("Bitte mindestens ein Material auswählen.".into()),
+        "items" => Ok(assistant::Source::Items(items.to_vec())),
         "topic" if !value.trim().is_empty() => Ok(assistant::Source::Topic(value.trim().into())),
         "topic" => Err("Bitte ein Thema eingeben.".into()),
         other => Err(format!("unbekannte Auswahl „{other}“")),
@@ -608,14 +619,18 @@ fn estimate_run(
     subject_id: String,
     kind: String,
     value: String,
+    items: Option<Vec<String>>,
     purpose: String,
+    ai: Option<String>,
 ) -> CmdResult<EstimateDto> {
     let source = match kind.as_str() {
         "topic" => assistant::Source::Topic(value),
-        _ => source_of(&kind, &value)?,
+        _ => source_of(&kind, &value, &items.unwrap_or_default())?,
     };
+    let ai = provider_of(ai)?;
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
-    let e = assistant::estimate(&dir, &subject_id, &source, &purpose).map_err(|e| e.to_string())?;
+    let e =
+        assistant::estimate(&dir, &subject_id, &source, &purpose, ai).map_err(|e| e.to_string())?;
     Ok(EstimateDto {
         chunks: e.chunks,
         chars: e.chars,
@@ -633,20 +648,44 @@ fn estimate_run(
     })
 }
 
+/// KI nur für einen Lauf: Kurzname (`ollama`, `claude`, …) oder leer für die Einstellung.
+fn provider_of(
+    ai: Option<String>,
+) -> CmdResult<Option<learnbro_core::llm::config::ProviderChoice>> {
+    match ai.as_deref() {
+        None | Some("") => Ok(None),
+        Some(id) => assistant::parse_provider(id)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+    }
+}
+
 /// Karten erzeugen. Sendet je Schritt das Ereignis `gen-step` (draft, critique, revise).
+#[allow(clippy::too_many_arguments)] // flache Argumente, wie sie die Oberfläche schickt
 #[tauri::command]
 async fn make_cards(
     app: tauri::AppHandle,
     subject_id: String,
     kind: String,
     value: String,
+    items: Option<Vec<String>>,
     count: usize,
+    difficulty: String,
+    card_type: String,
+    ai: Option<String>,
 ) -> CmdResult<MadeDto> {
     use tauri::Emitter;
-    let source = source_of(&kind, &value)?;
+    let source = source_of(&kind, &value, &items.unwrap_or_default())?;
+    let req = assistant::CardRequest {
+        count,
+        difficulty: learnbro_core::cards::Difficulty::parse(&difficulty)
+            .map_err(|e| e.to_string())?,
+        card_type: learnbro_core::cards::CardType::parse(&card_type).map_err(|e| e.to_string())?,
+        ai: provider_of(ai)?,
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
-        let made = assistant::make_cards(&dir, &subject_id, &source, count, &mut |step| {
+        let made = assistant::make_cards(&dir, &subject_id, &source, &req, &mut |step| {
             let _ = app.emit("gen-step", step);
         })
         .map_err(|e| e.to_string())?;
@@ -662,24 +701,35 @@ async fn make_cards(
 
 /// Lernzettel erzeugen (Format `standard`, `glossary`, `cheatsheet`, `mindmap`,
 /// `comparison`, `beginner`; Länge `short`, `normal`, `long`).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn make_sheet(
     app: tauri::AppHandle,
     subject_id: String,
     kind: String,
     value: String,
+    items: Option<Vec<String>>,
     style: String,
     length: String,
+    ai: Option<String>,
 ) -> CmdResult<MadeDto> {
     use tauri::Emitter;
-    let source = source_of(&kind, &value)?;
+    let source = source_of(&kind, &value, &items.unwrap_or_default())?;
+    let ai = provider_of(ai)?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
-        let made =
-            assistant::make_sheet(&dir, &subject_id, &source, &style, &length, &mut |step| {
+        let made = assistant::make_sheet(
+            &dir,
+            &subject_id,
+            &source,
+            &style,
+            &length,
+            ai,
+            &mut |step| {
                 let _ = app.emit("gen-step", step);
-            })
-            .map_err(|e| e.to_string())?;
+            },
+        )
+        .map_err(|e| e.to_string())?;
         Ok(MadeDto {
             count: made.count,
             dropped: made.dropped,
@@ -1230,6 +1280,7 @@ pub fn run() {
             sheet_export,
             chat_ask,
             ai_status,
+            ai_provider_status,
             estimate_run,
             ai_set_provider,
             ai_test,
@@ -1305,16 +1356,25 @@ mod tests {
 
     #[test]
     fn generation_source_is_validated() {
-        assert!(source_of("topic", "  ").is_err());
-        assert!(source_of("quatsch", "").is_err());
+        assert!(source_of("topic", "  ", &[]).is_err());
+        assert!(source_of("quatsch", "", &[]).is_err());
         assert!(matches!(
-            source_of("topic", " OPC UA "),
+            source_of("topic", " OPC UA ", &[]),
             Ok(assistant::Source::Topic(t)) if t == "OPC UA"
         ));
         assert!(matches!(
-            source_of("subject", ""),
+            source_of("subject", "", &[]),
             Ok(assistant::Source::Subject)
         ));
+        assert!(source_of("items", "", &[]).is_err());
+        let ids = vec!["a".to_string(), "b".to_string()];
+        assert!(matches!(
+            source_of("items", "", &ids),
+            Ok(assistant::Source::Items(v)) if v == ids
+        ));
+        assert!(provider_of(Some("quatsch".into())).is_err());
+        assert!(provider_of(Some(String::new())).unwrap().is_none());
+        assert!(provider_of(Some("claude".into())).unwrap().is_some());
     }
 
     #[test]

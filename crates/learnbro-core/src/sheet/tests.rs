@@ -355,3 +355,41 @@ fn html_print_view_has_footnotes_and_escapes_everything() {
     assert!(html.contains("<li id=\"fn1\">Protokolle.pdf, S. 1</li>"));
     assert!(html.contains("<sup><a href=\"#fn1\">1</a></sup>"));
 }
+
+#[test]
+fn scope_items_collects_several_items_of_the_subject_only() {
+    let (mut db, s, first) = setup();
+    let second = db
+        .upsert_item(&NewItem {
+            subject_id: s.id.clone(),
+            source_id: "src_s".into(),
+            remote_id: "r2".into(),
+            kind: ItemKind::File,
+            title: "Zweites.pdf".into(),
+            section: None,
+            mime: None,
+            content_hash: None,
+            remote_modified: None,
+            url: None,
+        })
+        .unwrap();
+    db.replace_chunks(
+        &second.id,
+        &[NewChunk {
+            text: "Ein dritter Textabschnitt.".into(),
+            page_from: None,
+            page_to: None,
+        }],
+    )
+    .unwrap();
+    let ids = vec![second.id.clone(), first.clone()];
+    let src = collect_sources(&db, &s, &Scope::Items { item_ids: &ids }).unwrap();
+    assert_eq!(src.len(), 3);
+    assert_eq!(src[0].title, "Zweites.pdf");
+    // Fremdes Fach wird abgelehnt.
+    let other = db.create_subject("Anderes Fach").unwrap();
+    let err = collect_sources(&db, &other, &Scope::Items { item_ids: &ids }).unwrap_err();
+    assert!(err.to_string().contains("gehört nicht zu diesem Fach"));
+    // Leere Auswahl: kein Material.
+    assert!(collect_sources(&db, &s, &Scope::Items { item_ids: &[] }).is_err());
+}

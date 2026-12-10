@@ -223,6 +223,24 @@ pub fn ai_status(data_dir: &Path) -> Result<AiStatus> {
     })
 }
 
+/// Zustand eines bestimmten Anbieters, z.B. für „KI nur für diesen Lauf“ (#98).
+pub fn provider_status(data_dir: &Path, id: &str) -> Result<PurposeAi> {
+    let choice = parse_provider(id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let built = cfg.build(choice, &KeyringStore);
+    Ok(PurposeAi {
+        purpose: "run",
+        label: "Dieser Lauf",
+        provider_id: choice.id(),
+        provider_label: choice.label(),
+        custom: true,
+        ready: built.is_ok(),
+        problem: built.as_ref().err().map(|e| e.to_string()),
+        model: built.as_ref().ok().map(|b| b.name()),
+        local: built.as_ref().ok().map(|b| b.locality() == Locality::Local),
+    })
+}
+
 /// Wählt den Standard-Anbieter (`ollama`, `claude`, `claude-code`, `openai`).
 pub fn set_provider(data_dir: &Path, id: &str) -> Result<()> {
     let choice = CHOICES
@@ -271,13 +289,62 @@ pub type OnStep<'a> = &'a mut dyn FnMut(&'static str);
 pub enum Source {
     Subject,
     Item(String),
+    /// Mehrere Materialien des Fachs.
+    Items(Vec<String>),
     Topic(String),
+}
+
+/// Wie Karten erzeugt werden sollen (#98).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardRequest {
+    /// 1–30
+    pub count: usize,
+    pub difficulty: cards::Difficulty,
+    pub card_type: cards::CardType,
+    /// KI nur für diesen Lauf; sonst gilt die Einstellung für Karten/Aufgaben.
+    pub ai: Option<ProviderChoice>,
+}
+
+impl Default for CardRequest {
+    fn default() -> Self {
+        Self {
+            count: 10,
+            difficulty: cards::Difficulty::default(),
+            card_type: cards::CardType::default(),
+            ai: None,
+        }
+    }
+}
+
+/// Anbieter aus seinem Kurznamen (`ollama`, `claude`, `claude-code`, `openai`).
+pub fn parse_provider(id: &str) -> Result<ProviderChoice> {
+    CHOICES
+        .iter()
+        .copied()
+        .find(|c| c.id() == id)
+        .ok_or_else(|| Error::InvalidInput(format!("unbekannter Anbieter „{id}“")))
+}
+
+/// Scope-Teil, der aus `Source` ohne Suche entsteht.
+fn plain_scope(source: &Source) -> Option<Scope<'_>> {
+    match source {
+        Source::Subject => Some(Scope::Subject),
+        Source::Item(id) => Some(Scope::Item { item_id: id }),
+        Source::Items(ids) => Some(Scope::Items { item_ids: ids }),
+        Source::Topic(_) => None,
+    }
 }
 
 type Gen = (Box<dyn LlmProvider>, Option<Box<dyn LlmProvider>>);
 
-fn generator(cfg: &AiConfig, purpose: Purpose, critic: bool, log: &UsageLog) -> Result<Gen> {
-    let choice = cfg.choice_for(purpose, None);
+fn generator(
+    cfg: &AiConfig,
+    purpose: Purpose,
+    critic: bool,
+    ai: Option<ProviderChoice>,
+    log: &UsageLog,
+) -> Result<Gen> {
+    let choice = cfg.choice_for(purpose, ai);
     let tag = match purpose {
         Purpose::Chat => "chat",
         Purpose::Sheet => "sheet",
@@ -340,6 +407,7 @@ pub fn estimate(
     subject_id: &str,
     source: &Source,
     purpose: &str,
+    ai: Option<ProviderChoice>,
 ) -> Result<Estimate> {
     let purpose = Purpose::ALL
         .iter()
@@ -367,11 +435,8 @@ pub fn estimate(
             });
             (n, n * avg, true, b)
         }
-        Source::Subject | Source::Item(_) => {
-            let scope = match source {
-                Source::Item(id) => Scope::Item { item_id: id },
-                _ => Scope::Subject,
-            };
+        Source::Subject | Source::Item(_) | Source::Items(_) => {
+            let scope = plain_scope(source).unwrap_or(Scope::Subject);
             match sheet::collect_sources(&db, &subject, &scope) {
                 Ok(src) => (
                     src.len(),
@@ -384,7 +449,7 @@ pub fn estimate(
             }
         }
     };
-    let choice = cfg.choice_for(purpose, None);
+    let choice = cfg.choice_for(purpose, ai);
     let built = cfg.build(choice, &KeyringStore);
     let local = built.as_ref().ok().map(|b| b.locality() == Locality::Local);
     let approx_tokens = chars / 4;
@@ -440,20 +505,19 @@ pub fn make_cards(
     data_dir: &Path,
     subject_id: &str,
     source: &Source,
-    count: usize,
+    req: &CardRequest,
     on_step: OnStep,
 ) -> Result<Made> {
     let mut db = Db::open(&paths::db_path(data_dir))?;
     let subject = subject_of(&db, subject_id)?;
     let cfg = AiConfig::load(data_dir)?;
     let log = UsageLog::new();
-    let (main, critic) = generator(&cfg, Purpose::Task, true, &log)?;
+    let (main, critic) = generator(&cfg, Purpose::Task, true, req.ai, &log)?;
     let models = Models::with_critic(main.as_ref(), critic.as_deref());
     let embedder;
-    let scope = match source {
-        Source::Subject => Scope::Subject,
-        Source::Item(id) => Scope::Item { item_id: id },
-        Source::Topic(t) => {
+    let scope = match (plain_scope(source), source) {
+        (Some(scope), _) => scope,
+        (None, Source::Topic(t)) => {
             embedder = cfg.embedder()?;
             rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
             Scope::Topic {
@@ -462,9 +526,12 @@ pub fn make_cards(
                 k: 12,
             }
         }
+        (None, _) => unreachable!("nur Thema hat keinen einfachen Bereich"),
     };
     let opts = cards::Options {
-        count,
+        count: req.count,
+        difficulty: req.difficulty,
+        card_type: req.card_type,
         critic: true,
         focus: match source {
             Source::Topic(t) => Some(t.as_str()),
@@ -496,6 +563,7 @@ pub fn make_sheet(
     source: &Source,
     style: &str,
     length: &str,
+    ai: Option<ProviderChoice>,
     on_step: OnStep,
 ) -> Result<Made> {
     let style = match style {
@@ -517,13 +585,12 @@ pub fn make_sheet(
     let subject = subject_of(&db, subject_id)?;
     let cfg = AiConfig::load(data_dir)?;
     let log = UsageLog::new();
-    let (main, critic) = generator(&cfg, Purpose::Sheet, true, &log)?;
+    let (main, critic) = generator(&cfg, Purpose::Sheet, true, ai, &log)?;
     let models = Models::with_critic(main.as_ref(), critic.as_deref());
     let embedder;
-    let scope = match source {
-        Source::Subject => Scope::Subject,
-        Source::Item(id) => Scope::Item { item_id: id },
-        Source::Topic(t) => {
+    let scope = match (plain_scope(source), source) {
+        (Some(scope), _) => scope,
+        (None, Source::Topic(t)) => {
             embedder = cfg.embedder()?;
             rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
             Scope::Topic {
@@ -532,6 +599,7 @@ pub fn make_sheet(
                 k: 12,
             }
         }
+        (None, _) => unreachable!("nur Thema hat keinen einfachen Bereich"),
     };
     let focus = match source {
         Source::Topic(t) => Some(t.as_str()),
@@ -599,6 +667,16 @@ mod tests {
     }
 
     #[test]
+    fn provider_status_names_a_specific_provider() {
+        let dir = temp_dir();
+        assert!(provider_status(&dir, "quatsch").is_err());
+        let p = provider_status(&dir, "ollama").unwrap();
+        assert_eq!(p.provider_id, "ollama");
+        assert!(!p.ready, "ohne Modell nicht startklar");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn status_lists_the_ai_for_each_purpose() {
         let dir = temp_dir();
         let mut cfg = AiConfig::load(&dir).unwrap();
@@ -659,20 +737,20 @@ mod tests {
     fn estimate_counts_material_and_flags_too_much() {
         let dir = temp_dir();
         let (subject, item) = subject_with_chunks(&dir, 10, 400);
-        let e = estimate(&dir, &subject, &Source::Item(item.clone()), "task").unwrap();
+        let e = estimate(&dir, &subject, &Source::Item(item.clone()), "task", None).unwrap();
         assert_eq!((e.chunks, e.chars, e.approx_tokens), (10, 4000, 1000));
         assert!(e.blocker.is_none() && !e.approximate);
         // Ollama ohne Modell: nicht bereit, aber die Schätzung kommt trotzdem.
         assert!(!e.ready && e.input_cost.is_none());
         // Thema: höchstens 12 Chunks, Größe aus dem Durchschnitt.
-        let t = estimate(&dir, &subject, &Source::Topic("x".into()), "sheet").unwrap();
+        let t = estimate(&dir, &subject, &Source::Topic("x".into()), "sheet", None).unwrap();
         assert_eq!((t.chunks, t.chars, t.approximate), (10, 4000, true));
-        assert!(estimate(&dir, &subject, &Source::Subject, "kaputt").is_err());
+        assert!(estimate(&dir, &subject, &Source::Subject, "kaputt", None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
 
         let dir = temp_dir();
         let (subject, _) = subject_with_chunks(&dir, 100, 400);
-        let big = estimate(&dir, &subject, &Source::Subject, "task").unwrap();
+        let big = estimate(&dir, &subject, &Source::Subject, "task", None).unwrap();
         assert!(big.blocker.unwrap().contains("zu viel Material"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -719,15 +797,33 @@ mod tests {
         let dir = temp_dir();
         let db = Db::open(&paths::db_path(&dir)).unwrap();
         let s = db.create_subject("Testfach").unwrap();
-        let e = make_cards(&dir, &s.id, &Source::Subject, 5, &mut |_| {}).unwrap_err();
+        let e = make_cards(
+            &dir,
+            &s.id,
+            &Source::Subject,
+            &CardRequest {
+                count: 5,
+                ..Default::default()
+            },
+            &mut |_| {},
+        )
+        .unwrap_err();
         assert!(e.to_string().contains("Modell"), "{e}");
-        assert!(make_cards(&dir, "gibt-es-nicht", &Source::Subject, 5, &mut |_| {}).is_err());
+        assert!(make_cards(
+            &dir,
+            "gibt-es-nicht",
+            &Source::Subject,
+            &CardRequest::default(),
+            &mut |_| {}
+        )
+        .is_err());
         assert!(make_sheet(
             &dir,
             &s.id,
             &Source::Subject,
             "quatsch",
             "short",
+            None,
             &mut |_| {}
         )
         .is_err());
@@ -737,6 +833,7 @@ mod tests {
             &Source::Subject,
             "standard",
             "riesig",
+            None,
             &mut |_| {}
         )
         .is_err());

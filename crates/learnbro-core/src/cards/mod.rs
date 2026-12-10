@@ -29,10 +29,97 @@ pub const MAX_BACK_CHARS: usize = 400;
 /// Ab dieser Ähnlichkeit der Fragen (Jaccard über Wörter) gilt eine Karte als Duplikat.
 pub const DUPLICATE_SIMILARITY: f64 = 0.8;
 
+/// Wie anspruchsvoll die Karten sein sollen (#98).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Difficulty {
+    /// Begriffe und einfache Fakten.
+    Basic,
+    #[default]
+    Standard,
+    /// Anwendung, Begründung, Zusammenhänge wie in der Prüfung.
+    Exam,
+}
+
+impl Difficulty {
+    /// Kurzname für Befehlszeile und Oberfläche: `basic`, `standard`, `exam`.
+    pub fn parse(s: &str) -> Result<Self> {
+        match s {
+            "basic" => Ok(Self::Basic),
+            "standard" => Ok(Self::Standard),
+            "exam" => Ok(Self::Exam),
+            other => Err(Error::InvalidInput(format!(
+                "unbekannte Schwierigkeit „{other}“ (basic, standard oder exam)"
+            ))),
+        }
+    }
+
+    fn instruction(self) -> Option<&'static str> {
+        match self {
+            Self::Basic => Some(
+                "Schwierigkeit Grundlagen: zentrale Begriffe und einfache Fakten, kurze direkte Fragen.",
+            ),
+            Self::Standard => None,
+            Self::Exam => Some(
+                "Schwierigkeit Prüfungsniveau: Anwendung, Begründung („Warum“, „Was folgt, wenn“), \
+                 Zusammenhänge und Abgrenzungen, wie sie in einer Abschlussprüfung vorkommen. \
+                 Reine Definitionsfragen nur, wenn das Material nichts anderes hergibt.",
+            ),
+        }
+    }
+}
+
+/// Art der Karten (#98). Rechenaufgaben gehören zu den Übungsaufgaben (`task`), weil
+/// dort das Nachrechnen per Code stattfindet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CardType {
+    /// Das Modell mischt, was zum Material passt.
+    #[default]
+    Mixed,
+    /// Frage und Antwort.
+    Qa,
+    /// Satz mit einer Lücke `____`; die Rückseite nennt das Fehlende.
+    Cloze,
+    /// Vorne ein Fachbegriff, hinten die Definition.
+    Definition,
+}
+
+impl CardType {
+    /// Kurzname: `mixed`, `qa`, `cloze`, `definition`.
+    pub fn parse(s: &str) -> Result<Self> {
+        match s {
+            "mixed" => Ok(Self::Mixed),
+            "qa" => Ok(Self::Qa),
+            "cloze" => Ok(Self::Cloze),
+            "definition" => Ok(Self::Definition),
+            other => Err(Error::InvalidInput(format!(
+                "unbekannter Kartentyp „{other}“ (mixed, qa, cloze oder definition)"
+            ))),
+        }
+    }
+
+    fn instruction(self) -> Option<&'static str> {
+        match self {
+            Self::Mixed => None,
+            Self::Qa => Some("Kartentyp Frage und Antwort: `front` ist genau eine Frage."),
+            Self::Cloze => Some(
+                "Kartentyp Lückentext: `front` ist ein vollständiger Satz aus dem Material mit genau \
+                 einer Lücke, geschrieben als `____`; `back` nennt nur das Fehlende. Diese Vorgabe \
+                 geht der Regel „front ist eine Frage“ vor.",
+            ),
+            Self::Definition => Some(
+                "Kartentyp Begriff und Definition: `front` ist nur der Fachbegriff, `back` seine \
+                 kurze Definition. Diese Vorgabe geht der Regel „front ist eine Frage“ vor.",
+            ),
+        }
+    }
+}
+
 /// Einstellungen für einen Durchlauf.
 #[derive(Debug, Clone)]
 pub struct Options<'a> {
     pub count: usize,
+    pub difficulty: Difficulty,
+    pub card_type: CardType,
     pub critic: bool,
     /// Thema für die Anweisung.
     pub focus: Option<&'a str>,
@@ -124,8 +211,13 @@ fn card_request(opts: &Options) -> String {
         .as_ref()
         .map(|h| format!("\nDer Lernzettel zeigt, was wichtig ist (Inhalt nur aus den Quellen verwenden):\n{h}\n"))
         .unwrap_or_default();
+    let extra: String = [opts.difficulty.instruction(), opts.card_type.instruction()]
+        .into_iter()
+        .flatten()
+        .map(|t| format!("{t}\n"))
+        .collect();
     format!(
-        "{topic}Anzahl: höchstens {} Karten (weniger, wenn das Material nicht mehr hergibt){hint}",
+        "{topic}{extra}Anzahl: höchstens {} Karten (weniger, wenn das Material nicht mehr hergibt){hint}",
         opts.count
     )
 }

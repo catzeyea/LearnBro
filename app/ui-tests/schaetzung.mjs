@@ -17,14 +17,14 @@ assert.match(txt, /noch keine Messung/);
 assert.match(txt, /keine, die KI läuft auf deinem Rechner/);
 await page.screenshot({ path: `${out}/schaetzung-lokal.png` });
 // Thema: grobe Angabe, Anfrage trägt das Thema
-await page.selectOption("select[aria-label=Woraus]", "topic");
-await page.fill("input[aria-label=Thema]", "OPC UA");
+await page.selectOption("#gen-mode", "topic");
+await page.fill("#gen-topic", "OPC UA");
 await page.waitForFunction(() => window.__CALLS.some((c) => c[0] === "estimate_run" && c[1].value === "OPC UA"));
 await page.waitForSelector("text=Größe grob geschätzt");
 const calls = await page.evaluate(() => window.__CALLS.filter((c) => c[0] === "estimate_run").map((c) => c[1]));
-assert.deepEqual(calls.at(-1), { subjectId: "s1", kind: "topic", value: "OPC UA", purpose: "task" });
+assert.deepEqual(calls.at(-1), { subjectId: "s1", kind: "topic", value: "OPC UA", items: null, ai: null, purpose: "task" });
 // Lauf, danach merkt sich die Anzeige die Dauer
-await page.selectOption("select[aria-label=Woraus]", "subject");
+await page.selectOption("#gen-mode", "subject");
 await page.click("button.primary:has-text('Karten erzeugen')");
 await page.waitForSelector("text=8 Karten erzeugt");
 const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("lb.dauer.task.")));

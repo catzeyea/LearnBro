@@ -85,6 +85,8 @@ fn setup() -> (Db, Subject) {
 fn opts(critic: bool) -> Options<'static> {
     Options {
         count: 5,
+        difficulty: Difficulty::Standard,
+        card_type: CardType::Mixed,
         critic,
         focus: None,
         hint: None,
@@ -236,4 +238,28 @@ fn cards_from_sheet_use_sheet_chunks() {
     )
     .unwrap();
     assert_eq!(g.cards[0].source_chunk_ids, vec![chunks[0].id.clone()]);
+}
+
+#[test]
+fn request_carries_difficulty_and_card_type() {
+    let mut o = opts(true);
+    let plain = card_request(&o);
+    assert!(!plain.contains("Schwierigkeit") && !plain.contains("Kartentyp"));
+    o.difficulty = Difficulty::Exam;
+    o.card_type = CardType::Cloze;
+    let r = card_request(&o);
+    assert!(r.contains("Prüfungsniveau") && r.contains("Lückentext") && r.contains("____"));
+    o.difficulty = Difficulty::Basic;
+    o.card_type = CardType::Definition;
+    let r = card_request(&o);
+    assert!(r.contains("Grundlagen") && r.contains("Fachbegriff"));
+}
+
+#[test]
+fn difficulty_and_type_parse_their_short_names() {
+    assert_eq!(Difficulty::parse("exam").unwrap(), Difficulty::Exam);
+    assert_eq!(CardType::parse("qa").unwrap(), CardType::Qa);
+    assert_eq!(CardType::default(), CardType::Mixed);
+    assert!(Difficulty::parse("schwer").is_err());
+    assert!(CardType::parse("quiz").is_err());
 }

@@ -43,6 +43,8 @@ pub enum Scope<'a> {
     },
     /// Alle Chunks eines Eintrags (z.B. einer Datei).
     Item { item_id: &'a str },
+    /// Alle Chunks mehrerer Einträge des Fachs, in der angegebenen Reihenfolge.
+    Items { item_ids: &'a [String] },
     /// Das ganze Fach (nur wenn es ins Zeichenlimit passt).
     Subject,
 }
@@ -88,6 +90,21 @@ pub fn collect_sources(db: &Db, subject: &Subject, scope: &Scope) -> Result<Vec<
                 ));
             }
             from_chunks(db.list_chunks(item_id)?)?
+        }
+        Scope::Items { item_ids } => {
+            let mut all = Vec::new();
+            for id in *item_ids {
+                let item = db
+                    .get_item(id)?
+                    .ok_or_else(|| Error::NotFound(format!("Eintrag {id}")))?;
+                if item.subject_id != subject.id {
+                    return Err(Error::InvalidInput(
+                        "Eintrag gehört nicht zu diesem Fach".into(),
+                    ));
+                }
+                all.extend(db.list_chunks(id)?);
+            }
+            from_chunks(all)?
         }
         Scope::Subject => {
             let mut all = Vec::new();
