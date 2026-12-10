@@ -15,6 +15,7 @@
 
 pub mod local;
 pub mod moodle;
+pub mod preview;
 pub mod sync;
 
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ use crate::parse::{self, chunk::chunk_pages, html::html_to_text, Page, Parser};
 
 pub use local::LocalFileSource;
 pub use moodle::MoodleSource;
+pub use preview::{preview, Preview};
 
 /// Erlaubte Dateiendungen (docs/DESIGN.md, Importer-Regeln).
 pub const DEFAULT_EXTENSIONS: &[&str] = &["pdf", "docx", "pptx", "txt", "md", "odt"];
