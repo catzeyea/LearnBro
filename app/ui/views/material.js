@@ -5,6 +5,7 @@ const OUTCOME = {
   new: ["neu", "good"], changed: ["aktualisiert", "good"], unchanged: ["schon vorhanden", "muted"],
   skipped: ["übersprungen", "warn"], failed: ["Fehler", "bad"],
 };
+const STATUS = { parsed: ["gelesen", "good"], skipped: ["übersprungen", "warn"], error: ["Fehler", "bad"], new: ["wartet", "muted"] };
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 let unlisten = null;
 
@@ -26,8 +27,10 @@ export async function render(root, nav) {
       h("button", { onclick: () => pick(true) }, "Ordner wählen …")),
     h("p", { class: "hint" }, "Unterordner werden mitgenommen. Erlaubt: PDF, Word, PowerPoint, Text, Markdown, ODT."));
   const moodle = h("section", { class: "card" });
-  root.append(drop, stage, moodle);
+  const library = h("section", { class: "card" });
+  root.append(drop, stage, moodle, library);
   renderMoodle();
+  renderLibrary();
 
   async function pick(folder) {
     try {
@@ -44,6 +47,53 @@ export async function render(root, nav) {
       await ev.listen("tauri://drag-leave", () => drop.classList.remove("over"));
     }
   } catch { /* ohne Ziehen-und-Ablegen geht es trotzdem */ }
+
+  async function renderLibrary() {
+    if (subjects.length === 0) return;
+    const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+    const body = h("div", {});
+    const sync = h("div", { "aria-live": "polite" });
+    library.replaceChildren(h("h2", {}, "Was LearnBro gelesen hat"),
+      h("p", { class: "hint" }, "Prüfe hier, ob dein Material richtig angekommen ist. Ein Klick auf einen Namen zeigt den gelesenen Text."),
+      h("div", { class: "row" }, select, h("button", { onclick: () => check() }, "Auf neue Moodle-Dateien prüfen")), sync, body);
+
+    const load = async () => {
+      sync.replaceChildren();
+      let rows;
+      try { rows = await call("material_list", { subjectId: select.value }); } catch (e) { body.replaceChildren(err(e)); return; }
+      if (rows.length === 0) { body.replaceChildren(h("p", { class: "hint" }, "In diesem Fach liegt noch nichts.")); return; }
+      body.replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Material"), h("th", {}, "Stand"), h("th", { class: "num" }, "Textstücke"))),
+        h("tbody", {}, rows.map((r) => {
+          const [label, tone] = STATUS[r.status] ?? [r.status, "muted"];
+          const preview = h("div", { class: "preview", hidden: true });
+          const open = h("button", { class: "link", onclick: async () => {
+            if (!preview.hidden) { preview.hidden = true; return; }
+            try { preview.textContent = (await call("material_preview", { itemId: r.id })) || "Kein Text gelesen."; } catch (e) { preview.textContent = friendly(e); }
+            preview.hidden = false;
+          } }, r.title);
+          return h("tr", {}, h("td", {}, open, r.section && h("span", { class: "hint" }, ` · ${r.section}`), preview),
+            h("td", {}, h("span", { class: `tag ${tone}`, title: r.reason ?? "" }, label), r.reason && h("div", { class: "hint" }, r.reason)),
+            h("td", { class: "num" }, r.chunks));
+        }))));
+    };
+    const check = async () => {
+      sync.replaceChildren(h("p", { class: "hint" }, "Prüfe Moodle …"));
+      try {
+        const r = await call("moodle_check", { subjectId: select.value });
+        if (r.no_course) { sync.replaceChildren(h("p", { class: "hint" }, "Dieses Fach ist mit keinem Moodle-Kurs verknüpft. Importiere den Kurs oben, dann geht der Abgleich.")); return; }
+        if (r.new.length + r.changed.length === 0) { sync.replaceChildren(h("p", { class: "ok" }, "✓ Alles aktuell, es gibt nichts Neues.")); return; }
+        const take = h("button", { class: "primary", onclick: async () => {
+          take.disabled = true; take.textContent = "Übernehme …";
+          try { const u = await call("moodle_update", { subjectId: select.value }); stage.replaceChildren(result(u, select.selectedOptions[0].text)); sync.replaceChildren(); load(); }
+          catch (e) { sync.replaceChildren(err(e)); }
+        } }, "Jetzt übernehmen");
+        sync.replaceChildren(h("p", {}, `${plural(r.new.length, "neue Datei", "neue Dateien")}, ${plural(r.changed.length, "geänderte Datei", "geänderte Dateien")}:`),
+          h("ul", {}, [...r.new.map((t) => h("li", {}, "neu: ", t)), ...r.changed.map((t) => h("li", {}, "geändert: ", t))]), take);
+      } catch (e) { sync.replaceChildren(err(e)); }
+    };
+    select.addEventListener("change", load);
+    load();
+  }
 
   async function renderMoodle() {
     let st;
