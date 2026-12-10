@@ -23,6 +23,7 @@ pub mod rag;
 pub mod redact;
 pub mod scheduler;
 pub mod secret;
+pub mod settings;
 pub mod sheet;
 pub mod study;
 pub mod transport;

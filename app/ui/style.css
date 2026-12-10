@@ -136,3 +136,4 @@ li.right { color: var(--good); font-weight: 600; } li.wrong { color: var(--bad);
 .result-q { margin-top: 14px; }
 section.card textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
 .setup { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; } .setup h3 { margin: 12px 0 6px; font-size: 1rem; }
+.num-in { width: 6em; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); } .goal { margin-top: 12px; } .goal progress { width: 100%; margin-top: 8px; } .goal .row { justify-content: space-between; }

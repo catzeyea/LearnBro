@@ -9,6 +9,7 @@ use learnbro_core::model::ItemKind;
 use learnbro_core::moodle::session as moodle_session;
 use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::paths;
+use learnbro_core::settings;
 use learnbro_core::study;
 use learnbro_core::weakness;
 use learnbro_core::Secret;
@@ -44,6 +45,8 @@ struct SubjectStatsDto {
 #[derive(Serialize)]
 struct HomeDto {
     subjects: Vec<SubjectStatsDto>,
+    /// Tagesziel in Karten (0 = keins).
+    daily_goal: u32,
     today: i64,
     streak_days: i64,
     /// `import`, `make_cards`, `study` oder `done`
@@ -72,13 +75,14 @@ fn stats_dto(s: SubjectOverview) -> SubjectStatsDto {
     }
 }
 
-fn home_of(db: &Db, now: i64, tz_offset_secs: i64) -> CmdResult<HomeDto> {
+fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult<HomeDto> {
     let overviews = db.subject_overviews(now).map_err(|e| e.to_string())?;
     let streak = db
         .study_streak(now, tz_offset_secs)
         .map_err(|e| e.to_string())?;
     let sug = suggest_next(&overviews);
     Ok(HomeDto {
+        daily_goal,
         today: streak.today,
         streak_days: streak.streak_days,
         next_action: match sug.action {
@@ -98,8 +102,11 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64) -> CmdResult<HomeDto> {
 /// `tz_offset_secs` ist der Abstand der Ortszeit zu UTC (Ost positiv).
 #[tauri::command]
 fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
-    let (db, _) = open_db()?;
-    home_of(&db, now_secs(), tz_offset_secs)
+    let (db, dir) = open_db()?;
+    let goal = settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .daily_goal;
+    home_of(&db, now_secs(), tz_offset_secs, goal)
 }
 
 #[derive(Serialize)]
@@ -1040,6 +1047,24 @@ fn claude_forget() -> CmdResult<()> {
     ai_setup::claude_forget(&KeyringStore).map_err(|e| e.to_string())
 }
 
+/// Tagesziel (Karten pro Tag, 0 = keins).
+#[tauri::command]
+fn settings_get_goal() -> CmdResult<u32> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    Ok(settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .daily_goal)
+}
+
+/// Tagesziel setzen (0 bis 500).
+#[tauri::command]
+fn settings_set_goal(goal: u32) -> CmdResult<u32> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    settings::set_daily_goal(&dir, goal)
+        .map(|s| s.daily_goal)
+        .map_err(|e| e.to_string())
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -1118,7 +1143,9 @@ pub fn run() {
             ollama_pull,
             claude_connect,
             claude_has_key,
-            claude_forget
+            claude_forget,
+            settings_get_goal,
+            settings_set_goal
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
@@ -1131,11 +1158,11 @@ mod tests {
     #[test]
     fn home_suggests_import_when_empty_then_study() {
         let db = Db::open_in_memory().unwrap();
-        let h = home_of(&db, 1000, 0).unwrap();
+        let h = home_of(&db, 1000, 0, 20).unwrap();
         assert_eq!(h.next_action, "import");
         assert!(h.subjects.is_empty());
         db.create_subject("LF7 (Testdaten)").unwrap();
-        let h = home_of(&db, 1000, 0).unwrap();
+        let h = home_of(&db, 1000, 0, 20).unwrap();
         assert_eq!(h.subjects.len(), 1);
         assert_eq!(h.streak_days, 0);
     }

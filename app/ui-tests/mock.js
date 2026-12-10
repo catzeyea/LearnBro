@@ -14,7 +14,7 @@
   const handlers = {
     app_info: () => ({ app_version: "0.1.0", schema_version: 7, data_dir: "/tmp/x" }),
     home: () => ({
-      subjects, today: sc === "lernen" ? 5 : 0, streak_days: sc === "lernen" ? 3 : 0,
+      subjects, daily_goal: window.__GOAL ?? 20, today: sc === "lernen" ? 5 : 0, streak_days: sc === "lernen" ? 3 : 0,
       next_action: subjects.length === 0 ? "import" : due ? "study" : "done",
       next_subject: subjects[0]?.name ?? null, next_subject_id: subjects[0]?.id ?? null, next_count: due,
     }),
@@ -69,6 +69,7 @@
       recommendation_reason: "Mit 16 GB VRAM passt gpt-oss:20b komplett in die Grafikkarte.", slow_warning: false }),
     ollama_apply: () => null, ollama_pull: () => null, claude_connect: (a) => { if (a.key === "falsch") throw "Der Key wurde abgelehnt."; return "Claude (claude-test)"; },
     claude_has_key: () => false, claude_forget: () => null,
+    settings_get_goal: () => window.__GOAL ?? 20, settings_set_goal: (a) => { window.__GOAL = a.goal; return a.goal; },
     study_answer: () => null,
     study_report: () => null,
     ...(window.__HANDLERS || {}),
