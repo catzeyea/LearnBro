@@ -116,3 +116,13 @@ label.choice:has(input:checked) { border-color: var(--accent); background: var(-
 ul.plain { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
 section.card + section.card { margin-top: 16px; }
 .card > h2:first-child { margin-top: 0; }
+ol.gensteps { list-style: none; padding: 0; display: grid; gap: 4px; }
+ol.gensteps li::before { content: "○ "; }
+ol.gensteps li.now::before { content: "● "; color: var(--accent); }
+ol.gensteps li.done::before { content: "✓ "; color: var(--good); }
+section.gen .row { margin: 10px 0; }
+details.more { margin-top: 20px; } details.more summary { cursor: pointer; margin-bottom: 10px; }
+.form { display: grid; gap: 12px; margin-top: 8px; }
+.form label { display: grid; gap: 4px; font-size: .9rem; color: var(--muted); }
+.form input { color: var(--text); }
+li.course { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }

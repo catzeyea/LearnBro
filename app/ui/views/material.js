@@ -1,5 +1,5 @@
 import { call, friendly } from "../api.js";
-import { h, plural } from "../dom.js";
+import { h, plural, toast } from "../dom.js";
 
 const OUTCOME = {
   new: ["neu", "good"], changed: ["aktualisiert", "good"], unchanged: ["schon vorhanden", "muted"],
@@ -25,7 +25,9 @@ export async function render(root, nav) {
       h("button", { class: "primary", onclick: () => pick(false) }, "Datei wählen …"),
       h("button", { onclick: () => pick(true) }, "Ordner wählen …")),
     h("p", { class: "hint" }, "Unterordner werden mitgenommen. Erlaubt: PDF, Word, PowerPoint, Text, Markdown, ODT."));
-  root.append(drop, stage, moodleNote());
+  const moodle = h("section", { class: "card" });
+  root.append(drop, stage, moodle);
+  renderMoodle();
 
   async function pick(folder) {
     try {
@@ -42,6 +44,61 @@ export async function render(root, nav) {
       await ev.listen("tauri://drag-leave", () => drop.classList.remove("over"));
     }
   } catch { /* ohne Ziehen-und-Ablegen geht es trotzdem */ }
+
+  async function renderMoodle() {
+    let st;
+    try { st = await call("moodle_status"); } catch (e) { moodle.replaceChildren(err(e)); return; }
+    if (!st.logged_in) return moodleLogin(st);
+    const list = h("div", {});
+    moodle.replaceChildren(h("h2", {}, "Moodle-Kurs importieren"),
+      h("p", { class: "hint" }, `Angemeldet als ${st.username} bei ${st.base_url}`),
+      list,
+      h("div", { class: "row end" }, h("button", { class: "link", onclick: async () => { await call("moodle_logout"); renderMoodle(); } }, "Abmelden")));
+    list.replaceChildren(h("p", { class: "hint" }, "Kurse werden geladen …"));
+    try {
+      const courses = await call("moodle_courses");
+      if (courses.length === 0) { list.replaceChildren(h("p", {}, "Keine Kurse gefunden.")); return; }
+      list.replaceChildren(h("ul", { class: "plain" }, courses.map((c) => h("li", { class: "course" },
+        h("div", {}, h("b", {}, c.name), c.fullname && c.fullname !== c.name && h("div", { class: "hint" }, c.fullname)),
+        h("button", { onclick: (ev) => importCourse(c, ev.target) }, "Importieren")))));
+    } catch (e) { list.replaceChildren(err(e), h("p", { class: "hint" }, "Bei einem abgelaufenen Zugang hilft Abmelden und neu anmelden.")); }
+  }
+
+  async function importCourse(c, btn) {
+    const subject = c.name; // Kurzname des Kurses wird das Fach (gleicher Name = gleiches Fach)
+    btn.disabled = true; btn.textContent = "Importiere … (lädt Dateien)";
+    try {
+      const r = await call("moodle_import", { courseId: c.id, subject });
+      stage.replaceChildren(result(r, subject));
+      stage.scrollIntoView?.({ block: "nearest" });
+      subjects = await call("list_subjects");
+    } catch (e) { stage.replaceChildren(err(e)); }
+    btn.disabled = false; btn.textContent = "Importieren";
+  }
+
+  function moodleLogin(st) {
+    const url = h("input", { type: "text", id: "murl", value: st.base_url, "aria-label": "Moodle-Adresse" });
+    const user = h("input", { type: "text", id: "muser", value: st.username, autocomplete: "username", "aria-label": "Benutzername" });
+    const pw = h("input", { type: "password", id: "mpw", autocomplete: "current-password", "aria-label": "Passwort" });
+    const msg = h("p", { "aria-live": "polite" });
+    const go = h("button", { class: "primary" }, "Anmelden");
+    const submit = async () => {
+      go.disabled = true; msg.className = "hint"; msg.textContent = "Melde an …";
+      try {
+        const site = await call("moodle_login", { baseUrl: url.value, username: user.value, password: pw.value });
+        pw.value = "";
+        toast(`Angemeldet bei ${site}`);
+        renderMoodle();
+      } catch (e) { pw.value = ""; msg.className = "error"; msg.textContent = friendly(e); go.disabled = false; }
+    };
+    go.addEventListener("click", submit);
+    pw.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    moodle.replaceChildren(h("h2", {}, "Moodle-Kurs importieren"),
+      h("p", { class: "hint" }, "Melde dich einmal an. Dein Passwort wird nur dafür benutzt und nirgends gespeichert, nur ein Zugangs-Token im Schlüsselbund deines Systems. LearnBro liest nur, es ändert nichts in Moodle."),
+      h("div", { class: "form" },
+        h("label", {}, "Moodle-Adresse", url), h("label", {}, "Benutzername (nicht E-Mail)", user), h("label", {}, "Passwort", pw)),
+      h("div", { class: "row end" }, go), msg);
+  }
 
   async function choose(path) {
     drop.classList.remove("over");
@@ -102,8 +159,5 @@ export async function render(root, nav) {
   }
 }
 
-function moodleNote() {
-  return h("p", { class: "hint note" }, "Moodle-Kurs importieren: Das geht aktuell mit dem Befehl ", h("code", {}, "learnbro import moodle"), ". Die Anmeldung in dieser Oberfläche folgt.");
-}
 
 function err(e) { return h("p", { class: "error", role: "alert" }, friendly(e)); }

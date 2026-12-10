@@ -8,9 +8,10 @@ use crate::db::Db;
 use crate::error::{Error, Result};
 use crate::llm::config::{AiConfig, ProviderChoice, Purpose};
 use crate::llm::usage::{Metered, UsageLog};
-use crate::llm::{ChatMessage, ChatRequest, Locality, Role};
+use crate::llm::{ChatMessage, ChatRequest, LlmProvider, Locality, Models, Role};
 use crate::moodle::token_store::KeyringStore;
-use crate::{paths, rag};
+use crate::sheet::{Length, Scope, Style};
+use crate::{cards, paths, rag, sheet};
 
 /// Höchstens so viele frühere Fragen/Antworten gehen mit.
 const HISTORY_TURNS: usize = 3;
@@ -212,6 +213,190 @@ pub fn set_cloud(data_dir: &Path, subject_id: &str, allowed: bool) -> Result<()>
     db.set_cloud_ai(subject_id, allowed)
 }
 
+/// Was das Erzeugen geschafft hat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Made {
+    /// Anzahl neuer Karten bzw. Abschnitte im Lernzettel.
+    pub count: usize,
+    /// Verworfenes mit Grund (z.B. ohne gültige Quelle).
+    pub dropped: Vec<String>,
+    /// Anzahl Kritikpunkte, die eingearbeitet wurden.
+    pub fixed: usize,
+}
+
+/// Fortschritt: `draft`, `critique` oder `revise`.
+pub type OnStep<'a> = &'a mut dyn FnMut(&'static str);
+
+/// Woraus erzeugt wird: ganzes Fach, ein Material oder ein Thema (Suche).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Subject,
+    Item(String),
+    Topic(String),
+}
+
+type Gen = (Box<dyn LlmProvider>, Option<Box<dyn LlmProvider>>);
+
+fn generator(cfg: &AiConfig, purpose: Purpose, critic: bool, log: &UsageLog) -> Result<Gen> {
+    let choice = cfg.choice_for(purpose, None);
+    let tag = match purpose {
+        Purpose::Chat => "chat",
+        Purpose::Sheet => "sheet",
+        Purpose::Task => "task",
+        Purpose::Critic => "critic",
+    };
+    let main: Box<dyn LlmProvider> = Box::new(Metered::new(
+        cfg.build(choice, &KeyringStore)?,
+        choice.id(),
+        tag,
+        log,
+    ));
+    let critic = if critic {
+        cfg.critic_for(choice, &KeyringStore)?.map(|c| {
+            let id = cfg.tasks.critic.unwrap_or(choice).id();
+            Box::new(Metered::new(c, id, "critic", log)) as Box<dyn LlmProvider>
+        })
+    } else {
+        None
+    };
+    Ok((main, critic))
+}
+
+fn subject_of(db: &Db, id: &str) -> Result<crate::model::Subject> {
+    db.list_subjects()?
+        .into_iter()
+        .find(|s| s.id == id)
+        .ok_or_else(|| Error::NotFound("Fach".into()))
+}
+
+/// Erzeugt Lernkarten (jede mit Quelle). `count` 1–30.
+pub fn make_cards(
+    data_dir: &Path,
+    subject_id: &str,
+    source: &Source,
+    count: usize,
+    on_step: OnStep,
+) -> Result<Made> {
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let subject = subject_of(&db, subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Task, true, &log)?;
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    let embedder;
+    let scope = match source {
+        Source::Subject => Scope::Subject,
+        Source::Item(id) => Scope::Item { item_id: id },
+        Source::Topic(t) => {
+            embedder = cfg.embedder()?;
+            rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+            Scope::Topic {
+                topic: t,
+                embedder: &embedder,
+                k: 12,
+            }
+        }
+    };
+    let opts = cards::Options {
+        count,
+        critic: true,
+        focus: match source {
+            Source::Topic(t) => Some(t.as_str()),
+            _ => None,
+        },
+        hint: None,
+    };
+    let g = cards::generate(&mut db, &subject, models, &scope, &opts, &mut |s| {
+        on_step(match s {
+            cards::Step::Draft => "draft",
+            cards::Step::Critique => "critique",
+            cards::Step::Revise => "revise",
+        })
+    });
+    log.flush(&db)?;
+    let g = g?;
+    Ok(Made {
+        count: g.cards.len(),
+        dropped: g.dropped,
+        fixed: g.problems.len(),
+    })
+}
+
+/// Erzeugt einen Lernzettel. `style`: `standard`, `glossary`, `cheatsheet`,
+/// `mindmap`, `comparison`, `beginner`; `length`: `short`, `normal`, `long`.
+pub fn make_sheet(
+    data_dir: &Path,
+    subject_id: &str,
+    source: &Source,
+    style: &str,
+    length: &str,
+    on_step: OnStep,
+) -> Result<Made> {
+    let style = match style {
+        "standard" => Style::Standard,
+        "glossary" => Style::Glossary,
+        "cheatsheet" => Style::CheatSheet,
+        "mindmap" => Style::Mindmap,
+        "comparison" => Style::Comparison,
+        "beginner" => Style::Beginner,
+        other => return Err(Error::InvalidInput(format!("unbekanntes Format „{other}“"))),
+    };
+    let length = match length {
+        "short" => Length::Short,
+        "normal" => Length::Normal,
+        "long" => Length::Long,
+        other => return Err(Error::InvalidInput(format!("unbekannte Länge „{other}“"))),
+    };
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let subject = subject_of(&db, subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Sheet, true, &log)?;
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    let embedder;
+    let scope = match source {
+        Source::Subject => Scope::Subject,
+        Source::Item(id) => Scope::Item { item_id: id },
+        Source::Topic(t) => {
+            embedder = cfg.embedder()?;
+            rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+            Scope::Topic {
+                topic: t,
+                embedder: &embedder,
+                k: 12,
+            }
+        }
+    };
+    let focus = match source {
+        Source::Topic(t) => Some(t.as_str()),
+        _ => None,
+    };
+    let g = sheet::generate_styled(
+        &mut db,
+        &subject,
+        models,
+        &scope,
+        focus,
+        length,
+        style,
+        true,
+        &mut |s| {
+            on_step(match s {
+                sheet::Step::Draft => "draft",
+                sheet::Step::Critique => "critique",
+                sheet::Step::Revise => "revise",
+            })
+        },
+    );
+    log.flush(&db)?;
+    let g = g?;
+    Ok(Made {
+        count: g.sheet.sections.len(),
+        dropped: g.dropped,
+        fixed: g.problems.len(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,6 +453,35 @@ mod tests {
         let s = db.create_subject("Testfach").unwrap();
         let e = ask_subject(&dir, &s.id, "Was ist X?", &[]).unwrap_err();
         assert!(e.to_string().contains("Embedding"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generating_without_ai_setup_fails_friendly_and_validates_input() {
+        let dir = temp_dir();
+        let db = Db::open(&paths::db_path(&dir)).unwrap();
+        let s = db.create_subject("Testfach").unwrap();
+        let e = make_cards(&dir, &s.id, &Source::Subject, 5, &mut |_| {}).unwrap_err();
+        assert!(e.to_string().contains("Modell"), "{e}");
+        assert!(make_cards(&dir, "gibt-es-nicht", &Source::Subject, 5, &mut |_| {}).is_err());
+        assert!(make_sheet(
+            &dir,
+            &s.id,
+            &Source::Subject,
+            "quatsch",
+            "short",
+            &mut |_| {}
+        )
+        .is_err());
+        assert!(make_sheet(
+            &dir,
+            &s.id,
+            &Source::Subject,
+            "standard",
+            "riesig",
+            &mut |_| {}
+        )
+        .is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

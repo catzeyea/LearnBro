@@ -4,8 +4,11 @@ use learnbro_core::assistant;
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
 use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
 use learnbro_core::model::ItemKind;
+use learnbro_core::moodle::session as moodle_session;
+use learnbro_core::moodle::token_store::KeyringStore;
 use learnbro_core::paths;
 use learnbro_core::study;
+use learnbro_core::Secret;
 use serde::Serialize;
 
 /// Fehler für das Frontend: nur Text, keine Geheimnisse.
@@ -235,7 +238,11 @@ fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDt
         &paths::files_dir(&dir),
     )
     .map_err(|e| e.to_string())?;
-    Ok(ImportResultDto {
+    Ok(result_dto(report))
+}
+
+fn result_dto(report: import::ImportReport) -> ImportResultDto {
+    ImportResultDto {
         ignored: report.ignored,
         entries: report
             .entries
@@ -259,7 +266,7 @@ fn run_import(path: &str, subject: &str, exam: bool) -> CmdResult<ImportResultDt
                 }
             })
             .collect(),
-    })
+    }
 }
 
 /// Import ausführen. `exam`: als Prüfungsvorlage statt Lernmaterial.
@@ -495,6 +502,196 @@ fn ai_set_cloud(subject_id: String, allowed: bool) -> CmdResult<()> {
     assistant::set_cloud(&dir, &subject_id, allowed).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct ItemDto {
+    id: String,
+    title: String,
+    section: Option<String>,
+}
+
+/// Lesbare Materialien eines Fachs (für die Auswahl beim Erzeugen).
+#[tauri::command]
+fn items_of(subject_id: String) -> CmdResult<Vec<ItemDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_items(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|i| i.status == learnbro_core::model::ItemStatus::Parsed)
+        .map(|i| ItemDto {
+            id: i.id,
+            title: i.title,
+            section: i.section,
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+struct MadeDto {
+    count: usize,
+    dropped: Vec<String>,
+    fixed: usize,
+}
+
+/// `kind`: `subject`, `item` oder `topic`; `value`: Material-ID bzw. Thema.
+fn source_of(kind: &str, value: &str) -> CmdResult<assistant::Source> {
+    match kind {
+        "subject" => Ok(assistant::Source::Subject),
+        "item" => Ok(assistant::Source::Item(value.to_string())),
+        "topic" if !value.trim().is_empty() => Ok(assistant::Source::Topic(value.trim().into())),
+        "topic" => Err("Bitte ein Thema eingeben.".into()),
+        other => Err(format!("unbekannte Auswahl „{other}“")),
+    }
+}
+
+/// Karten erzeugen. Sendet je Schritt das Ereignis `gen-step` (draft, critique, revise).
+#[tauri::command]
+async fn make_cards(
+    app: tauri::AppHandle,
+    subject_id: String,
+    kind: String,
+    value: String,
+    count: usize,
+) -> CmdResult<MadeDto> {
+    use tauri::Emitter;
+    let source = source_of(&kind, &value)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made = assistant::make_cards(&dir, &subject_id, &source, count, &mut |step| {
+            let _ = app.emit("gen-step", step);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(MadeDto {
+            count: made.count,
+            dropped: made.dropped,
+            fixed: made.fixed,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Lernzettel erzeugen (Format `standard`, `glossary`, `cheatsheet`, `mindmap`,
+/// `comparison`, `beginner`; Länge `short`, `normal`, `long`).
+#[tauri::command]
+async fn make_sheet(
+    app: tauri::AppHandle,
+    subject_id: String,
+    kind: String,
+    value: String,
+    style: String,
+    length: String,
+) -> CmdResult<MadeDto> {
+    use tauri::Emitter;
+    let source = source_of(&kind, &value)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made =
+            assistant::make_sheet(&dir, &subject_id, &source, &style, &length, &mut |step| {
+                let _ = app.emit("gen-step", step);
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(MadeDto {
+            count: made.count,
+            dropped: made.dropped,
+            fixed: made.fixed,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct MoodleStatusDto {
+    logged_in: bool,
+    base_url: String,
+    username: String,
+}
+
+fn moodle_opts() -> learnbro_core::moodle::ClientOptions {
+    learnbro_core::moodle::ClientOptions::default()
+}
+
+/// Ist ein Moodle-Zugang gespeichert?
+#[tauri::command]
+fn moodle_status() -> CmdResult<MoodleStatusDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let s = moodle_session::status(&dir, &KeyringStore).map_err(|e| e.to_string())?;
+    Ok(MoodleStatusDto {
+        logged_in: s.logged_in,
+        base_url: s.base_url,
+        username: s.username,
+    })
+}
+
+/// Anmelden. Das Passwort wird sofort in ein `Secret` gepackt, nie gespeichert
+/// und nie geloggt; gespeichert wird nur der Token im Schlüsselbund.
+#[tauri::command]
+async fn moodle_login(base_url: String, username: String, password: String) -> CmdResult<String> {
+    let password = Secret::new(password);
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        moodle_session::login(
+            &dir,
+            &KeyringStore,
+            &base_url,
+            &username,
+            password,
+            &moodle_opts(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Abmelden (Token aus dem Schlüsselbund entfernen).
+#[tauri::command]
+fn moodle_logout() -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    moodle_session::logout(&dir, &KeyringStore).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct CourseDto {
+    id: i64,
+    name: String,
+    fullname: String,
+}
+
+/// Kurse der angemeldeten Person.
+#[tauri::command]
+async fn moodle_courses() -> CmdResult<Vec<CourseDto>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        Ok(moodle_session::courses(&dir, &KeyringStore, &moodle_opts())
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|c| CourseDto {
+                id: c.id,
+                name: c.name,
+                fullname: c.fullname,
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Moodle-Kurs in ein Fach importieren.
+#[tauri::command]
+async fn moodle_import(course_id: i64, subject: String) -> CmdResult<ImportResultDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let report =
+            moodle_session::import_course(&dir, &KeyringStore, &moodle_opts(), course_id, &subject)
+                .map_err(|e| e.to_string())?;
+        Ok(result_dto(report))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -550,7 +747,15 @@ pub fn run() {
             ai_status,
             ai_set_provider,
             ai_test,
-            ai_set_cloud
+            ai_set_cloud,
+            items_of,
+            make_cards,
+            make_sheet,
+            moodle_status,
+            moodle_login,
+            moodle_logout,
+            moodle_courses,
+            moodle_import
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
@@ -591,6 +796,20 @@ mod tests {
         assert!(!html.contains("<script>"));
         assert!(html.contains("&lt;script&gt;"));
         assert!(html.contains("<strong>fett</strong>") || html.contains("<b>fett</b>"));
+    }
+
+    #[test]
+    fn generation_source_is_validated() {
+        assert!(source_of("topic", "  ").is_err());
+        assert!(source_of("quatsch", "").is_err());
+        assert!(matches!(
+            source_of("topic", " OPC UA "),
+            Ok(assistant::Source::Topic(t)) if t == "OPC UA"
+        ));
+        assert!(matches!(
+            source_of("subject", ""),
+            Ok(assistant::Source::Subject)
+        ));
     }
 
     #[test]
