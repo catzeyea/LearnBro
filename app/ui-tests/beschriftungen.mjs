@@ -9,10 +9,10 @@ const page = await t.page();
 await page.goto(`${t.base}/#heute`);
 await page.waitForSelector("#navlist a");
 const titles = await page.locator("#navlist a").evaluateAll((as) => as.map((a) => a.title));
-assert.equal(titles.length, 7);
+assert.equal(titles.length, 8);
 for (const x of titles) assert.ok(x.length > 20, `Tooltip fehlt: ${x}`);
 // Jede Seite hat eine Einleitung „wofür ist das“
-for (const id of ["heute", "lernen", "material", "lernzettel", "pruefung", "fragen", "einstellungen"]) {
+for (const id of ["heute", "lernen", "material", "lernzettel", "pruefung", "fragen", "hilfe", "einstellungen"]) {
   await page.goto(`${t.base}/#${id}`);
   await page.waitForSelector("main h1");
   const lead = await page.locator("main .lead").first().textContent();

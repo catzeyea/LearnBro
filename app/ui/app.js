@@ -10,6 +10,7 @@ const PAGES = [
   { id: "lernzettel", icon: "📝", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
   { id: "pruefung", icon: "🎯", label: "Prüfung üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
   { id: "fragen", icon: "💬", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
+  { id: "hilfe", icon: "❓", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
   { id: "einstellungen", icon: "⚙️", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 

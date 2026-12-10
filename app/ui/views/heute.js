@@ -1,6 +1,10 @@
 import { call, tzOffsetSecs, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
+import { startTour } from "../tour.js";
+
+const HIDE_KEY = "lb.start.aus";
+const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
 
 const GOALS = { make_cards: "Karten erzeugen", import: "Material importieren" };
 
@@ -17,13 +21,25 @@ export async function render(root, nav) {
   const ai = await call("ai_status").catch(() => null);
   const weak = await call("weak_topics", { limit: 5 }).catch(() => []);
   root.append(hero(home, nav), goalBar(home), stats(home));
-  if (home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0)) {
+  const noMaterial = home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0);
+  const todo = !(ai?.ready && home.subjects.some((s) => s.chunks > 0) && home.subjects.some((s) => s.cards > 0) && home.today > 0);
+  if (noMaterial) {
     root.append(h("h2", {}, "So startest du"), steps(home, nav, ai));
   } else {
-    if (ai && !ai.ready) root.append(aiHint(nav));
+    if (todo && !startHidden()) root.append(startCard(home, nav, ai, () => render(root, nav)));
+    else if (ai && !ai.ready) root.append(aiHint(nav));
     if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak));
     root.append(h("h2", {}, "Deine Fächer"), subjectTable(home, nav));
   }
+}
+
+function startCard(home, nav, ai, redraw) {
+  return h("section", { class: "card", "aria-label": "Erste Schritte" },
+    h("div", { class: "row" }, h("h2", {}, "Erste Schritte"),
+      h("span", { class: "row" },
+        h("button", { class: "link", onclick: () => startTour(nav) }, "Rundgang starten"),
+        h("button", { class: "link", title: "Du findest die Anleitung weiter unter „Hilfe“.", onclick: () => { localStorage.setItem(HIDE_KEY, "1"); redraw(); } }, "Ausblenden"))),
+    steps(home, nav, ai));
 }
 
 function hero(home, nav) {
@@ -98,15 +114,21 @@ function weakList(weak) {
 function steps(home, nav, ai) {
   const hasMaterial = home.subjects.some((s) => s.chunks > 0);
   const hasCards = home.subjects.some((s) => s.cards > 0);
-  const step = (done, title, hint, label, target) =>
+  const step = (done, title, hint, label = "Öffnen", target) =>
     h("li", { class: done ? "done" : "" },
       h("div", {}, title, h("small", {}, hint)),
       !done && h("button", { onclick: () => nav.go(target) }, label));
+  const aiStep = ai && (ai.ready ? step(true, "KI einrichten", `Bereit: ${ai.model}`) :
+    h("li", {},
+      h("div", {}, "KI einrichten", h("small", {}, "Sie erzeugt Karten und beantwortet Fragen. Hast du einen Rechner mit starker Grafikkarte (ab etwa 8 GB Grafikspeicher)?")),
+      h("span", { class: "row", role: "group", "aria-label": "Passende KI wählen" },
+        h("button", { id: "hw-yes", title: "Läuft auf deinem Rechner, kostenlos und ohne dass Daten ins Internet gehen.", onclick: () => nav.go("einstellungen", "ollama") }, "Ja, lokal"),
+        h("button", { id: "hw-no", title: "Claude oder OpenAI über das Internet. Material wird dafür an den Anbieter geschickt.", onclick: () => nav.go("einstellungen", "claude-code") }, "Nein, Cloud"))));
   return h("ol", { class: "steps" },
-    ai && step(ai.ready, "KI einrichten", ai.ready ? `Bereit: ${ai.model}` : "Sie erzeugt Karten und beantwortet Fragen. Lokal geht kostenlos.", "Öffnen", "einstellungen"),
+    aiStep,
     step(hasMaterial, "Material hinzufügen", "Dateien, Ordner oder ein Moodle-Kurs.", "Öffnen", "material"),
     step(hasCards, "Karten erzeugen", "Die KI macht daraus Lernkarten, jede mit Quelle.", "Öffnen", "lernen"),
-    step(false, "Täglich ein paar Minuten lernen", "Die App plant, wann du welche Karte wiedersehen solltest.", "Öffnen", "lernen"));
+    step(home.today > 0, "Täglich ein paar Minuten lernen", "Die App plant, wann du welche Karte wiedersehen solltest.", "Öffnen", "lernen"));
 }
 
 function subjectTable(home, nav) {
