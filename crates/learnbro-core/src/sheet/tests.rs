@@ -335,3 +335,23 @@ fn markdown_has_footnotes() {
     assert!(md.contains("[^2]: Protokolle.pdf, S. 2\n"));
     assert!(md.contains("Erstellt mit Fake"));
 }
+
+#[test]
+fn html_print_view_has_footnotes_and_escapes_everything() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[DRAFT]);
+    let (mut g, _) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap();
+    g.sheet.title = "A <b>& B".into();
+    g.sheet.sections[0].body =
+        "Text mit **fett** und `<script>x</script>`.\n\n- eins\n- *zwei*\n\n1. a\n2. b".into();
+    let html = html::to_html(&db, &g.sheet).unwrap();
+    assert!(html.contains("<title>A &lt;b&gt;&amp; B</title>"));
+    assert!(html.contains("@page{size:A4"));
+    assert!(html.contains("<strong>fett</strong>"));
+    assert!(html.contains("<code>&lt;script&gt;x&lt;/script&gt;</code>"));
+    assert!(!html.contains("<script>"));
+    assert!(html.contains("<ul>\n<li>eins</li>\n<li><em>zwei</em></li>\n</ul>"));
+    assert!(html.contains("<ol>\n<li>a</li>\n<li>b</li>\n</ol>"));
+    assert!(html.contains("<li id=\"fn1\">Protokolle.pdf, S. 1</li>"));
+    assert!(html.contains("<sup><a href=\"#fn1\">1</a></sup>"));
+}

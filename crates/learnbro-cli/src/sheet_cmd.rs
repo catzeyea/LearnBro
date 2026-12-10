@@ -53,10 +53,19 @@ pub enum SheetCommand {
         /// Nummer aus `learnbro sheet list` (Standard: 1 = neuester)
         #[arg(default_value_t = 1)]
         nr: usize,
-        /// In eine Markdown-Datei schreiben statt anzeigen
+        /// In eine Datei schreiben statt anzeigen
         #[arg(long, value_name = "DATEI")]
         out: Option<PathBuf>,
+        /// Format: `md` (Markdown) oder `html` (Druckansicht A4, im Browser als PDF speichern)
+        #[arg(long, value_enum, default_value_t = FormatArg::Md)]
+        format: FormatArg,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum FormatArg {
+    Md,
+    Html,
 }
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -99,7 +108,12 @@ pub fn run(cmd: SheetCommand, data_dir: &Path) -> Result<()> {
             out,
         ),
         SheetCommand::List { subject } => list(data_dir, &subject),
-        SheetCommand::Show { subject, nr, out } => show(data_dir, &subject, nr, out),
+        SheetCommand::Show {
+            subject,
+            nr,
+            out,
+            format,
+        } => show(data_dir, &subject, nr, out, format),
     }
 }
 
@@ -193,7 +207,13 @@ fn list(data_dir: &Path, subject: &str) -> Result<()> {
     Ok(())
 }
 
-fn show(data_dir: &Path, subject: &str, nr: usize, out: Option<PathBuf>) -> Result<()> {
+fn show(
+    data_dir: &Path,
+    subject: &str,
+    nr: usize,
+    out: Option<PathBuf>,
+    format: FormatArg,
+) -> Result<()> {
     let db = open_db(data_dir)?;
     let s = find_subject(&db, subject)?;
     let sheets = db.list_study_sheets(&s.id)?;
@@ -206,7 +226,11 @@ fn show(data_dir: &Path, subject: &str, nr: usize, out: Option<PathBuf>) -> Resu
     let sheet = db
         .get_study_sheet(id)?
         .context("Lernzettel nicht gefunden")?;
-    output(&sheet::to_markdown(&db, &sheet)?, out)
+    let text = match format {
+        FormatArg::Md => sheet::to_markdown(&db, &sheet)?,
+        FormatArg::Html => sheet::html::to_html(&db, &sheet)?,
+    };
+    output(&text, out)
 }
 
 pub(crate) fn output(md: &str, out: Option<PathBuf>) -> Result<()> {
