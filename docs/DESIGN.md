@@ -178,3 +178,6 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - Bewertung `Rating` = Again/Hard/Good/Easy, gespeichert als SM-2-Qualität 1/3/4/5 im ReviewLog.
 - `Db::review_card` speichert Zustand und ReviewLog in einer Transaktion, `Db::due_card_ids` liefert fällige Karten (neue gelten als fällig, veraltete nicht). Wechselt der Algorithmus, startet die Karte neu.
 - Noch keine CLI: Karten entstehen erst mit #25, danach kommt `learnbro review`.
+
+## Import-Trockenlauf (#77, Stand Dez. 2026)
+`import::preview` listet eine Quelle und trennt „würde importiert“ von „übersprungen“ (Dateityp, Größe) samt Grund, ohne Download und ohne Datenbank. CLI: `learnbro import file <pfad> --subject X --dry-run`. Ordner werden schon rekursiv gelesen (versteckte Dateien und Symlinks ausgenommen). Die GUI nutzt dieselbe Vorschau vor dem Import.

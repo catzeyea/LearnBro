@@ -47,6 +47,9 @@ pub enum ImportCommand {
         /// Alles neu einlesen
         #[arg(long)]
         force: bool,
+        /// Nur anzeigen, was importiert würde (nichts wird gespeichert)
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -70,7 +73,8 @@ pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
             kind,
             max_mb,
             force,
-        } => import_local(data_dir, &path, &subject, kind, max_mb, force),
+            dry_run,
+        } => import_local(data_dir, &path, &subject, kind, max_mb, force, dry_run),
     }
 }
 
@@ -176,12 +180,21 @@ fn import_local(
     kind: LocalKind,
     max_mb: u64,
     force: bool,
+    dry_run: bool,
 ) -> Result<()> {
     let kind = match kind {
         LocalKind::File => ItemKind::File,
         LocalKind::Exam => ItemKind::Exam,
     };
     let src = LocalFileSource::new(path, kind)?;
+    if dry_run {
+        let opts = ImportOptions {
+            max_bytes: max_mb * 1024 * 1024,
+            ..ImportOptions::default()
+        };
+        print_preview(&import::preview(&src, &opts)?);
+        return Ok(());
+    }
     let mut db = open_db(data_dir)?;
     let subject = match db.subject_by_name(subject_name)? {
         Some(s) => s,
@@ -309,4 +322,27 @@ pub fn extract(path: &PathBuf) -> Result<()> {
         println!("{}", p.text.trim_end());
     }
     Ok(())
+}
+
+fn print_preview(p: &import::Preview) {
+    println!("Trockenlauf, es wird nichts gespeichert.\n");
+    for f in &p.importable {
+        let size = f
+            .size
+            .map(|s| format!("{:.1} MB", s as f64 / (1024.0 * 1024.0)))
+            .unwrap_or_else(|| "Text".into());
+        println!("  importieren    {}  ({size})", f.title);
+    }
+    for s in &p.skipped {
+        println!("  übersprungen   {}  ({})", s.title, s.reason);
+    }
+    for i in &p.ignored {
+        println!("  ignoriert      {i}");
+    }
+    println!(
+        "\n{} Dateien würden importiert ({:.1} MB), {} übersprungen.",
+        p.importable.len(),
+        p.total_bytes() as f64 / (1024.0 * 1024.0),
+        p.skipped.len()
+    );
 }
