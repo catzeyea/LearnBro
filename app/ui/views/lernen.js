@@ -1,5 +1,6 @@
 import { call, tzOffsetSecs, friendly } from "../api.js";
 import { h, plural, toast } from "../dom.js";
+import { panel } from "../erzeugen.js";
 
 const BUTTONS = [
   { n: 1, label: "Nochmal", hint: "nicht gewusst" },
@@ -35,13 +36,16 @@ export async function render(root, nav) {
   if (withDue.length === 0) {
     const needCards = home.subjects.find((s) => s.chunks > 0 && s.cards === 0);
     root.append(needCards
-      ? empty(`„${needCards.name}“ hat noch keine Karten.`, "Das Erzeugen der Karten startest du aktuell mit dem Befehl „learnbro card new“. Die Oberfläche dafür folgt.", null)
+      ? h("div", {}, empty(`„${needCards.name}“ hat noch keine Karten.`, "Lass dir aus deinem Material Lernkarten erzeugen. Jede Karte nennt ihre Quelle.", null),
+          panel({ kind: "cards", subjects: home.subjects, subjectId: needCards.id, nav, onDone: () => setTimeout(() => nav.go("lernen"), 1200) }))
       : empty("Heute ist nichts fällig. 🎉", "Komm morgen wieder, oder lies einen Lernzettel.", "Lernzettel öffnen", () => nav.go("lernzettel")));
     return;
   }
   root.append(h("div", { class: "picker" }, withDue.map((s) =>
     h("button", { class: "card pick", onclick: () => nav.go("lernen", s.id) },
       h("b", {}, s.name), h("span", { class: "hint" }, plural(s.due, "Karte fällig", "Karten fällig"))))));
+  root.append(h("details", { class: "more" }, h("summary", {}, "Mehr Karten erzeugen"),
+    panel({ kind: "cards", subjects: home.subjects.filter((s) => s.chunks > 0), nav, onDone: () => {} })));
 }
 
 function empty(title, text, label, onclick) {

@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
+import { panel } from "../erzeugen.js";
 
 const fmt = (ts) => new Date(ts * 1000).toLocaleDateString("de-DE");
 
@@ -25,12 +26,15 @@ export async function render(root, nav) {
     try { sheets = await call("sheet_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(err(e)); return; }
     if (sheets.length === 0) {
       list.replaceChildren(h("div", { class: "card empty" }, h("h2", {}, "Hier gibt es noch keinen Lernzettel"),
-        h("p", {}, "Das Erzeugen startest du aktuell mit dem Befehl „learnbro sheet new“. Die Oberfläche dafür folgt.")));
+        h("p", {}, "Lass dir eines aus deinem Material erzeugen.")));
+      list.append(panel({ kind: "sheet", subjects, subjectId: select.value, nav, onDone: () => setTimeout(loadList, 800) }));
       return;
     }
     list.replaceChildren(h("ul", { class: "sheetlist" }, sheets.map((s) =>
       h("li", {}, h("button", { class: "card pick", onclick: () => open(s.id) },
         h("b", {}, s.title), h("span", { class: "hint" }, `erstellt am ${fmt(s.created_at)}`, s.stale && " · Material hat sich geändert"))))));
+    list.append(h("details", { class: "more" }, h("summary", {}, "Weiteren Lernzettel erzeugen"),
+      panel({ kind: "sheet", subjects, subjectId: select.value, nav, onDone: () => setTimeout(loadList, 800) })));
     if (sheets.length === 1) open(sheets[0].id);
   };
 
