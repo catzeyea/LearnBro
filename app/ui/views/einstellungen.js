@@ -45,6 +45,9 @@ export async function render(root) {
           h("li", {}, "Claude über API-Key: ", h("code", {}, "learnbro ai setup claude")),
           h("li", {}, "Claude über dein Abo: ", h("code", {}, "learnbro ai setup claude-code")),
           h("li", {}, "Bei Unsicherheit: ", h("code", {}, "learnbro ai hardware"), " empfiehlt ein Modell für deinen Rechner.")))),
+    h("section", { class: "card" }, h("h2", {}, "Lernen"),
+      h("p", { class: "hint" }, "Ein kleines Ziel hilft, dranzubleiben. Kurz und regelmäßig schlägt lang und selten."),
+      goalRow()),
     h("section", { class: "card" }, h("h2", {}, "Datenschutz je Fach"),
       h("p", { class: "hint" }, "Lokale KI darf immer alles lesen. Eine Cloud-KI (z. B. Claude) bekommt nur Textausschnitte aus Fächern, die du hier erlaubst."),
       st.subjects.length === 0 ? h("p", { class: "hint" }, "Noch kein Fach angelegt.") :
@@ -120,4 +123,15 @@ async function claudePanel(box, reload) {
     h("div", { class: "form" }, h("label", {}, "API-Key", key)),
     h("div", { class: "row end" }, has && h("button", { onclick: async () => { await call("claude_forget"); reload(); } }, "Key löschen"), go), msg,
     h("p", { class: "hint warn" }, "Wichtig: Material geht erst an Claude, wenn du es unten für das Fach erlaubst."));
+}
+
+function goalRow() {
+  const input = h("input", { type: "number", min: "0", max: "500", id: "goal", "aria-label": "Karten pro Tag", class: "num-in" });
+  call("settings_get_goal").then((g) => { input.value = g; }).catch(() => {});
+  const save = async () => {
+    try { const g = await call("settings_set_goal", { goal: Number(input.value) }); input.value = g; toast(g ? `Tagesziel: ${g} Karten.` : "Kein Tagesziel."); }
+    catch (e) { toast(friendly(e)); }
+  };
+  input.addEventListener("change", save);
+  return h("div", { class: "row" }, h("label", { for: "goal" }, "Tagesziel in Karten (0 = keins): "), input, h("button", { onclick: save }, "Speichern"));
 }

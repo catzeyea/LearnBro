@@ -1,10 +1,17 @@
 # UI-Test ohne Tauri
 
-Rendert die Oberfläche in Chromium mit Mock-Daten (`mock.js`, alles synthetisch)
-und speichert Screenshots. Bricht mit Fehler ab, wenn die Konsole Fehler meldet.
+Rendert die Oberfläche in Chromium mit Mock-Daten (`mock.js`, alles synthetisch),
+klickt die Abläufe durch und speichert Screenshots. Bricht mit Fehler ab, wenn die
+Konsole Fehler meldet oder ein Ablauf nicht klappt.
 
 ```fish
 mkdir -p /tmp/shots
-set -x NODE_PATH (npm root -g)
-node app/ui-tests/shot.mjs /tmp/shots
+set -x NODE_PATH (npm root -g)   # Playwright muss global installiert sein
+for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel
+    node app/ui-tests/$f.mjs /tmp/shots
+end
 ```
+
+- `shot.mjs`: Startseite in mehreren Zuständen (leer, Lernen, Dunkel, schmal)
+- `sauber.mjs`: jede Seite in jedem Zustand, sucht „false“, „undefined“, „null“, „[object“ im Text
+- die übrigen: je ein Ablauf (Lernen, Material, Lernzettel, Fragen/Einstellungen, Erzeugen, Moodle, Material-Übersicht, Startseite, Prüfung, KI einrichten, Tagesziel)

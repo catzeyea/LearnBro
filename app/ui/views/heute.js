@@ -15,7 +15,7 @@ export async function render(root, nav) {
   nav.setBadge("lernen", home.subjects.reduce((n, s) => n + s.due, 0));
   const ai = await call("ai_status").catch(() => null);
   const weak = await call("weak_topics", { limit: 5 }).catch(() => []);
-  root.append(hero(home, nav), stats(home));
+  root.append(hero(home, nav), goalBar(home), stats(home));
   if (home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0)) {
     root.append(h("h2", {}, "So startest du"), steps(home, nav, ai));
   } else {
@@ -52,6 +52,15 @@ function hero(home, nav) {
   return h("section", { class: "card hero" },
     h("div", {}, h("h2", {}, title), h("p", {}, text)),
     h("button", { class: "primary big", onclick: () => nav.go(target) }, label));
+}
+
+function goalBar(home) {
+  if (!home.daily_goal) return null;
+  const done = home.today >= home.daily_goal;
+  return h("div", { class: "card goal" },
+    h("div", { class: "row" }, h("b", {}, done ? "Tagesziel geschafft 🎉" : "Tagesziel"),
+      h("span", { class: "hint" }, `${home.today} von ${home.daily_goal} Karten`)),
+    h("progress", { max: home.daily_goal, value: Math.min(home.today, home.daily_goal), "aria-label": "Tagesziel" }));
 }
 
 function stats(home) {
