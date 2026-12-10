@@ -178,3 +178,6 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - Bewertung `Rating` = Again/Hard/Good/Easy, gespeichert als SM-2-Qualität 1/3/4/5 im ReviewLog.
 - `Db::review_card` speichert Zustand und ReviewLog in einer Transaktion, `Db::due_card_ids` liefert fällige Karten (neue gelten als fällig, veraltete nicht). Wechselt der Algorithmus, startet die Karte neu.
 - Noch keine CLI: Karten entstehen erst mit #25, danach kommt `learnbro review`.
+
+## Oberflächen-Kern: Kennzahlen und Lernsitzung (#71, #72, #78, Stand Dez. 2026)
+`Db::subject_overviews` liefert je Fach Material, Textstücke, lernbare und fällige Karten, Lernzettel. `Db::study_streak` zählt heute gelernte Karten und die Serie aufeinanderfolgender Lerntage (Tage nach Ortszeit über `tz_offset_secs`, nichts Neues gespeichert, alles aus dem ReviewLog). `study::queue/answer/report_card` bündeln Fällige Karten mit Quellenangabe („Datei, S. 3“), Bewertung 1–4 (SM-2) und „Fehlerhaft“. Die App ruft nur diese Funktionen auf.

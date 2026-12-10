@@ -1,0 +1,153 @@
+//! Lernsitzung für die Oberfläche (#72): fällige Karten mit Quellenangabe
+//! holen und Antworten bewerten. Dünne Schicht über Scheduler und DB, damit
+//! die App keine eigene Logik braucht.
+
+use crate::db::{Db, FlagKind};
+use crate::error::{Error, Result};
+use crate::model::Chunk;
+use crate::scheduler::{Rating, Sm2};
+
+/// Eine Karte zum Lernen, mit lesbaren Quellenangaben.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StudyCard {
+    pub id: String,
+    pub front: String,
+    pub back: String,
+    /// z.B. „LA1 Blind-Doku.pdf, S. 3“.
+    pub sources: Vec<String>,
+}
+
+/// Seitenangabe eines Chunks, z.B. „S. 3“ oder „S. 3–4“; leer ohne Seiten.
+pub fn page_label(c: &Chunk) -> String {
+    match (c.page_from, c.page_to) {
+        (Some(a), Some(b)) if a == b => format!("S. {a}"),
+        (Some(a), Some(b)) => format!("S. {a}–{b}"),
+        _ => String::new(),
+    }
+}
+
+/// Bis zu `limit` fällige Karten des Fachs, älteste Fälligkeit zuerst.
+pub fn queue(db: &Db, subject_id: &str, now: i64, limit: usize) -> Result<Vec<StudyCard>> {
+    let mut out = Vec::new();
+    for id in db.due_card_ids(subject_id, now, limit)? {
+        let Some(card) = db.get_card(&id)? else {
+            continue;
+        };
+        let mut sources = Vec::new();
+        for chunk_id in &card.source_chunk_ids {
+            if let Some((chunk, title)) = db.chunk_with_title(chunk_id)? {
+                let pages = page_label(&chunk);
+                sources.push(if pages.is_empty() {
+                    title
+                } else {
+                    format!("{title}, {pages}")
+                });
+            }
+        }
+        out.push(StudyCard {
+            id: card.id,
+            front: card.front,
+            back: card.back,
+            sources,
+        });
+    }
+    Ok(out)
+}
+
+/// Bewertung 1–4 (Nochmal, Schwer, Gut, Einfach) wie im Lern-Bildschirm.
+pub fn rating_from_button(n: u8) -> Result<Rating> {
+    match n {
+        1 => Ok(Rating::Again),
+        2 => Ok(Rating::Hard),
+        3 => Ok(Rating::Good),
+        4 => Ok(Rating::Easy),
+        _ => Err(Error::InvalidInput(format!(
+            "Bewertung {n} unbekannt, erlaubt sind 1 bis 4"
+        ))),
+    }
+}
+
+/// Speichert die Bewertung einer Karte (SM-2) und gibt die nächste Fälligkeit zurück.
+pub fn answer(db: &mut Db, card_id: &str, button: u8, now: i64) -> Result<i64> {
+    let rating = rating_from_button(button)?;
+    Ok(db.review_card(&Sm2, card_id, rating, None, now)?.due)
+}
+
+/// Meldet eine Karte als fehlerhaft; sie kommt nicht mehr dran.
+pub fn report_card(db: &mut Db, card_id: &str, reason: &str) -> Result<()> {
+    db.flag(FlagKind::Card, card_id, reason)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids;
+    use crate::model::Card;
+
+    /// SYNTHETISCHE Daten.
+    fn setup() -> (Db, String, String) {
+        let mut db = Db::open_in_memory().unwrap();
+        db.upsert_source(&crate::model::Source {
+            id: "src_t".into(),
+            source_type: crate::model::SourceType::Upload,
+            base_url: None,
+            name: "Test".into(),
+        })
+        .unwrap();
+        let subject = db.create_subject("Testfach").unwrap();
+        let item = db
+            .upsert_item(&crate::db::NewItem {
+                subject_id: subject.id.clone(),
+                source_id: "src_t".into(),
+                remote_id: "1".into(),
+                kind: crate::model::ItemKind::File,
+                title: "Skript.pdf".into(),
+                section: None,
+                mime: None,
+                content_hash: None,
+                remote_modified: None,
+                url: None,
+            })
+            .unwrap();
+        let (chunks, _) = db
+            .replace_chunks(
+                &item.id,
+                &[crate::db::NewChunk {
+                    text: "Text".into(),
+                    page_from: Some(3),
+                    page_to: Some(4),
+                }],
+            )
+            .unwrap();
+        let card = Card {
+            id: ids::new_id("card"),
+            subject_id: subject.id.clone(),
+            front: "Frage?".into(),
+            back: "Antwort.".into(),
+            source_chunk_ids: vec![chunks[0].id.clone()],
+        };
+        db.insert_card(&card).unwrap();
+        (db, subject.id, card.id)
+    }
+
+    #[test]
+    fn queue_shows_sources_and_answer_reschedules() {
+        let (mut db, subject, card) = setup();
+        let q = queue(&db, &subject, 1000, 10).unwrap();
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].sources, vec!["Skript.pdf, S. 3–4".to_string()]);
+        let due = answer(&mut db, &card, 3, 1000).unwrap();
+        assert!(due > 1000);
+        assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
+        assert!(answer(&mut db, &card, 9, 1000).is_err());
+    }
+
+    #[test]
+    fn reported_card_is_not_asked_again() {
+        let (mut db, subject, card) = setup();
+        assert!(report_card(&mut db, &card, " ").is_err());
+        report_card(&mut db, &card, "Antwort falsch").unwrap();
+        assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
+    }
+}
