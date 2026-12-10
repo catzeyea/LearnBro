@@ -1,27 +1,77 @@
-// Nur Anzeige. Alle Daten kommen über Tauri-Befehle aus learnbro-core.
-const { invoke } = window.__TAURI__.core;
-const $ = (id) => document.getElementById(id);
+// Rahmen: Menü, Seitenwechsel, Fehleranzeige. Die Inhalte stehen in views/*.js.
+import { call } from "./api.js";
+import { h } from "./dom.js";
 
-function showError(e) {
-  $("error").textContent = String(e);
-  $("error").hidden = false;
+const PAGES = [
+  { id: "heute", icon: "🏠", label: "Heute" },
+  { id: "lernen", icon: "🧠", label: "Lernen" },
+  { id: "material", icon: "📥", label: "Material" },
+  { id: "lernzettel", icon: "📝", label: "Lernzettel" },
+  { id: "fragen", icon: "💬", label: "Fragen stellen" },
+  { id: "einstellungen", icon: "⚙️", label: "Einstellungen" },
+];
+
+const view = document.getElementById("view");
+let arg = null;
+let keepArg = false;
+
+const nav = {
+  go(id, a = null) {
+    arg = a;
+    keepArg = true;
+    if (currentId() === id) show(); else location.hash = `#${id}`;
+  },
+  setBadge(id, n) {
+    const el = document.querySelector(`#nav-${id} .badge`);
+    if (el) { el.textContent = n; el.hidden = !n; }
+  },
+  get arg() { return arg; },
+};
+
+const currentId = () => (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id;
+
+function buildMenu() {
+  document.getElementById("navlist").replaceChildren(...PAGES.map((p) =>
+    h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}` },
+      h("span", { class: "ico", "aria-hidden": "true" }, p.icon), p.label,
+      h("span", { class: "badge", hidden: true }, "0")))));
+}
+
+async function show() {
+  const id = currentId();
+  for (const p of PAGES) {
+    const a = document.getElementById(`nav-${p.id}`);
+    if (p.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  let mod;
+  try {
+    mod = await import(`./views/${id}.js`);
+  } catch {
+    // Datei fehlt (Bereich noch nicht gebaut) oder lässt sich nicht laden.
+    view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id).label),
+      h("p", { class: "lead" }, "Dieser Bereich kommt in einer der nächsten Versionen."));
+    return;
+  }
+  try {
+    await mod.render(view, nav);
+  } catch (e) {
+    view.replaceChildren(h("p", { class: "error", role: "alert" }, String(e?.message ?? e)));
+  }
+  view.focus({ preventScroll: true });
 }
 
 async function init() {
+  buildMenu();
+  addEventListener("hashchange", () => {
+    if (!keepArg) arg = null;
+    keepArg = false;
+    show();
+  });
   try {
-    const info = await invoke("app_info");
-    $("version").textContent = `v${info.app_version} · Schema ${info.schema_version}`;
-    $("datadir").textContent = `Datenordner: ${info.data_dir}`;
-    const subjects = await invoke("list_subjects");
-    $("empty").hidden = subjects.length > 0;
-    for (const s of subjects) {
-      const li = document.createElement("li");
-      li.textContent = s.name;
-      $("subjects").append(li);
-    }
-  } catch (e) {
-    showError(e);
-  }
+    const info = await call("app_info");
+    document.getElementById("version").textContent = `Version ${info.app_version}`;
+  } catch { /* außerhalb der App */ }
+  show();
 }
 
 init();

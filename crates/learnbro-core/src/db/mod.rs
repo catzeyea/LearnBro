@@ -20,7 +20,7 @@ mod vectors;
 mod weakness;
 
 pub use flags::{FlagKind, FlagRow, FlagStat};
-pub use overview::{StudyStreak, SubjectOverview};
+pub use overview::{suggest_next, NextAction, StudyStreak, SubjectOverview, Suggestion};
 pub use repo::{NewChunk, NewItem};
 pub use usage::UsageRow;
 pub use vectors::{EmbeddingSpace, Hit};
