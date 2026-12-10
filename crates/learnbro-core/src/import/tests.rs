@@ -14,15 +14,15 @@ use crate::secret::Secret;
 
 // ---------- Fake-Quelle ----------
 
-struct FakeSource {
-    listing: RefCell<Listing>,
+pub(super) struct FakeSource {
+    pub(super) listing: RefCell<Listing>,
     /// url → Inhalt
     files: RefCell<HashMap<String, Vec<u8>>>,
     fetched: RefCell<Vec<String>>,
 }
 
 impl FakeSource {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             listing: RefCell::new(Listing::default()),
             files: RefCell::new(HashMap::new()),
@@ -30,7 +30,7 @@ impl FakeSource {
         }
     }
 
-    fn add_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+    pub(super) fn add_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
         let url = format!("fake://{name}");
         self.listing
             .borrow_mut()
@@ -48,7 +48,7 @@ impl FakeSource {
         self.files.borrow_mut().insert(url, bytes);
     }
 
-    fn set_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
+    pub(super) fn set_file(&self, name: &str, modified: i64, bytes: Vec<u8>) {
         let url = format!("fake://{name}");
         for e in self.listing.borrow_mut().entries.iter_mut() {
             if let RemoteEntry::File(f) = e {
@@ -61,7 +61,7 @@ impl FakeSource {
         self.files.borrow_mut().insert(url, bytes);
     }
 
-    fn fetch_count(&self) -> usize {
+    pub(super) fn fetch_count(&self) -> usize {
         self.fetched.borrow().len()
     }
 }
@@ -102,7 +102,7 @@ fn tmpdir() -> PathBuf {
     d
 }
 
-fn setup() -> (Db, Subject, PathBuf) {
+pub(super) fn setup() -> (Db, Subject, PathBuf) {
     let db = Db::open_in_memory().unwrap();
     let subject = db.create_subject("LF7-SYNTH").unwrap();
     (db, subject, tmpdir())

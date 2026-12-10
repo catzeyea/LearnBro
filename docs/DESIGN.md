@@ -80,6 +80,12 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (`description`), Foren vorerst überspringen.
 - Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
 
+## Auto-Sync (#10, Stand Dez. 2026)
+- `learnbro sync [FACH]` listet jeden verknüpften Moodle-Kurs einmal (kein Download, nichts wird geändert) und meldet z.B. „LF7: 3 Dateien neu: …“. `--apply` importiert danach; geänderte Dateien markieren abgeleitete Inhalte dabei als `stale` (bestehendes Verhalten des Imports).
+- Vergleich (`import/sync.rs`): Datei über `timemodified` (fehlt es, gilt sie als unverändert; der Hash wird erst beim Import verglichen), Text über Hash des HTML, Link über Adresse und Titel. Was der Import ohnehin überspringt (Typ, Größe), wird getrennt gezählt.
+- Höflich: Kurse nacheinander, der Client wartet zwischen Anfragen (500 ms); keine parallelen Anfragen.
+- „Periodisch“ bewusst nicht im Programm: selten per Hand oder per Cron/systemd-Timer, z.B. `learnbro sync` einmal täglich. Ein Dienst in der App (#35) kann denselben Aufruf nutzen. Neu erzeugen veralteter Inhalte nach `--apply` ist noch ein eigener Schritt.
+
 ## Import und Parser (Stand Dez. 2026)
 - `learnbro import moodle <kurs>`: Dateien aus `resource`/`folder`, Aufgabentexte aus `assign`, Links aus `url` (Item `link` mit `items.url`, Feld `contents[].fileurl` bei `type = "url"`, siehe [`url_export_contents`](https://github.com/moodle/moodle/blob/main/mod/url/lib.php)). Labels (`label`) als Item `text` aus `modules[].description` (HTML, an LF7 bestätigt; leere Labels wie Trennlinien werden ausgelassen). Andere Modularten nur im Bericht als „ignoriert“.
 - `learnbro import file <pfad> --subject <fach> [--kind file|exam]`: Datei oder Ordner (rekursiv, ohne versteckte Dateien und Symlinks). Quelle `src_upload_local`, Kennung = absoluter Pfad.

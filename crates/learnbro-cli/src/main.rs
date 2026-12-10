@@ -13,6 +13,7 @@ mod moodle_cmd;
 mod package_cmd;
 mod send_cmd;
 mod sheet_cmd;
+mod sync_cmd;
 mod task_cmd;
 
 use std::path::PathBuf;
@@ -124,6 +125,14 @@ enum Command {
         /// Pfad zur Datei (pdf, docx, txt, md)
         path: PathBuf,
     },
+    /// Prüft Moodle-Kurse auf neue/geänderte Dateien (ohne Download; `--apply` importiert)
+    Sync {
+        /// Nur dieses Fach (Standard: alle mit Moodle-Kurs)
+        subject: Option<String>,
+        /// Neues und Geändertes gleich importieren
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -196,6 +205,7 @@ fn run() -> Result<()> {
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,
         Some(Command::Text { subject, title }) => import_cmd::text(&data_dir()?, &subject, &title)?,
         Some(Command::Extract { path }) => import_cmd::extract(&path)?,
+        Some(Command::Sync { subject, apply }) => sync_cmd::run(&data_dir()?, subject, apply)?,
         None => {
             tracing::info!("Kein Befehl angegeben. Siehe `learnbro --help`.");
         }

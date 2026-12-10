@@ -15,6 +15,7 @@
 
 pub mod local;
 pub mod moodle;
+pub mod sync;
 
 use std::path::{Path, PathBuf};
 
@@ -494,5 +495,7 @@ pub fn extract_file(path: &Path) -> Result<Vec<Page>> {
     parser.parse(&std::fs::read(path)?)
 }
 
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;
