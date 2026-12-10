@@ -26,7 +26,7 @@ assert.deepEqual(calls.at(-1), { subjectId: "s1", kind: "topic", value: "OPC UA"
 // Lauf, danach merkt sich die Anzeige die Dauer
 await page.selectOption("#gen-mode", "subject");
 await page.click("button.primary:has-text('Karten erzeugen')");
-await page.waitForSelector("text=8 Karten erzeugt");
+await page.waitForSelector("text=3 Karten erzeugt");
 const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("lb.dauer.task.")));
 assert.equal(stored.length, 1);
 

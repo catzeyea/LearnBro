@@ -54,6 +54,11 @@ impl UsageLog {
         self.0.borrow().is_empty()
     }
 
+    /// Alle bisher gesammelten Aufrufe (vor `flush`).
+    pub fn entries(&self) -> Vec<UsageEntry> {
+        self.0.borrow().clone()
+    }
+
     /// Schreibt alle gesammelten Aufrufe in die DB und leert das Log.
     /// Auch nach einem Fehler aufrufen: der Verbrauch ist trotzdem entstanden.
     pub fn flush(&self, db: &Db) -> Result<usize> {

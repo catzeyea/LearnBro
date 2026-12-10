@@ -59,6 +59,34 @@ pub fn browse(db: &Db, subject_id: &str) -> Result<Vec<BrowseCard>> {
         .collect()
 }
 
+/// Die Karten mit diesen IDs (in dieser Reihenfolge), mit Quellen und Meldung.
+/// Unbekannte IDs werden übersprungen.
+pub fn cards_by_ids(db: &Db, ids: &[String]) -> Result<Vec<BrowseCard>> {
+    let mut out = Vec::new();
+    for id in ids {
+        let Some(c) = db.get_card(id)? else { continue };
+        let flagged = db
+            .list_flags(&c.subject_id)?
+            .into_iter()
+            .find(|f| f.kind == "card" && f.target_id == c.id)
+            .map(|f| f.reason);
+        out.push(BrowseCard {
+            sources: source_labels(db, &c.source_chunk_ids)?,
+            flagged,
+            id: c.id,
+            front: c.front,
+            back: c.back,
+        });
+    }
+    Ok(out)
+}
+
+/// Verwirft Karten, die noch nicht gelernt wurden (z.B. frisch erzeugte, die nicht passen).
+/// Gibt die Zahl gelöschter Karten zurück.
+pub fn discard_cards(db: &mut Db, ids: &[String]) -> Result<usize> {
+    db.delete_unreviewed_cards(ids)
+}
+
 /// Nimmt eine Meldung zurück; die Karte kommt wieder dran.
 pub fn restore_card(db: &mut Db, card_id: &str) -> Result<()> {
     db.unflag(FlagKind::Card, card_id)
@@ -211,5 +239,18 @@ mod tests {
         assert!(report_card(&mut db, &card, " ").is_err());
         report_card(&mut db, &card, "Antwort falsch").unwrap();
         assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn new_cards_can_be_shown_and_discarded_until_learned() {
+        let (mut db, subject, card) = setup();
+        let ids = vec![card.clone(), "gibt-es-nicht".to_string()];
+        let shown = cards_by_ids(&db, &ids).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].sources, vec!["Skript.pdf, S. 3–4".to_string()]);
+        // Gelernte Karten bleiben stehen.
+        answer(&mut db, &card, 3, 1000).unwrap();
+        assert_eq!(discard_cards(&mut db, &ids).unwrap(), 0);
+        assert_eq!(browse(&db, &subject).unwrap().len(), 1);
     }
 }

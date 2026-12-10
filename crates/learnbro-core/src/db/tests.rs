@@ -479,3 +479,45 @@ fn review_card_updates_state_and_logs_every_answer() {
         .review_card(&Sm2, "card_fehlt", Rating::Good, None, 1)
         .is_err());
 }
+
+#[test]
+fn only_unreviewed_cards_can_be_deleted_and_sheets_go_with_sections() {
+    use crate::scheduler::{Rating, Sm2};
+    let mut f = fixture();
+    let mk = |front: &str, chunk: &str| Card {
+        id: ids::new_id("card"),
+        subject_id: f.subject.id.clone(),
+        front: front.into(),
+        back: "…".into(),
+        source_chunk_ids: vec![chunk.into()],
+    };
+    let fresh = mk("Neu?", &f.chunks[0].id);
+    let learned = mk("Gelernt?", &f.chunks[1].id);
+    f.db.insert_card(&fresh).unwrap();
+    f.db.insert_card(&learned).unwrap();
+    f.db.review_card(&Sm2, &learned.id, Rating::Good, None, 1000)
+        .unwrap();
+    let n = f
+        .db
+        .delete_unreviewed_cards(&[fresh.id.clone(), learned.id.clone(), "gibt-es-nicht".into()])
+        .unwrap();
+    assert_eq!(n, 1);
+    assert!(f.db.get_card(&fresh.id).unwrap().is_none());
+    assert!(f.db.get_card(&learned.id).unwrap().is_some());
+
+    let sheet = StudySheet {
+        id: ids::new_id("sheet"),
+        subject_id: f.subject.id.clone(),
+        title: "Weg damit".into(),
+        generator_model: None,
+        sections: vec![StudySheetSection {
+            heading: "A".into(),
+            body: "b".into(),
+            source_chunk_ids: vec![f.chunks[0].id.clone()],
+        }],
+    };
+    f.db.insert_study_sheet(&sheet).unwrap();
+    assert!(f.db.delete_study_sheet(&sheet.id).unwrap());
+    assert!(f.db.get_study_sheet(&sheet.id).unwrap().is_none());
+    assert!(!f.db.delete_study_sheet(&sheet.id).unwrap());
+}

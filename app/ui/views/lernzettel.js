@@ -27,14 +27,14 @@ export async function render(root, nav) {
     if (sheets.length === 0) {
       list.replaceChildren(h("div", { class: "card empty" }, h("h2", {}, "Hier gibt es noch keinen Lernzettel"),
         h("p", {}, "Lass dir eines aus deinem Material erzeugen.")));
-      list.append(panel({ kind: "sheet", subjects, subjectId: select.value, nav, onDone: () => setTimeout(loadList, 800) }));
+      list.append(panel({ kind: "sheet", subjects, subjectId: select.value, nav }));
       return;
     }
     list.replaceChildren(h("ul", { class: "sheetlist" }, sheets.map((s) =>
       h("li", {}, h("button", { class: "card pick", onclick: () => open(s.id) },
         h("b", {}, s.title), h("span", { class: "hint" }, `erstellt am ${fmt(s.created_at)}`, s.stale && " · Material hat sich geändert"))))));
     list.append(h("details", { class: "more" }, h("summary", {}, "Weiteren Lernzettel erzeugen"),
-      panel({ kind: "sheet", subjects, subjectId: select.value, nav, onDone: () => setTimeout(loadList, 800) })));
+      panel({ kind: "sheet", subjects, subjectId: select.value, nav })));
     if (sheets.length === 1) open(sheets[0].id);
   };
 

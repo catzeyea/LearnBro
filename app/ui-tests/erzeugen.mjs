@@ -14,7 +14,7 @@ await page.waitForSelector("text=Karten erzeugen >> nth=-1");
 await page.screenshot({ path: `${out}/erzeugen-karten.png` });
 await page.selectOption("#gen-mode", "item");
 await page.click("button.primary:has-text('Karten erzeugen')");
-await page.waitForSelector("text=8 Karten erzeugt");
+await page.waitForSelector("text=3 Karten erzeugt");
 let calls = await page.evaluate(() => window.__CALLS);
 const mc = calls.find((c) => c[0] === "make_cards")[1];
 assert.deepEqual(mc, { subjectId: "s1", kind: "item", value: "i1", items: null, ai: null, count: 10, difficulty: "standard", cardType: "mixed" });

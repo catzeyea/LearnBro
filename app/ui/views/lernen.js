@@ -37,7 +37,7 @@ export async function render(root, nav) {
     const needCards = home.subjects.find((s) => s.chunks > 0 && s.cards === 0);
     root.append(needCards
       ? h("div", {}, empty(`„${needCards.name}“ hat noch keine Karten.`, "Lass dir aus deinem Material Lernkarten erzeugen. Jede Karte nennt ihre Quelle.", null),
-          panel({ kind: "cards", subjects: home.subjects, subjectId: needCards.id, nav, onDone: () => setTimeout(() => nav.go("lernen"), 1200) }))
+          panel({ kind: "cards", subjects: home.subjects, subjectId: needCards.id, nav }))
       : empty("Heute ist nichts fällig. 🎉", "Komm morgen wieder, oder lies einen Lernzettel.", "Lernzettel öffnen", () => nav.go("lernzettel")));
     return;
   }

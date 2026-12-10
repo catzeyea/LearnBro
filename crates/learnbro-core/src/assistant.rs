@@ -271,14 +271,77 @@ pub fn set_cloud(data_dir: &Path, subject_id: &str, allowed: bool) -> Result<()>
 }
 
 /// Was das Erzeugen geschafft hat.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Made {
     /// Anzahl neuer Karten bzw. Abschnitte im Lernzettel.
     pub count: usize,
-    /// Verworfenes mit Grund (z.B. ohne gültige Quelle).
+    /// Verworfenes mit Grund (z.B. ohne gültige Quelle, Duplikat).
     pub dropped: Vec<String>,
     /// Anzahl Kritikpunkte, die eingearbeitet wurden.
     pub fixed: usize,
+    /// IDs der neuen Karten bzw. (ein Eintrag) des neuen Lernzettels.
+    pub ids: Vec<String>,
+    /// Anzeigename der KI, die geschrieben hat.
+    pub model: String,
+    pub usage: RunUsage,
+}
+
+/// Verbrauch eines Erzeugen-Laufs (#106).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RunUsage {
+    pub calls: usize,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    /// Mindestens ein Aufruf ging an einen Cloud-Anbieter.
+    pub cloud: bool,
+    /// Kosten laut eigener Preistabelle (Eingabe und Ausgabe) und Währung.
+    pub cost: Option<(f64, String)>,
+    /// Cloud-Aufrufe ohne hinterlegten Preis kommen in `cost` nicht vor.
+    pub unpriced: bool,
+}
+
+/// Rechnet das Log eines Laufs zusammen. Kosten nur, wenn für alle Cloud-Modelle derselben
+/// Währung ein Preis hinterlegt ist; sonst bleibt `unpriced` gesetzt.
+fn run_usage(cfg: &AiConfig, log: &UsageLog) -> RunUsage {
+    let mut u = RunUsage::default();
+    let mut total = 0.0;
+    let mut currency: Option<String> = None;
+    for e in log.entries() {
+        u.calls += 1;
+        u.input_tokens += e.usage.input_tokens;
+        u.output_tokens += e.usage.output_tokens;
+        if !e.cloud {
+            continue;
+        }
+        u.cloud = true;
+        match crate::llm::usage::find_price(&cfg.prices, &e.model) {
+            Some(p) if currency.as_deref().is_none_or(|c| c == p.currency) => {
+                currency = Some(p.currency.clone());
+                total += (e.usage.input_tokens as f64 * p.input_per_mtok
+                    + e.usage.output_tokens as f64 * p.output_per_mtok)
+                    / 1_000_000.0;
+            }
+            _ => u.unpriced = true,
+        }
+    }
+    u.cost = currency.map(|c| (total, c));
+    u
+}
+
+/// Verwirft frisch erzeugte Karten, die noch nicht gelernt wurden (#106).
+pub fn discard_cards(data_dir: &Path, ids: &[String]) -> Result<usize> {
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    crate::study::discard_cards(&mut db, ids)
+}
+
+/// Verwirft einen frisch erzeugten Lernzettel (#106).
+pub fn discard_sheet(data_dir: &Path, id: &str) -> Result<()> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    if db.delete_study_sheet(id)? {
+        Ok(())
+    } else {
+        Err(Error::NotFound("Lernzettel".into()))
+    }
 }
 
 /// Fortschritt: `draft`, `critique` oder `revise`.
@@ -513,6 +576,7 @@ pub fn make_cards(
     let cfg = AiConfig::load(data_dir)?;
     let log = UsageLog::new();
     let (main, critic) = generator(&cfg, Purpose::Task, true, req.ai, &log)?;
+    let model = main.name();
     let models = Models::with_critic(main.as_ref(), critic.as_deref());
     let embedder;
     let scope = match (plain_scope(source), source) {
@@ -546,12 +610,16 @@ pub fn make_cards(
             cards::Step::Revise => "revise",
         })
     });
+    let usage = run_usage(&cfg, &log);
     log.flush(&db)?;
     let g = g?;
     Ok(Made {
         count: g.cards.len(),
+        ids: g.cards.iter().map(|c| c.id.clone()).collect(),
         dropped: g.dropped,
         fixed: g.problems.len(),
+        model,
+        usage,
     })
 }
 
@@ -586,6 +654,7 @@ pub fn make_sheet(
     let cfg = AiConfig::load(data_dir)?;
     let log = UsageLog::new();
     let (main, critic) = generator(&cfg, Purpose::Sheet, true, ai, &log)?;
+    let model = main.name();
     let models = Models::with_critic(main.as_ref(), critic.as_deref());
     let embedder;
     let scope = match (plain_scope(source), source) {
@@ -622,12 +691,16 @@ pub fn make_sheet(
             })
         },
     );
+    let usage = run_usage(&cfg, &log);
     log.flush(&db)?;
     let g = g?;
     Ok(Made {
         count: g.sheet.sections.len(),
+        ids: vec![g.sheet.id.clone()],
         dropped: g.dropped,
         fixed: g.problems.len(),
+        model,
+        usage,
     })
 }
 
@@ -753,6 +826,46 @@ mod tests {
         let big = estimate(&dir, &subject, &Source::Subject, "task", None).unwrap();
         assert!(big.blocker.unwrap().contains("zu viel Material"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_usage_sums_calls_and_prices_only_known_cloud_models() {
+        use crate::llm::usage::{Price, UsageEntry};
+        use crate::llm::Usage;
+        let mut cfg = AiConfig::default();
+        cfg.prices.push(Price {
+            model: "wolke".into(),
+            input_per_mtok: 3.0,
+            output_per_mtok: 15.0,
+            currency: "EUR".into(),
+        });
+        let entry = |model: &str, cloud: bool| UsageEntry {
+            provider: "x".into(),
+            model: model.into(),
+            purpose: "task".into(),
+            usage: Usage {
+                input_tokens: 1_000_000,
+                output_tokens: 100_000,
+            },
+            cloud,
+        };
+        let log = UsageLog::new();
+        log.push(entry("lokal", false));
+        log.push(entry("wolke", true));
+        let u = run_usage(&cfg, &log);
+        assert_eq!(
+            (u.calls, u.input_tokens, u.cloud, u.unpriced),
+            (2, 2_000_000, true, false)
+        );
+        let (cost, cur) = u.cost.unwrap();
+        assert!((cost - 4.5).abs() < 1e-9 && cur == "EUR");
+        log.push(entry("unbekannt", true));
+        assert!(run_usage(&cfg, &log).unpriced);
+        // Nur lokal: keine Kosten, keine Cloud.
+        let local = UsageLog::new();
+        local.push(entry("lokal", false));
+        let u = run_usage(&cfg, &local);
+        assert!(!u.cloud && u.cost.is_none() && !u.unpriced);
     }
 
     #[test]
