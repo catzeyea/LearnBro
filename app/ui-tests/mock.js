@@ -81,6 +81,9 @@
       chat_model: null, embed_model: null, suggested_chat: "gpt-oss:20b", ram_gb: 32, vram_gb: 16, gpu: "Testkarte (synthetisch)", recommended: "gpt-oss:20b",
       recommendation_reason: "Mit 16 GB VRAM passt gpt-oss:20b komplett in die Grafikkarte.", slow_warning: false }),
     ollama_apply: () => null, ollama_pull: () => null, claude_connect: (a) => { if (a.key === "falsch") throw "Der Key wurde abgelehnt."; return "Claude (claude-test)"; },
+    claude_code_info: () => (window.__CC || { program: "claude", installed: true, version: "9.9.9 (Claude Code)", error: null, logged_in: true, method: "claude.ai", subscription: true, model: null, effort: null,
+      active: window.__PROV === "claude-code", aliases: [["sonnet", "Sonnet: für leichtere Aufgaben"], ["opus", "Opus: Empfehlung"], ["haiku", "Haiku: schnell"], ["fable", "Fable: stärkstes Modell"]], efforts: ["low", "medium", "high", "xhigh", "max"] }),
+    claude_code_apply: (a) => { window.__PROV = "claude-code"; if (window.__CC) window.__CC.active = true; },
     claude_has_key: () => false, claude_forget: () => null,
     settings_get_goal: () => window.__GOAL ?? 20, settings_set_goal: (a) => { window.__GOAL = a.goal; return a.goal; },
     cards_list: () => [
