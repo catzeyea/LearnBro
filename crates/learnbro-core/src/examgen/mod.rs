@@ -254,5 +254,7 @@ pub fn ihk_grade(percent: f64) -> u8 {
     }
 }
 
+pub mod session;
+
 #[cfg(test)]
 mod tests;

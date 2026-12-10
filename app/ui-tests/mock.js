@@ -57,6 +57,14 @@
     material_preview: () => "Ein Lastenheft beschreibt die Anforderungen des Auftraggebers …",
     moodle_check: () => ({ new: ["Neue Folien.pdf"], changed: ["Skript.pdf"], no_course: false }),
     moodle_update: () => ({ ignored: [], entries: [{ title: "Neue Folien.pdf", outcome: "new", detail: "9 Textstücke" }] }),
+    exam_list: () => [{ id: "e1", title: "Übungsblatt Netzwerke (Testdaten)", questions: 2, stale: false, created_at: 1760000000 }],
+    exam_load: () => ({ title: "Übungsblatt Netzwerke (Testdaten)", time_limit_minutes: 30, total_points: 8, tasks: [
+      { id: "q1", kind: "mc", prompt: "Welcher Standard dient der Maschinenkommunikation?", points: 4, choices: ["HTTP", "OPC UA", "SMTP"] },
+      { id: "q2", kind: "free", prompt: "Erkläre den Unterschied zwischen Lastenheft und Pflichtenheft.", points: 4, choices: [] }] }),
+    exam_solution: (a) => (a.questionId === "q1"
+      ? { solution: "OPC UA", note: null, sources: ["Skript.pdf, S. 3"], max_points: 4, auto_points: a.answer === "b" ? 4 : 0, correct_choice: 1 }
+      : { solution: "Das Lastenheft nennt die Wünsche des Auftraggebers, das Pflichtenheft die Umsetzung.", note: null, sources: ["Skript.pdf, S. 7"], max_points: 4, auto_points: null, correct_choice: null }),
+    exam_grade: (a) => ({ percent: a.total ? (100 * a.got) / a.total : 0, grade: a.got / a.total >= 0.92 ? 1 : a.got / a.total >= 0.5 ? 4 : 5 }),
     study_answer: () => null,
     study_report: () => null,
     ...(window.__HANDLERS || {}),
