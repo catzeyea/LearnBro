@@ -4,13 +4,13 @@ import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
 
 const PAGES = [
-  { id: "heute", icon: "🏠", label: "Heute" },
-  { id: "lernen", icon: "🧠", label: "Lernen" },
-  { id: "material", icon: "📥", label: "Material" },
-  { id: "lernzettel", icon: "📝", label: "Lernzettel" },
-  { id: "pruefung", icon: "🎯", label: "Prüfung üben" },
-  { id: "fragen", icon: "💬", label: "Fragen stellen" },
-  { id: "einstellungen", icon: "⚙️", label: "Einstellungen" },
+  { id: "heute", icon: "🏠", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
+  { id: "lernen", icon: "🧠", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
+  { id: "material", icon: "📥", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
+  { id: "lernzettel", icon: "📝", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
+  { id: "pruefung", icon: "🎯", label: "Prüfung üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
+  { id: "fragen", icon: "💬", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
+  { id: "einstellungen", icon: "⚙️", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
 const view = document.getElementById("view");
@@ -36,7 +36,7 @@ const currentId = () => (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGE
 
 function buildMenu() {
   document.getElementById("navlist").replaceChildren(...PAGES.map((p) =>
-    h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}` },
+    h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, title: p.desc },
       h("span", { class: "ico", "aria-hidden": "true" }, p.icon), p.label,
       h("span", { class: "badge", hidden: true }, "0")))));
 }

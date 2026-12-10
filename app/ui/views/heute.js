@@ -1,15 +1,16 @@
 import { call, tzOffsetSecs, friendly } from "../api.js";
+import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 
 const GOALS = { make_cards: "Karten erzeugen", import: "Material importieren" };
 
 export async function render(root, nav) {
-  root.replaceChildren(h("h1", {}, "Heute"), h("p", { class: "lead" }, "Dein nächster Schritt auf einen Blick."));
+  root.replaceChildren(h("h1", {}, "Heute"), h("p", { class: "lead" }, "Dein nächster Schritt auf einen Blick: was heute fällig ist, wo es noch hakt und was du als Nächstes tun kannst."));
   let home;
   try {
     home = await call("home", { tzOffsetSecs: tzOffsetSecs() });
   } catch (e) {
-    root.append(h("p", { class: "error", role: "alert" }, friendly(e)));
+    root.append(errorBox(e, nav));
     return;
   }
   nav.setBadge("lernen", home.subjects.reduce((n, s) => n + s.due, 0));

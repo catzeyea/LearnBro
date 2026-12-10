@@ -1,12 +1,13 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
+import { errorBox } from "../errors.js";
 
 const fmt = (ts) => new Date(ts * 1000).toLocaleDateString("de-DE");
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Lernzettel"),
-    h("p", { class: "lead" }, "Kompakte Zusammenfassungen deines Materials. Jeder Abschnitt nennt seine Quelle."));
+    h("p", { class: "lead" }, "Kompakte Zusammenfassungen deines Materials zum Lesen und Ausdrucken. Die KI schreibt sie, jeder Abschnitt nennt seine Quelle."));
   let subjects;
   try { subjects = await call("list_subjects"); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
@@ -33,7 +34,7 @@ export async function render(root, nav) {
     list.replaceChildren(h("ul", { class: "sheetlist" }, sheets.map((s) =>
       h("li", {}, h("button", { class: "card pick", onclick: () => open(s.id) },
         h("b", {}, s.title), h("span", { class: "hint" }, `erstellt am ${fmt(s.created_at)}`, s.stale && " · Material hat sich geändert"))))));
-    list.append(h("details", { class: "more" }, h("summary", {}, "Weiteren Lernzettel erzeugen"),
+    list.append(h("details", { class: "more" }, h("summary", {}, "Weiteren Lernzettel mit KI erzeugen"),
       panel({ kind: "sheet", subjects, subjectId: select.value, nav })));
     if (sheets.length === 1) open(sheets[0].id);
   };
@@ -64,4 +65,4 @@ export async function render(root, nav) {
   loadList();
 }
 
-const err = (e) => h("p", { class: "error", role: "alert" }, friendly(e));
+const err = (e) => errorBox(e);

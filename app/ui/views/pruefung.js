@@ -1,4 +1,5 @@
 import { call, friendly } from "../api.js";
+import { errorBox } from "../errors.js";
 import { h, plural } from "../dom.js";
 
 let timer = null;
@@ -7,7 +8,7 @@ const stopTimer = () => { clearInterval(timer); timer = null; };
 export async function render(root, nav) {
   stopTimer();
   root.replaceChildren(h("h1", {}, "Prüfung üben"),
-    h("p", { class: "lead" }, "Spiele eine Prüfung oder ein Übungsblatt wie im Ernstfall durch. Am Ende siehst du Lösungen, Quellen und eine Note."));
+    h("p", { class: "lead" }, "Spiele eine Prüfung oder ein Übungsblatt wie im Ernstfall durch, mit Zeitlimit wenn vorgegeben. Am Ende siehst du Musterlösungen, Quellen und eine Note."));
   let subjects;
   try { subjects = await call("list_subjects"); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
@@ -54,7 +55,7 @@ export async function render(root, nav) {
         h("div", { class: "card" },
           h("p", {}, `${plural(exam.tasks.length, "Aufgabe", "Aufgaben")}, ${exam.total_points} Punkte, Zeit: ${exam.time_limit_minutes ? exam.time_limit_minutes + " Minuten" : "unbegrenzt"}.`),
           h("p", { class: "hint" }, "Bei Multiple Choice klickst du die Antwort an, sonst schreibst du in das Feld. Leer lassen geht. Nach Ablauf der Zeit endet die Prüfung. Das Ergebnis wird nicht gespeichert."),
-          h("div", { class: "row end" }, h("button", { onclick: () => render(root, nav) }, "Zurück"), h("button", { class: "primary big", onclick: begin }, "Prüfung starten"))));
+          h("div", { class: "row end" }, h("button", { onclick: () => render(root, nav) }, "Zurück zur Liste"), h("button", { class: "primary big", onclick: begin }, "Prüfung starten"))));
     };
     const begin = () => { deadline = exam.time_limit_minutes ? Date.now() + exam.time_limit_minutes * 60000 : null; timer = setInterval(tick, 1000); question(); tick(); };
 
@@ -79,7 +80,7 @@ export async function render(root, nav) {
           i > 0 && h("button", { onclick: () => { i--; question(); tick(); } }, "Zurück"),
           i < exam.tasks.length - 1
             ? h("button", { class: "primary", onclick: () => { i++; question(); tick(); } }, "Weiter")
-            : h("button", { class: "primary", onclick: () => finish(false) }, "Abgeben")));
+            : h("button", { class: "primary", onclick: () => finish(false) }, "Prüfung abgeben und auswerten")));
       tick();
     };
 
@@ -120,11 +121,11 @@ export async function render(root, nav) {
             s.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", s.sources.join(" · ")),
             s.auto_points !== null ? h("p", { class: "hint" }, `→ ${s.auto_points} von ${s.max_points} Punkten (automatisch)`) : rate);
         }),
-        h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => render(root, nav) }, "Fertig")));
+        h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => render(root, nav) }, "Zurück zur Übersicht")));
       await sum();
     };
     intro();
   }
 }
 
-const err = (e) => h("p", { class: "error", role: "alert" }, friendly(e));
+const err = (e) => errorBox(e);
