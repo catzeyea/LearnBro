@@ -38,7 +38,23 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 ## Stand
 
-P0 (Gerüst), P1 (Datenbank) und P2 (Moodle-Client) stehen, dazu der erste Teil von P3/P4 (Kurs-Import mit Textextraktion): `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec) und `learnbro-cli` (Binary `learnbro`). Dazu ein Tauri-2-Gerüst (`app/src-tauri`, Oberfläche in `app/ui`) mit Fächerliste. Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+Der PC-Teil steht: Import (Moodle, Dateien, Ordner), Textextraktion, Fach-Chat, Lernzettel, Übungsaufgaben, Prüfungen aus IHK-Vorlage, Karten mit SM-2, Lernpaket und adb-Transport. Dazu eine **Oberfläche** (Tauri 2), mit der man alles ohne Terminal benutzt: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec), `learnbro-cli` (Binary `learnbro`) und `learnbro-app` (`app/src-tauri`, Oberfläche in `app/ui`). Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
+
+## App benutzen
+
+```fish
+cargo run -p learnbro-app
+```
+
+Beim ersten Start führt die Startseite durch drei Schritte:
+
+1. **KI einrichten** (Einstellungen): lokal mit Ollama (die App prüft deinen Rechner, empfiehlt ein Modell und lädt es) oder Claude mit API-Key.
+2. **Material hinzufügen** (Material): Datei oder Ordner hineinziehen, Vorschau ansehen, Fach wählen. Oder bei Moodle anmelden und einen Kurs importieren.
+3. **Karten erzeugen und lernen** (Lernen): jede Karte nennt ihre Quelle. Fragen ans Material (Fragen stellen), Lernzettel, Prüfung üben und das Tagesziel findest du im Menü links.
+
+Zugangsdaten liegen im Schlüsselbund des Systems, alle Daten im Datenordner auf deinem Rechner. Cloud-KI bekommt nur Material aus Fächern, die du in den Einstellungen erlaubst.
+
+Die Oberfläche lässt sich ohne Tauri testen (Chromium mit Mock-Daten): siehe [`app/ui-tests/README.md`](app/ui-tests/README.md).
 
 ## Bauen
 
