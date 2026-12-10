@@ -84,6 +84,11 @@
     claude_code_info: () => (window.__CC || { program: "claude", installed: true, version: "9.9.9 (Claude Code)", error: null, logged_in: true, method: "claude.ai", subscription: true, model: null, effort: null,
       active: window.__PROV === "claude-code", aliases: [["sonnet", "Sonnet: für leichtere Aufgaben"], ["opus", "Opus: Empfehlung"], ["haiku", "Haiku: schnell"], ["fable", "Fable: stärkstes Modell"]], efforts: ["low", "medium", "high", "xhigh", "max"] }),
     claude_code_apply: (a) => { window.__PROV = "claude-code"; if (window.__CC) window.__CC.active = true; },
+    openai_info: () => ({ base_url: window.__OA?.base_url ?? "https://api.openai.com/v1/", preset: window.__OA?.preset ?? "openai", model: window.__OA?.model ?? null, json_mode: "schema", has_key: !!window.__OA?.has_key, local: false, active: window.__PROV === "openai",
+      presets: [["openai", "https://api.openai.com/v1", "https://platform.openai.com/api-keys", false], ["openrouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys", false], ["lmstudio", "http://localhost:1234/v1", "lokal, kein Key nötig", true]].map(([name, base_url, hint, local]) => ({ name, base_url, hint, local })) }),
+    openai_connect: (a) => { if (a.key === "falsch") throw "KI-Anbieter 401: API-Key ungültig"; if (!a.key && !/localhost/.test(a.baseUrl) && !window.__OA?.has_key) throw "Bitte den API-Key des Anbieters eingeben."; return ["gpt-synth-1", "gpt-synth-2", "mini-synth"]; },
+    openai_apply: () => { window.__PROV = "openai"; window.__OA = { ...(window.__OA || {}), model: "gpt-synth-2", has_key: true }; return "OpenAI (gpt-synth-2)"; },
+    openai_forget: () => { window.__OA = { ...(window.__OA || {}), has_key: false }; },
     claude_has_key: () => false, claude_forget: () => null,
     settings_get_goal: () => window.__GOAL ?? 20, settings_set_goal: (a) => { window.__GOAL = a.goal; return a.goal; },
     cards_list: () => [
