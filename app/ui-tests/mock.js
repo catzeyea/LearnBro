@@ -38,9 +38,15 @@
     chat_ask: () => ({ text: "Ein Lastenheft beschreibt, was der Auftraggeber will [1]. Das Pflichtenheft sagt, wie der Auftragnehmer es umsetzt [2].",
       sources: [{ n: 1, title: "Skript.pdf", pages: "S. 7" }, { n: 2, title: "Skript.pdf", pages: "S. 8–9" }], uncited: false }),
     ai_status: () => ({ providers: [["ollama", "Ollama (lokal)"], ["claude", "Claude (API-Key)"], ["claude-code", "Claude Code (Abo)"], ["openai", "OpenAI-kompatibel"]].map(([id, label]) => ({ id, label, active: id === (window.__PROV || "ollama") })),
-      ready: true, problem: null, model: "Ollama (gpt-oss:20b)", local: true, embedder_ready: true,
-      subjects: subjects.map((s) => ({ id: s.id, name: s.name, cloud_allowed: false })), data_dir: "/home/test/.local/share/learnbro" }),
-    ai_set_provider: (a) => { window.__PROV = a.id; }, ai_set_cloud: () => null, ai_test: () => "Ollama (gpt-oss:20b): bereit",
+      ready: window.__AI_READY !== false, problem: window.__AI_READY === false ? "kein Modell gewählt" : null,
+      model: (window.__PROV || "ollama") === "ollama" ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local: (window.__PROV || "ollama") === "ollama", embedder_ready: true,
+      subjects: subjects.map((s) => ({ id: s.id, name: s.name, cloud_allowed: !!(window.__CLOUD_OK || {})[s.id] })),
+      purposes: [["chat", "Fach-Chat"], ["sheet", "Lernzettel"], ["task", "Übungsaufgaben"], ["critic", "Kritik"]].map(([purpose, label]) => {
+        const id = (window.__TASKPROV || {})[purpose] || window.__PROV || "ollama"; const local = id === "ollama";
+        return { purpose, label, provider_id: id, provider_label: id, custom: !!(window.__TASKPROV || {})[purpose], ready: window.__AI_READY !== false,
+          problem: window.__AI_READY === false ? "kein Modell gewählt" : null, model: local ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local };
+      }), data_dir: "/home/test/.local/share/learnbro" }),
+    ai_set_provider: (a) => { window.__PROV = a.id; }, ai_set_cloud: (a) => { (window.__CLOUD_OK = window.__CLOUD_OK || {})[a.subjectId] = a.allowed; return null; }, ai_test: () => "Ollama (gpt-oss:20b): bereit",
     items_of: () => [{ id: "i1", title: "Skript.pdf", section: null }, { id: "i2", title: "LA1 Blind-Doku.pdf", section: null }],
     make_cards: () => ({ count: 8, dropped: ["Karte ohne Quelle"], fixed: 2 }),
     make_sheet: () => ({ count: 6, dropped: [], fixed: 0 }),
