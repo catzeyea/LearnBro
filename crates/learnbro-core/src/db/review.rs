@@ -70,11 +70,11 @@ impl Db {
     }
 
     /// Fällige Karten eines Fachs (neue Karten ohne Zustand zählen als fällig),
-    /// älteste Fälligkeit zuerst. Veraltete (`stale`) Karten sind ausgenommen.
+    /// älteste Fälligkeit zuerst. Veraltete (`stale`) und als fehlerhaft gemeldete Karten sind ausgenommen.
     pub fn due_card_ids(&self, subject_id: &str, now: i64, limit: usize) -> Result<Vec<String>> {
         let mut stmt = self.conn.prepare(
             "SELECT c.id FROM cards c LEFT JOIN review_states s ON s.card_id = c.id
-             WHERE c.subject_id = ?1 AND c.stale = 0 AND COALESCE(s.due, 0) <= ?2
+             WHERE c.subject_id = ?1 AND c.stale = 0 AND c.status = 'ok' AND COALESCE(s.due, 0) <= ?2
              ORDER BY COALESCE(s.due, 0), c.created_at
              LIMIT ?3",
         )?;
