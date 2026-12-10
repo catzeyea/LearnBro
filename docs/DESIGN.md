@@ -181,3 +181,6 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 
 ## Oberflächen-Kern: Kennzahlen und Lernsitzung (#71, #72, #78, Stand Dez. 2026)
 `Db::subject_overviews` liefert je Fach Material, Textstücke, lernbare und fällige Karten, Lernzettel. `Db::study_streak` zählt heute gelernte Karten und die Serie aufeinanderfolgender Lerntage (Tage nach Ortszeit über `tz_offset_secs`, nichts Neues gespeichert, alles aus dem ReviewLog). `study::queue/answer/report_card` bündeln Fällige Karten mit Quellenangabe („Datei, S. 3“), Bewertung 1–4 (SM-2) und „Fehlerhaft“. Die App ruft nur diese Funktionen auf.
+
+## Import-Trockenlauf (#77, Stand Dez. 2026)
+`import::preview` listet eine Quelle und trennt „würde importiert“ von „übersprungen“ (Dateityp, Größe) samt Grund, ohne Download und ohne Datenbank. CLI: `learnbro import file <pfad> --subject X --dry-run`. Ordner werden schon rekursiv gelesen (versteckte Dateien und Symlinks ausgenommen). Die GUI nutzt dieselbe Vorschau vor dem Import.
