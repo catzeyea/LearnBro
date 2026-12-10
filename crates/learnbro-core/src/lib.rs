@@ -22,6 +22,7 @@ pub mod redact;
 pub mod scheduler;
 pub mod secret;
 pub mod sheet;
+pub mod study;
 pub mod transport;
 pub mod weakness;
 
