@@ -4,11 +4,11 @@ use super::*;
 use crate::ids;
 use crate::model::*;
 
-struct Fixture {
-    db: Db,
-    subject: Subject,
-    item: Item,
-    chunks: Vec<Chunk>,
+pub(super) struct Fixture {
+    pub(super) db: Db,
+    pub(super) subject: Subject,
+    pub(super) item: Item,
+    pub(super) chunks: Vec<Chunk>,
 }
 
 fn source() -> Source {
@@ -35,7 +35,7 @@ fn new_item(subject_id: &str, remote_id: &str, title: &str) -> NewItem {
     }
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let mut db = Db::open_in_memory().unwrap();
     db.upsert_source(&source()).unwrap();
     let subject = db.create_subject("LF7").unwrap();
