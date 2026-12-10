@@ -21,7 +21,7 @@ Die KI läuft wahlweise **lokal** (Ollama auf dem PC) oder über ein **KI-Abo/AP
 Der PC macht die schwere Arbeit und schickt ein **Lernpaket** aufs Handy, zuerst per USB (`adb push`), später per WLAN/Tailscale.
 
 ```
-Moodle-API / Datei-Import
+Moodle-API / Datei-Import 
         │
         ▼
    Importer ──► Parser (+OCR) ──► Wissensbasis (Chunks, Embeddings)
