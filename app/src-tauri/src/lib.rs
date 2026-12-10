@@ -2,6 +2,7 @@
 
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
 use learnbro_core::paths;
+use learnbro_core::study;
 use serde::Serialize;
 
 /// Fehler für das Frontend: nur Text, keine Geheimnisse.
@@ -92,6 +93,51 @@ fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
     home_of(&db, now_secs(), tz_offset_secs)
 }
 
+#[derive(Serialize)]
+struct StudyCardDto {
+    id: String,
+    front: String,
+    back: String,
+    sources: Vec<String>,
+}
+
+/// Fällige Karten eines Fachs, bis zu `limit` Stück.
+#[tauri::command]
+fn study_queue(subject_id: String, limit: usize) -> CmdResult<Vec<StudyCardDto>> {
+    let (db, _) = open_db()?;
+    queue_of(&db, &subject_id, now_secs(), limit)
+}
+
+fn queue_of(db: &Db, subject_id: &str, now: i64, limit: usize) -> CmdResult<Vec<StudyCardDto>> {
+    let cards =
+        study::queue(db, subject_id, now, limit.clamp(1, 200)).map_err(|e| e.to_string())?;
+    Ok(cards
+        .into_iter()
+        .map(|c| StudyCardDto {
+            id: c.id,
+            front: c.front,
+            back: c.back,
+            sources: c.sources,
+        })
+        .collect())
+}
+
+/// Bewertung 1–4 speichern (Nochmal, Schwer, Gut, Einfach).
+#[tauri::command]
+fn study_answer(card_id: String, button: u8) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::answer(&mut db, &card_id, button, now_secs())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Karte als fehlerhaft melden; sie wird nicht mehr abgefragt.
+#[tauri::command]
+fn study_report(card_id: String, reason: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::report_card(&mut db, &card_id, &reason).map_err(|e| e.to_string())
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -129,7 +175,14 @@ fn subjects_of(db: &Db) -> CmdResult<Vec<SubjectDto>> {
 
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![app_info, list_subjects, home])
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            list_subjects,
+            home,
+            study_queue,
+            study_answer,
+            study_report
+        ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");
 }
@@ -148,6 +201,12 @@ mod tests {
         let h = home_of(&db, 1000, 0).unwrap();
         assert_eq!(h.subjects.len(), 1);
         assert_eq!(h.streak_days, 0);
+    }
+
+    #[test]
+    fn empty_queue_for_unknown_subject() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(queue_of(&db, "gibt-es-nicht", 1000, 20).unwrap().is_empty());
     }
 
     #[test]

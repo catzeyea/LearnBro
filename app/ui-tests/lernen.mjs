@@ -1,0 +1,32 @@
+// Klickt eine Lernsitzung durch und prüft die Aufrufe an den Kern.
+import assert from "node:assert/strict";
+import { start } from "./harness.mjs";
+
+const out = process.argv[2] ?? "/tmp/shots";
+const t = await start();
+const page = await t.page();
+await page.goto(`${t.base}/#lernen`);
+await page.waitForSelector(".pick");
+await page.screenshot({ path: `${out}/lernen-auswahl.png` });
+await page.click(".pick >> nth=0");
+await page.waitForSelector("#reveal");
+await page.screenshot({ path: `${out}/lernen-frage.png` });
+await page.keyboard.press("Space");
+await page.waitForSelector(".rate .primary");
+await page.screenshot({ path: `${out}/lernen-antwort.png` });
+await page.keyboard.press("3");
+await page.waitForSelector("#reveal");
+await page.keyboard.press("Space");
+await page.click("text=Diese Karte ist fehlerhaft");
+await page.fill("#reason", "Antwort falsch");
+await page.click("text=Melden");
+await page.waitForSelector("text=Geschafft");
+await page.screenshot({ path: `${out}/lernen-fertig.png` });
+const calls = await page.evaluate(() => window.__CALLS.map(([c, a]) => [c, a]));
+const names = calls.map((c) => c[0]);
+assert.ok(names.includes("study_answer") && names.includes("study_report"));
+assert.deepEqual(calls.find((c) => c[0] === "study_answer")[1], { cardId: "c1", button: 3 });
+assert.deepEqual(calls.find((c) => c[0] === "study_report")[1], { cardId: "c2", reason: "Antwort falsch" });
+await t.close();
+assert.deepEqual(t.errors, []);
+console.log("Lernen-Ablauf ok");
