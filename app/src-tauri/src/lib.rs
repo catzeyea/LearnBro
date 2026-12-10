@@ -1,5 +1,6 @@
 //! Tauri-Oberfläche. Enthält keine Logik: alles läuft über `learnbro-core`.
 
+use learnbro_core::assistant;
 use learnbro_core::db::{suggest_next, Db, NextAction, SubjectOverview};
 use learnbro_core::import::{self, ImportOptions, LocalFileSource, Outcome};
 use learnbro_core::model::ItemKind;
@@ -367,6 +368,133 @@ async fn sheet_export(app: tauri::AppHandle, id: String) -> CmdResult<Option<Str
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct ChatSourceDto {
+    n: usize,
+    title: String,
+    pages: String,
+}
+
+#[derive(Serialize)]
+struct ChatAnswerDto {
+    text: String,
+    sources: Vec<ChatSourceDto>,
+    uncited: bool,
+}
+
+/// Frage an das Material eines Fachs. `history`: Paare aus (vom Nutzer?, Text).
+#[tauri::command]
+async fn chat_ask(
+    subject_id: String,
+    question: String,
+    history: Vec<(bool, String)>,
+) -> CmdResult<ChatAnswerDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let a = assistant::ask_subject(&dir, &subject_id, &question, &history)
+            .map_err(|e| e.to_string())?;
+        Ok(ChatAnswerDto {
+            text: a.text,
+            uncited: a.uncited,
+            sources: a
+                .sources
+                .into_iter()
+                .map(|s| ChatSourceDto {
+                    n: s.n,
+                    title: s.title,
+                    pages: s.pages,
+                })
+                .collect(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct ProviderDto {
+    id: &'static str,
+    label: &'static str,
+    active: bool,
+}
+
+#[derive(Serialize)]
+struct SubjectCloudDto {
+    id: String,
+    name: String,
+    cloud_allowed: bool,
+}
+
+#[derive(Serialize)]
+struct AiStatusDto {
+    providers: Vec<ProviderDto>,
+    ready: bool,
+    problem: Option<String>,
+    model: Option<String>,
+    local: Option<bool>,
+    embedder_ready: bool,
+    subjects: Vec<SubjectCloudDto>,
+    data_dir: String,
+}
+
+/// KI-Zustand für die Einstellungen.
+#[tauri::command]
+fn ai_status() -> CmdResult<AiStatusDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let s = assistant::ai_status(&dir).map_err(|e| e.to_string())?;
+    Ok(AiStatusDto {
+        providers: s
+            .providers
+            .into_iter()
+            .map(|p| ProviderDto {
+                id: p.id,
+                label: p.label,
+                active: p.active,
+            })
+            .collect(),
+        ready: s.ready,
+        problem: s.problem,
+        model: s.model,
+        local: s.local,
+        embedder_ready: s.embedder_ready,
+        subjects: s
+            .subjects
+            .into_iter()
+            .map(|c| SubjectCloudDto {
+                id: c.id,
+                name: c.name,
+                cloud_allowed: c.cloud_allowed,
+            })
+            .collect(),
+        data_dir: dir.display().to_string(),
+    })
+}
+
+/// Standard-KI wählen.
+#[tauri::command]
+fn ai_set_provider(id: String) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    assistant::set_provider(&dir, &id).map_err(|e| e.to_string())
+}
+
+/// Testfrage an die gewählte KI (ohne Material).
+#[tauri::command]
+async fn ai_test() -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        assistant::test_provider(&dir).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Cloud-KI für ein Fach erlauben oder verbieten.
+#[tauri::command]
+fn ai_set_cloud(subject_id: String, allowed: bool) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    assistant::set_cloud(&dir, &subject_id, allowed).map_err(|e| e.to_string())
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -417,7 +545,12 @@ pub fn run() {
             import_run,
             sheet_list,
             sheet_get,
-            sheet_export
+            sheet_export,
+            chat_ask,
+            ai_status,
+            ai_set_provider,
+            ai_test,
+            ai_set_cloud
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");

@@ -1,0 +1,280 @@
+//! KI-Funktionen für die Oberfläche (#75, #76): Fach-Chat, KI-Status und
+//! -Test, Cloud-Erlaubnis. Dünne Schicht über Konfiguration, Anbieter und RAG;
+//! die App braucht damit keine eigene Logik.
+
+use std::path::Path;
+
+use crate::db::Db;
+use crate::error::{Error, Result};
+use crate::llm::config::{AiConfig, ProviderChoice, Purpose};
+use crate::llm::usage::{Metered, UsageLog};
+use crate::llm::{ChatMessage, ChatRequest, Locality, Role};
+use crate::moodle::token_store::KeyringStore;
+use crate::{paths, rag};
+
+/// Höchstens so viele frühere Fragen/Antworten gehen mit.
+const HISTORY_TURNS: usize = 3;
+
+/// Eine zitierte Quelle einer Antwort.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatSource {
+    /// Nummer wie im Antworttext, z.B. `[2]`.
+    pub n: usize,
+    pub title: String,
+    /// z.B. „S. 3“, leer ohne Seiten.
+    pub pages: String,
+}
+
+/// Antwort des Fach-Chats.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatAnswer {
+    pub text: String,
+    pub sources: Vec<ChatSource>,
+    /// Es gab Material, aber die Antwort zitiert nichts: mit Vorsicht lesen.
+    pub uncited: bool,
+}
+
+/// Gesprächsverlauf: (ist_nutzer, Text), älteste zuerst.
+pub type History = [(bool, String)];
+
+fn to_messages(history: &History) -> Vec<ChatMessage> {
+    let keep = HISTORY_TURNS * 2;
+    let start = history.len().saturating_sub(keep);
+    history[start..]
+        .iter()
+        .map(|(user, text)| ChatMessage {
+            role: if *user { Role::User } else { Role::Assistant },
+            content: text.clone(),
+        })
+        .collect()
+}
+
+/// Beantwortet eine Frage mit dem Material eines Fachs. Berechnet fehlende
+/// Embeddings vorher nach (bei einem unveränderten Fach geht das schnell).
+pub fn ask_subject(
+    data_dir: &Path,
+    subject_id: &str,
+    question: &str,
+    history: &History,
+) -> Result<ChatAnswer> {
+    let question = question.trim();
+    if question.is_empty() {
+        return Err(Error::InvalidInput("Bitte eine Frage eingeben.".into()));
+    }
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let subject = db
+        .list_subjects()?
+        .into_iter()
+        .find(|s| s.id == subject_id)
+        .ok_or_else(|| Error::NotFound("Fach".into()))?;
+    let cfg = AiConfig::load(data_dir)?;
+    let embedder = cfg.embedder()?;
+    let log = UsageLog::new();
+    let choice = cfg.choice_for(Purpose::Chat, None);
+    let model = Metered::new(cfg.build(choice, &KeyringStore)?, choice.id(), "chat", &log);
+
+    rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+    let result = rag::ask(
+        &db,
+        &subject,
+        &embedder,
+        &model,
+        question,
+        &to_messages(history),
+        rag::DEFAULT_K,
+        &mut |_| {},
+    );
+    log.flush(&db)?;
+    let a = result?;
+    let sources = a
+        .cited
+        .iter()
+        .map(|n| {
+            let hit = &a.sources[n - 1];
+            ChatSource {
+                n: *n,
+                title: hit.item_title.clone(),
+                pages: rag::pages(hit),
+            }
+        })
+        .collect();
+    Ok(ChatAnswer {
+        uncited: a.cited.is_empty() && !a.sources.is_empty(),
+        text: a.text,
+        sources,
+    })
+}
+
+/// Eine Wahlmöglichkeit für den KI-Anbieter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderInfo {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub active: bool,
+}
+
+/// Fach mit Cloud-Erlaubnis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubjectCloud {
+    pub id: String,
+    pub name: String,
+    pub cloud_allowed: bool,
+}
+
+/// Zustand der KI-Einstellungen in Alltagssprache.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AiStatus {
+    pub providers: Vec<ProviderInfo>,
+    /// Aktiver Anbieter ist startklar (Modell gewählt, Key vorhanden).
+    pub ready: bool,
+    /// Wenn nicht startklar: was fehlt.
+    pub problem: Option<String>,
+    /// Anzeigename des Modells, wenn startklar.
+    pub model: Option<String>,
+    /// Daten bleiben auf dem Rechner (nur wenn startklar bekannt).
+    pub local: Option<bool>,
+    pub embedder_ready: bool,
+    pub subjects: Vec<SubjectCloud>,
+}
+
+const CHOICES: [ProviderChoice; 4] = [
+    ProviderChoice::Ollama,
+    ProviderChoice::Claude,
+    ProviderChoice::ClaudeCode,
+    ProviderChoice::OpenAi,
+];
+
+pub fn ai_status(data_dir: &Path) -> Result<AiStatus> {
+    let cfg = AiConfig::load(data_dir)?;
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let built = cfg.build(cfg.provider, &KeyringStore);
+    let (ready, problem, model, local) = match &built {
+        Ok(p) => (
+            true,
+            None,
+            Some(p.name()),
+            Some(p.locality() == Locality::Local),
+        ),
+        Err(e) => (false, Some(e.to_string()), None, None),
+    };
+    let mut subjects = Vec::new();
+    for s in db.list_subjects()? {
+        subjects.push(SubjectCloud {
+            cloud_allowed: db.cloud_ai_allowed(&s.id)?,
+            id: s.id,
+            name: s.name,
+        });
+    }
+    Ok(AiStatus {
+        providers: CHOICES
+            .iter()
+            .map(|c| ProviderInfo {
+                id: c.id(),
+                label: c.label(),
+                active: *c == cfg.provider,
+            })
+            .collect(),
+        ready,
+        problem,
+        model,
+        local,
+        embedder_ready: cfg.embedder().is_ok(),
+        subjects,
+    })
+}
+
+/// Wählt den Standard-Anbieter (`ollama`, `claude`, `claude-code`, `openai`).
+pub fn set_provider(data_dir: &Path, id: &str) -> Result<()> {
+    let choice = CHOICES
+        .iter()
+        .find(|c| c.id() == id)
+        .ok_or_else(|| Error::InvalidInput(format!("unbekannter Anbieter „{id}“")))?;
+    let mut cfg = AiConfig::load(data_dir)?;
+    cfg.provider = *choice;
+    cfg.save(data_dir)
+}
+
+/// Schickt eine winzige Testfrage an den aktiven Anbieter und gibt dessen Antwort zurück.
+/// Es gehen keine Daten aus dem Material mit.
+pub fn test_provider(data_dir: &Path) -> Result<String> {
+    let cfg = AiConfig::load(data_dir)?;
+    let p = cfg.build(cfg.provider, &KeyringStore)?;
+    let r = p.chat(&ChatRequest::simple("Antworte nur mit dem Wort: bereit"))?;
+    Ok(format!("{}: {}", p.name(), r.text.trim()))
+}
+
+/// Erlaubt oder verbietet Cloud-KI für ein Fach.
+pub fn set_cloud(data_dir: &Path, subject_id: &str, allowed: bool) -> Result<()> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    if !db.list_subjects()?.iter().any(|s| s.id == subject_id) {
+        return Err(Error::NotFound("Fach".into()));
+    }
+    db.set_cloud_ai(subject_id, allowed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir() -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("lb_assist_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn status_without_setup_says_what_is_missing() {
+        let dir = temp_dir();
+        let s = ai_status(&dir).unwrap();
+        assert!(!s.ready);
+        assert!(s.problem.is_some());
+        assert!(!s.embedder_ready);
+        assert_eq!(s.providers.iter().filter(|p| p.active).count(), 1);
+        assert_eq!(s.providers.len(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn provider_choice_is_saved_and_validated() {
+        let dir = temp_dir();
+        assert!(set_provider(&dir, "quatsch").is_err());
+        set_provider(&dir, "claude-code").unwrap();
+        let s = ai_status(&dir).unwrap();
+        assert!(s
+            .providers
+            .iter()
+            .any(|p| p.id == "claude-code" && p.active));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cloud_permission_roundtrip() {
+        let dir = temp_dir();
+        let db = Db::open(&paths::db_path(&dir)).unwrap();
+        let s = db.create_subject("Testfach").unwrap();
+        assert!(set_cloud(&dir, "gibt-es-nicht", true).is_err());
+        set_cloud(&dir, &s.id, true).unwrap();
+        assert!(ai_status(&dir).unwrap().subjects[0].cloud_allowed);
+        set_cloud(&dir, &s.id, false).unwrap();
+        assert!(!ai_status(&dir).unwrap().subjects[0].cloud_allowed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn chat_without_question_or_setup_fails_friendly() {
+        let dir = temp_dir();
+        assert!(ask_subject(&dir, "x", "  ", &[]).is_err());
+        let db = Db::open(&paths::db_path(&dir)).unwrap();
+        let s = db.create_subject("Testfach").unwrap();
+        let e = ask_subject(&dir, &s.id, "Was ist X?", &[]).unwrap_err();
+        assert!(e.to_string().contains("Embedding"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_is_trimmed() {
+        let h: Vec<(bool, String)> = (0..20).map(|i| (i % 2 == 0, format!("{i}"))).collect();
+        assert_eq!(to_messages(&h).len(), HISTORY_TURNS * 2);
+        assert_eq!(to_messages(&h).last().unwrap().content, "19");
+    }
+}
