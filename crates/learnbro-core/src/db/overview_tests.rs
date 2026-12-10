@@ -70,3 +70,23 @@ fn streak_uses_timezone_offset() {
     let s = f.db.study_streak(ts + 1800, 2 * 3600).unwrap();
     assert_eq!(s.today, 1);
 }
+
+#[test]
+fn material_rows_and_preview() {
+    let f = fixture();
+    let rows = f.db.material_rows(&f.subject.id).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title, "LA1 Blind-Doku.pdf");
+    assert_eq!(rows[0].status, "new");
+    assert!(rows[0].chunks >= 1);
+    let p = f.db.material_preview(&f.item.id, 20).unwrap();
+    assert!(p.starts_with("OPC UA"));
+    assert!(p.ends_with(" …"), "lange Texte werden gekürzt: {p}");
+    let full = f.db.material_preview(&f.item.id, 10_000).unwrap();
+    assert!(full.contains("Kommunikationsstandard"));
+    assert!(f
+        .db
+        .material_preview("itm_gibt_es_nicht", 100)
+        .unwrap()
+        .is_empty());
+}

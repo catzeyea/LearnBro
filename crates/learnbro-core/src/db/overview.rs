@@ -23,6 +23,22 @@ pub struct SubjectOverview {
     pub sheets: i64,
 }
 
+/// Eine Zeile der Material-Übersicht („Was hat LearnBro gelesen?“).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaterialRow {
+    pub id: String,
+    pub title: String,
+    pub section: Option<String>,
+    /// `file`, `assignment`, `link`, `text` oder `exam`.
+    pub kind: String,
+    /// `parsed`, `skipped`, `error` oder `new`.
+    pub status: String,
+    /// Grund bei `skipped` oder `error`.
+    pub reason: Option<String>,
+    /// Aktuelle Textstücke.
+    pub chunks: i64,
+}
+
 /// Lernstand über alle Fächer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudyStreak {
@@ -117,6 +133,55 @@ impl Db {
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(rows)
+    }
+
+    /// Alle Materialien eines Fachs mit Status und Anzahl Textstücke.
+    pub fn material_rows(&self, subject_id: &str) -> Result<Vec<MaterialRow>> {
+        let mut st = self.conn.prepare(
+            "SELECT i.id, i.title, i.section, i.kind, i.status, i.skip_reason,
+                    (SELECT COUNT(*) FROM chunks c WHERE c.item_id = i.id AND c.superseded = 0)
+             FROM items i WHERE i.subject_id = ?1
+             ORDER BY COALESCE(i.section, ''), i.title COLLATE NOCASE",
+        )?;
+        let rows = st
+            .query_map(params![subject_id], |r| {
+                Ok(MaterialRow {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    section: r.get(2)?,
+                    kind: r.get(3)?,
+                    status: r.get(4)?,
+                    reason: r.get(5)?,
+                    chunks: r.get(6)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// Anfang des gelesenen Texts eines Materials (höchstens `max_chars` Zeichen),
+    /// damit man die Textqualität prüfen kann. Leer, wenn nichts gelesen wurde.
+    pub fn material_preview(&self, item_id: &str, max_chars: usize) -> Result<String> {
+        let mut st = self.conn.prepare(
+            "SELECT text FROM chunks WHERE item_id = ?1 AND superseded = 0 ORDER BY ordinal",
+        )?;
+        let texts = st
+            .query_map(params![item_id], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let mut out = String::new();
+        for t in texts {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str(&t);
+            if out.chars().count() >= max_chars {
+                break;
+            }
+        }
+        if out.chars().count() > max_chars {
+            out = out.chars().take(max_chars).collect::<String>() + " …";
+        }
+        Ok(out)
     }
 
     /// Heute gelernte Karten und Lernserie. `tz_offset_secs` ist der Abstand

@@ -735,6 +735,83 @@ fn weak_topics(limit: usize) -> CmdResult<Vec<WeakDto>> {
     weak_of(&db, limit)
 }
 
+#[derive(Serialize)]
+struct MaterialDto {
+    id: String,
+    title: String,
+    section: Option<String>,
+    kind: String,
+    status: String,
+    reason: Option<String>,
+    chunks: i64,
+}
+
+/// Alle Materialien eines Fachs mit Status.
+#[tauri::command]
+fn material_list(subject_id: String) -> CmdResult<Vec<MaterialDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .material_rows(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|r| MaterialDto {
+            id: r.id,
+            title: r.title,
+            section: r.section,
+            kind: r.kind,
+            status: r.status,
+            reason: r.reason,
+            chunks: r.chunks,
+        })
+        .collect())
+}
+
+/// Anfang des gelesenen Texts eines Materials (zum Prüfen der Textqualität).
+#[tauri::command]
+fn material_preview(item_id: String) -> CmdResult<String> {
+    let (db, _) = open_db()?;
+    db.material_preview(&item_id, 3000)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct SyncDto {
+    new: Vec<String>,
+    changed: Vec<String>,
+    no_course: bool,
+}
+
+/// Gibt es in den Moodle-Kursen des Fachs Neues? Lädt nichts herunter.
+#[tauri::command]
+async fn moodle_check(subject_id: String) -> CmdResult<SyncDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let r =
+            moodle_session::check_subject_updates(&dir, &KeyringStore, &moodle_opts(), &subject_id)
+                .map_err(|e| e.to_string())?;
+        Ok(SyncDto {
+            new: r.new,
+            changed: r.changed,
+            no_course: r.no_course,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Neues und Geändertes aus den Moodle-Kursen des Fachs übernehmen.
+#[tauri::command]
+async fn moodle_update(subject_id: String) -> CmdResult<ImportResultDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let r = moodle_session::update_subject(&dir, &KeyringStore, &moodle_opts(), &subject_id)
+            .map_err(|e| e.to_string())?;
+        Ok(result_dto(r))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn open_db() -> CmdResult<(Db, std::path::PathBuf)> {
     let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
     let db = Db::open(&paths::db_path(&dir)).map_err(|e| e.to_string())?;
@@ -799,7 +876,11 @@ pub fn run() {
             moodle_logout,
             moodle_courses,
             moodle_import,
-            weak_topics
+            weak_topics,
+            material_list,
+            material_preview,
+            moodle_check,
+            moodle_update
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");

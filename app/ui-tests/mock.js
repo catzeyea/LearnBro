@@ -51,6 +51,12 @@
     moodle_courses: () => [{ id: 4052, name: "LF7", fullname: "Lernfeld 7 Netzwerke (Testdaten)" }, { id: 9, name: "WiSo", fullname: "WiSo" }],
     moodle_import: () => ({ ignored: [], entries: [{ title: "Folien.pdf", outcome: "new", detail: "12 Textstücke" }] }),
     weak_topics: () => (sc === "lernen" ? [{ subject_id: "s1", subject: "LF7 (Testdaten)", item_id: "i1", title: "Skript.pdf", reviews: 12, failures: 7, percent: 58 }] : []),
+    material_list: () => [
+      { id: "i1", title: "Skript.pdf", section: "Woche 1", kind: "file", status: "parsed", reason: null, chunks: 42 },
+      { id: "i2", title: "Setup.msi", section: null, kind: "file", status: "skipped", reason: "Dateityp .msi wird nicht importiert", chunks: 0 }],
+    material_preview: () => "Ein Lastenheft beschreibt die Anforderungen des Auftraggebers …",
+    moodle_check: () => ({ new: ["Neue Folien.pdf"], changed: ["Skript.pdf"], no_course: false }),
+    moodle_update: () => ({ ignored: [], entries: [{ title: "Neue Folien.pdf", outcome: "new", detail: "9 Textstücke" }] }),
     study_answer: () => null,
     study_report: () => null,
     ...(window.__HANDLERS || {}),

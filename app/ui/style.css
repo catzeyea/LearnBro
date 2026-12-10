@@ -127,3 +127,4 @@ details.more { margin-top: 20px; } details.more summary { cursor: pointer; margi
 .form input { color: var(--text); }
 li.course { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 ul.weak { list-style: none; padding: 0; display: grid; gap: 10px; margin: 0; } ul.weak li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; } .hint-card { margin-top: 16px; }
+.preview { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; max-height: 260px; overflow: auto; font-size: .9rem; } td button.link { color: var(--text); font: inherit; text-decoration: underline dotted; cursor: pointer; text-align: left; }

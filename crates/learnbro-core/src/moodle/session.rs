@@ -172,6 +172,86 @@ pub fn import_course(
     )
 }
 
+/// Was es in den Moodle-Kursen eines Fachs Neues gibt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncSummary {
+    /// Titel neuer Einträge.
+    pub new: Vec<String>,
+    /// Titel geänderter Einträge.
+    pub changed: Vec<String>,
+    /// Das Fach ist mit keinem Moodle-Kurs verknüpft.
+    pub no_course: bool,
+}
+
+/// Moodle-Kurse eines Fachs (IDs aus den Verknüpfungen).
+fn course_ids(db: &Db, subject_id: &str) -> Result<Vec<i64>> {
+    Ok(db
+        .subject_refs(subject_id)?
+        .into_iter()
+        .filter(|(src, _)| src.starts_with("src_moodle_"))
+        .filter_map(|(_, r)| r.parse().ok())
+        .collect())
+}
+
+/// Prüft, ob es in den Kursen des Fachs Neues gibt. Lädt nichts herunter, ändert nichts.
+pub fn check_subject_updates(
+    data_dir: &Path,
+    store: &dyn TokenStore,
+    opts: &ClientOptions,
+    subject_id: &str,
+) -> Result<SyncSummary> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let subject = db
+        .list_subjects()?
+        .into_iter()
+        .find(|s| s.id == subject_id)
+        .ok_or_else(|| Error::NotFound("Fach".into()))?;
+    let ids = course_ids(&db, subject_id)?;
+    if ids.is_empty() {
+        return Ok(SyncSummary {
+            new: Vec::new(),
+            changed: Vec::new(),
+            no_course: true,
+        });
+    }
+    let client = connect(data_dir, store, opts)?;
+    let mut out = SyncSummary {
+        new: Vec::new(),
+        changed: Vec::new(),
+        no_course: false,
+    };
+    for id in ids {
+        let src = MoodleSource::new(&client, id);
+        let r = import::sync::check_updates(&db, &src, &subject, &ImportOptions::default())?;
+        out.new.extend(r.new.into_iter().map(|c| c.title));
+        out.changed.extend(r.changed.into_iter().map(|c| c.title));
+    }
+    Ok(out)
+}
+
+/// Übernimmt Neues und Geändertes aller Kurse des Fachs.
+pub fn update_subject(
+    data_dir: &Path,
+    store: &dyn TokenStore,
+    opts: &ClientOptions,
+    subject_id: &str,
+) -> Result<ImportReport> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let subject = db
+        .list_subjects()?
+        .into_iter()
+        .find(|s| s.id == subject_id)
+        .ok_or_else(|| Error::NotFound("Fach".into()))?;
+    drop(db);
+    let mut all = ImportReport::default();
+    for id in course_ids(&Db::open(&paths::db_path(data_dir))?, subject_id)? {
+        let r = import_course(data_dir, store, opts, id, &subject.name)?;
+        all.entries.extend(r.entries);
+        all.ignored.extend(r.ignored);
+    }
+    Ok(all)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -263,6 +343,20 @@ mod tests {
         assert!(!status(&dir, &store).unwrap().logged_in);
         assert!(courses(&dir, &store, &opts()).is_err());
         assert!(import_course(&dir, &store, &opts(), 1, " ").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn subject_without_course_has_nothing_to_sync() {
+        let dir = temp_dir();
+        let db = Db::open(&paths::db_path(&dir)).unwrap();
+        let s = db.create_subject("Testfach").unwrap();
+        let store = MemoryTokenStore::default();
+        let r = check_subject_updates(&dir, &store, &opts(), &s.id).unwrap();
+        assert!(r.no_course && r.new.is_empty());
+        assert!(check_subject_updates(&dir, &store, &opts(), "nix").is_err());
+        let r = update_subject(&dir, &store, &opts(), &s.id).unwrap();
+        assert!(r.entries.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
