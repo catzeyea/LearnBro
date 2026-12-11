@@ -391,7 +391,11 @@ pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
         .questions
         .iter()
         .map(|q| (&q.subject_id, &q.source_chunk_ids))
-        .chain(pkg.cards.iter().map(|c| (&c.subject_id, &c.source_chunk_ids)))
+        .chain(
+            pkg.cards
+                .iter()
+                .map(|c| (&c.subject_id, &c.source_chunk_ids)),
+        )
         .chain(pkg.study_sheets.iter().flat_map(|s| {
             s.sections
                 .iter()
@@ -411,7 +415,10 @@ pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
     let mut groups: BTreeMap<(&str, &str), Vec<&PkgChunk>> = BTreeMap::new();
     for c in &pkg.chunks {
         let sid = chunk_subject[c.id.as_str()];
-        groups.entry((sid, c.item_title.as_str())).or_default().push(c);
+        groups
+            .entry((sid, c.item_title.as_str()))
+            .or_default()
+            .push(c);
     }
     let mut chunk_map: BTreeMap<String, String> = BTreeMap::new();
     for ((sid, title), chunks) in groups {
@@ -442,7 +449,8 @@ pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
         }
         db.set_item_status(&item.id, crate::model::ItemStatus::Parsed, None)?;
     }
-    let map_src = |ids: &[String]| -> Vec<String> { ids.iter().map(|i| chunk_map[i].clone()).collect() };
+    let map_src =
+        |ids: &[String]| -> Vec<String> { ids.iter().map(|i| chunk_map[i].clone()).collect() };
 
     // Aufgaben
     let mut qmap: BTreeMap<&str, crate::model::Question> = BTreeMap::new();
@@ -474,11 +482,19 @@ pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
         );
     }
     for e in &pkg.exams {
-        let questions: Vec<_> = e.question_ids.iter().map(|q| qmap[q.as_str()].clone()).collect();
+        let questions: Vec<_> = e
+            .question_ids
+            .iter()
+            .map(|q| qmap[q.as_str()].clone())
+            .collect();
         let exam = crate::model::Exam {
             id: crate::ids::new_id("exam"),
             title: e.title.clone(),
-            subject_ids: e.subject_ids.iter().map(|s| subj[s.as_str()].0.clone()).collect(),
+            subject_ids: e
+                .subject_ids
+                .iter()
+                .map(|s| subj[s.as_str()].0.clone())
+                .collect(),
             derived_from_item_id: None,
             time_limit_minutes: e.time_limit_minutes,
             question_ids: questions.iter().map(|q| q.id.clone()).collect(),

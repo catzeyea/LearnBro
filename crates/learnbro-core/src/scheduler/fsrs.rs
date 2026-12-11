@@ -14,8 +14,8 @@ use super::{Rating, ReviewState, Scheduler, DAY};
 use crate::error::{Error, Result};
 
 const W: [f64; 17] = [
-    0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461,
-    2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755,
+    0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072,
+    0.0793, 0.3246, 1.587, 0.2272, 2.8755,
 ];
 const DECAY: f64 = -0.5;
 const FACTOR: f64 = 19.0 / 81.0;
@@ -81,7 +81,10 @@ impl Fsrs {
             let hard = if rating == Rating::Hard { W[15] } else { 1.0 };
             let easy = if rating == Rating::Easy { W[16] } else { 1.0 };
             s * (1.0
-                + W[8].exp() * (11.0 - d) * s.powf(-W[9]) * (((1.0 - r) * W[10]).exp() - 1.0)
+                + W[8].exp()
+                    * (11.0 - d)
+                    * s.powf(-W[9])
+                    * (((1.0 - r) * W[10]).exp() - 1.0)
                     * hard
                     * easy)
         };
