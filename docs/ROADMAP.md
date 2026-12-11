@@ -16,4 +16,15 @@ Jeder Schritt ist ein Milestone auf GitHub. Gebaut wird mit Claude Code: eine Se
 | P9 | Lernpaket & Transport | `learnbro.package` v1, `adb push` |
 | A* | Android | LearnBroAndroid: Gerüst, Paket-Import, Lernen, UI |
 
+## A* – Lernen unterwegs (Issue #33, umzusetzen in `LearnBroAndroid`)
+
+Die Android-App liegt in einem eigenen Repo. Dieses Repo liefert nur das Lernpaket (`docs/learnbro-package.schema.json`) und die Regeln, die die App einhalten muss.
+
+- [ ] Karten-Session mit SM-2: gleiche Formeln wie `crates/learnbro-core/src/scheduler/sm2.rs`, damit Ergebnisse zum PC passen.
+- [ ] Aufgaben und Prüfungsmodus: Aufgaben und Prüfungen aus dem Paket, Rechenaufgaben mit denselben Toleranzen wie `exercise/`.
+- [ ] Lernzettel lesen: Abschnitte mit Quellenverweis anzeigen (siehe `docs/LERNZETTEL.md`).
+- [ ] UI nach LearnBro-Figma-Optik.
+
+Das Paket validiert die App streng, auch eindeutige IDs und Verweise (siehe DESIGN.md).
+
 Ideen ohne festen Zeitpunkt: Label `idee`.
