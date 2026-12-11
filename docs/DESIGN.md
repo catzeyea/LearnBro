@@ -23,7 +23,7 @@ Material aus Moodle (und manuell importierten Dateien, z.B. Teams-Exporte) holen
 - Teams: manueller Import (Datei/Teilen), kein Scraper.
 - Jeder Nutzer nutzt seinen eigenen Account, alle Daten lokal, kein zentraler Server.
 - Chat/RAG zunächst nur am PC.
-- Wiederholungsplaner: SM-2, FSRS später.
+- Wiederholungsplaner: SM-2 und FSRS (Variante 4.5, Standardgewichte, #28), austauschbar hinter `Scheduler`.
 - IHK-Prüfungen laden Nutzer selbst hoch (Zusatzfunktion).
 - Reihenfolge: Import → Fach-Chat (RAG) → Prüfungs-/Aufgaben-Generator → Active Recall.
 
@@ -173,11 +173,11 @@ Datei per `adb push`. Manifest `{"format":"learnbro.package","version":1,...}`. 
 - Dateinamen sind auf `A–Z a–z 0–9 . _ -` beschränkt, weil sie in einem Shell-Befehl auf dem Handy landen.
 
 ## Wiederholungsplaner (#26, Stand Dez. 2026)
-- Trait `Scheduler` (`scheduler/mod.rs`): `id`, `new_state`, `review`. Der Zustand liegt als JSON in `review_states.algo_state`, der Verfahrensname in `review_states.algo`. FSRS (#28) kommt als weitere Implementierung dazu.
+- Trait `Scheduler` (`scheduler/mod.rs`): `id`, `new_state`, `review`. Der Zustand liegt als JSON in `review_states.algo_state`, der Verfahrensname in `review_states.algo`. `Fsrs` (#28, `scheduler/fsrs.rs`) ist als zweite Implementierung vorhanden: FSRS 4.5 mit Standardgewichten, noch nicht auf eigene ReviewLog-Daten trainiert. Die Oberfläche nutzt weiterhin SM-2; ob und wie man umschaltet, ist offen.
 - `Sm2` nach https://super-memory.com/english/ol/sm2.htm: Intervalle 1, 6, dann `Intervall × EF` (gerundet); EF startet bei 2,5, nie unter 1,3; bei Qualität < 3 Neubeginn mit 1 Tag und unverändertem EF.
 - Bewertung `Rating` = Again/Hard/Good/Easy, gespeichert als SM-2-Qualität 1/3/4/5 im ReviewLog.
 - `Db::review_card` speichert Zustand und ReviewLog in einer Transaktion, `Db::due_card_ids` liefert fällige Karten (neue gelten als fällig, veraltete nicht). Wechselt der Algorithmus, startet die Karte neu.
-- Noch keine CLI: Karten entstehen erst mit #25, danach kommt `learnbro review`.
+- Karten gibt es seit #25 (`card new|list`). Eine eigene CLI-Sitzung `learnbro review` gibt es noch nicht; gelernt wird in der Oberfläche (Lernen, #72).
 
 ## Oberflächen-Kern: Kennzahlen und Lernsitzung (#71, #72, #78, Stand Dez. 2026)
 `Db::subject_overviews` liefert je Fach Material, Textstücke, lernbare und fällige Karten, Lernzettel. `Db::study_streak` zählt heute gelernte Karten und die Serie aufeinanderfolgender Lerntage (Tage nach Ortszeit über `tz_offset_secs`, nichts Neues gespeichert, alles aus dem ReviewLog). `study::queue/answer/report_card` bündeln Fällige Karten mit Quellenangabe („Datei, S. 3“), Bewertung 1–4 (SM-2) und „Fehlerhaft“. Die App ruft nur diese Funktionen auf.
@@ -192,6 +192,12 @@ Erzeugen (#84): `assistant::make_cards` und `make_sheet` (Fach, Material oder Th
 
 Material-Übersicht und Abgleich: `Db::material_rows/material_preview` zeigen je Fach, was gelesen wurde (Status, Grund, Textstücke, Textanfang zum Prüfen der Qualität). `moodle::session::check_subject_updates` vergleicht nur die Auflistung (kein Download), `update_subject` übernimmt Neues. Startseite: `weak_topics` aus der Schwachstellen-Analyse (#27) mit „Lernzettel dazu“ (Cheat-Sheet zum betroffenen Material).
 
-Prüfung üben (#87): `examgen::session` liefert Aufgaben ohne Lösung (`load`), danach je Aufgabe Lösung, Quelle und bei Multiple Choice die Punkte (`solution`), am Ende Prozent und Note (`result`, üblicher IHK-Schlüssel, eine Annahme). Freitext bewertet man selbst (falsch, teilweise, richtig). Zeitlimit wie in der Vorlage, nach Ablauf endet die Prüfung. Das Ergebnis wird nicht gespeichert. Das Erzeugen von Übungsblättern und Prüfungen aus der Vorlage bleibt vorerst im Terminal.
+Prüfung üben (#87): `examgen::session` liefert Aufgaben ohne Lösung (`load`), danach je Aufgabe Lösung, Quelle und bei Multiple Choice die Punkte (`solution`), am Ende Prozent und Note (`result`, üblicher IHK-Schlüssel, eine Annahme). Freitext bewertet man selbst (falsch, teilweise, richtig). Zeitlimit wie in der Vorlage, nach Ablauf endet die Prüfung. Das Ergebnis wird nicht gespeichert. Das Erzeugen von Übungsblättern und Prüfungen aus der Vorlage (`exam new`, `task new`) bleibt vorerst im Terminal.
 
-KI einrichten in der Oberfläche: `ai_setup` (Ollama: Hardware, Modelle, empfohlenes Modell, Download mit Fortschritt als Ereignis `pull-progress`, Chat- und Suchmodell wählen; Claude: Key bei Anthropic prüfen, dann nur in den Schlüsselbund). Modellnamen für den Download werden auf erlaubte Zeichen geprüft. Claude Code (Abo) und OpenAI-kompatibel werden vorerst im Terminal eingerichtet.
+KI einrichten in der Oberfläche: `ai_setup` (Ollama: Hardware, Modelle, empfohlenes Modell, Download mit Fortschritt als Ereignis `pull-progress`, Chat- und Suchmodell wählen; Claude: Key bei Anthropic prüfen, dann nur in den Schlüsselbund). Modellnamen für den Download werden auf erlaubte Zeichen geprüft. Claude Code (Abo, #101) und OpenAI-kompatible Anbieter (#102) lassen sich ebenfalls dort einrichten.
+
+Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange Aktionen (#99, `progress.js`), Anzeige der aktiven KI und des Modells samt Cloud-Freigabe (#100, `ai-info.js`), Vorab-Schätzung vor dem Erzeugen (#107, `estimate.js`), Karten mit Anzahl, Schwierigkeit, Kartentyp und mehreren Materialien (#98), Ergebnisansicht mit Verwerfen und Rückgängig (#106, `ergebnis.js`), Einstellungen in Tabs mit Anbieter-Vergleich, Verbrauch und Konten (#103), Einleitungen und Tooltips auf allen Seiten (#104) sowie Ersteinrichtung mit Startliste, Rundgang und Hilfeseite (#105, `tour.js`, `views/hilfe.js`). Je Funktion gibt es einen Ablauf in `app/ui-tests/`.
+
+## OCR und Android (Stand Dez. 2026)
+- OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
+- Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
