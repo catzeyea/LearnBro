@@ -1,6 +1,7 @@
 // Gemeinsames Panel: Karten oder Lernzettel aus dem Material erzeugen.
 import { call, friendly } from "./api.js";
 import { h, plural } from "./dom.js";
+import { fmtElapsed, listen, progress } from "./progress.js";
 
 const STEPS = { draft: "Entwurf schreiben", critique: "Gegen die Quellen prüfen", revise: "Überarbeiten" };
 const STYLES = [["standard", "Lernzettel (Standard)"], ["cheatsheet", "Cheat-Sheet (1 Seite)"], ["glossary", "Glossar"],
@@ -40,16 +41,10 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
     const value = mode.value === "item" ? item.value : mode.value === "topic" ? topic.value : "";
     if (mode.value === "item" && !value) { out.replaceChildren(h("p", { class: "error" }, "Dieses Fach hat kein lesbares Material.")); return; }
     go.disabled = true;
-    const list = h("ol", { class: "gensteps" }, Object.entries(STEPS).map(([k, l]) => h("li", { "data-step": k }, l)));
-    out.replaceChildren(h("p", { class: "hint" }, "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen."), list);
-    const mark = (k) => {
-      let seen = true;
-      for (const li of list.children) {
-        if (li.dataset.step === k) { li.className = "now"; seen = false; } else li.className = seen ? "done" : "";
-      }
-    };
-    let unlisten;
-    try { unlisten = await window.__TAURI__?.event?.listen("gen-step", (e) => mark(e.payload)); } catch { /* ohne Fortschritt */ }
+    const p = progress({ title: kind === "cards" ? "Karten werden erzeugt …" : "Lernzettel wird erzeugt …", steps: Object.entries(STEPS),
+      note: "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen." });
+    out.replaceChildren(p.el);
+    const unlisten = await listen("gen-step", (k) => p.step(k));
     try {
       const args = { subjectId: subj.value, kind: mode.value, value };
       const made = kind === "cards"
@@ -58,15 +53,17 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
       out.replaceChildren(h("p", { class: "ok" }, kind === "cards"
         ? `✓ ${plural(made.count, "Karte", "Karten")} erzeugt, jede mit Quelle.`
         : `✓ Lernzettel mit ${plural(made.count, "Abschnitt", "Abschnitten")} erzeugt.`),
+        h("p", { class: "hint" }, `Dauer: ${fmtElapsed(p.stop())}`),
         made.fixed > 0 && h("p", { class: "hint" }, `${plural(made.fixed, "Fehler wurde", "Fehler wurden")} beim Prüfen gefunden und korrigiert.`),
         made.dropped.length > 0 && h("p", { class: "hint" }, `Verworfen (keine gültige Quelle): ${made.dropped.length}`));
       onDone?.(made);
     } catch (e) {
+      p.stop();
       const msg = friendly(e);
       out.replaceChildren(h("p", { class: "error", role: "alert" }, msg),
         /Modell|Key|Anbieter|Ollama|Verbindung|Embedding|Cloud/i.test(msg) && nav && h("button", { onclick: () => nav.go("einstellungen") }, "KI-Einstellungen öffnen"));
     }
-    unlisten?.();
+    unlisten();
     go.disabled = false;
   });
 

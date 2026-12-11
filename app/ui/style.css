@@ -138,3 +138,8 @@ section.card textarea { width: 100%; font: inherit; padding: 10px 12px; border: 
 .setup { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; } .setup h3 { margin: 12px 0 6px; font-size: 1rem; }
 .num-in { width: 6em; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); } .goal { margin-top: 12px; } .goal progress { width: 100%; margin-top: 8px; } .goal .row { justify-content: space-between; }
 ul.cardlist { list-style: none; padding: 0; display: grid; gap: 10px; } ul.cardlist li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; } ul.cardlist li.flagged { border-color: var(--bad); }
+
+.busy { margin: 12px 0; } .busy-head { display: flex; align-items: center; gap: 10px; } .busy .elapsed { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--line); border-right-color: var(--accent); } }

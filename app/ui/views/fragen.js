@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { h } from "../dom.js";
+import { progress } from "../progress.js";
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Fragen stellen"),
@@ -28,15 +29,16 @@ export async function render(root, nav) {
     if (!q || busy) return;
     busy = true; send.disabled = true; input.value = "";
     log.append(h("div", { class: "msg me" }, q));
-    const wait = h("div", { class: "msg bot wait" }, "Ich suche im Material … (die erste Frage dauert etwas länger)");
+    const p = progress({ title: "Ich suche im Material und schreibe die Antwort …", note: "Die erste Frage dauert etwas länger, weil das Material erst durchsucht wird." });
+    const wait = h("div", { class: "msg bot wait" }, p.el);
     log.append(wait);
     wait.scrollIntoView?.({ block: "nearest" });
     try {
       const a = await call("chat_ask", { subjectId: select.value, question: q, history });
       history.push([true, q], [false, a.text]);
-      wait.replaceWith(answer(a));
+      p.stop(); wait.replaceWith(answer(a));
     } catch (e) {
-      wait.replaceWith(problem(e, nav));
+      p.stop(); wait.replaceWith(problem(e, nav));
     }
     busy = false; send.disabled = false; input.focus();
     log.lastElementChild?.scrollIntoView?.({ block: "nearest" });

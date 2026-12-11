@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { h, plural, toast } from "../dom.js";
+import { progress } from "../progress.js";
 
 const OUTCOME = {
   new: ["neu", "good"], changed: ["aktualisiert", "good"], unchanged: ["schon vorhanden", "muted"],
@@ -84,8 +85,9 @@ export async function render(root, nav) {
         if (r.new.length + r.changed.length === 0) { sync.replaceChildren(h("p", { class: "ok" }, "✓ Alles aktuell, es gibt nichts Neues.")); return; }
         const take = h("button", { class: "primary", onclick: async () => {
           take.disabled = true; take.textContent = "Übernehme …";
-          try { const u = await call("moodle_update", { subjectId: select.value }); stage.replaceChildren(result(u, select.selectedOptions[0].text)); sync.replaceChildren(); load(); }
-          catch (e) { sync.replaceChildren(err(e)); }
+          const pr = progress({ title: "Lade neue und geänderte Dateien …" }); stage.replaceChildren(pr.el);
+          try { const u = await call("moodle_update", { subjectId: select.value }); pr.stop(); stage.replaceChildren(result(u, select.selectedOptions[0].text)); sync.replaceChildren(); load(); }
+          catch (e) { pr.stop(); sync.replaceChildren(err(e)); }
         } }, "Jetzt übernehmen");
         sync.replaceChildren(h("p", {}, `${plural(r.new.length, "neue Datei", "neue Dateien")}, ${plural(r.changed.length, "geänderte Datei", "geänderte Dateien")}:`),
           h("ul", {}, [...r.new.map((t) => h("li", {}, "neu: ", t)), ...r.changed.map((t) => h("li", {}, "geändert: ", t))]), take);
@@ -116,13 +118,16 @@ export async function render(root, nav) {
 
   async function importCourse(c, btn) {
     const subject = c.name; // Kurzname des Kurses wird das Fach (gleicher Name = gleiches Fach)
-    btn.disabled = true; btn.textContent = "Importiere … (lädt Dateien)";
+    btn.disabled = true; btn.textContent = "Importiere …";
+    const pr = progress({ title: `Kurs „${c.name}“ wird importiert …`, note: "Dateien werden von Moodle geladen und gelesen. Das kann einige Minuten dauern." });
+    stage.replaceChildren(pr.el);
     try {
       const r = await call("moodle_import", { courseId: c.id, subject });
+      pr.stop();
       stage.replaceChildren(result(r, subject));
       stage.scrollIntoView?.({ block: "nearest" });
       subjects = await call("list_subjects");
-    } catch (e) { stage.replaceChildren(err(e)); }
+    } catch (e) { pr.stop(); stage.replaceChildren(err(e)); }
     btn.disabled = false; btn.textContent = "Importieren";
   }
 
@@ -172,11 +177,14 @@ export async function render(root, nav) {
     async function run() {
       const subject = select.value || newName.value.trim();
       if (!subject) { newName.focus(); newName.classList.add("invalid"); return; }
-      go.disabled = true; go.textContent = "Importiere … das kann bei großen PDFs etwas dauern";
+      go.disabled = true;
+      const pr = progress({ title: "Importiere Dateien …", note: "Das kann bei großen PDFs etwas dauern." });
+      stage.replaceChildren(pr.el);
       try {
         const r = await call("import_run", { path, subject, exam: exam.checked });
-        stage.replaceChildren(result(r, subject));
-      } catch (e) { stage.replaceChildren(err(e)); }
+        pr.stop(); stage.replaceChildren(result(r, subject));
+      } catch (e) { pr.stop(); stage.replaceChildren(err(e)); }
+      go.disabled = false;
     }
     return h("section", { class: "card" },
       h("h2", {}, "Vorschau"),
