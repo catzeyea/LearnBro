@@ -14,6 +14,7 @@
 pub mod chunk;
 pub mod docx;
 pub mod html;
+pub mod ocr;
 pub mod pdf;
 pub mod text;
 
