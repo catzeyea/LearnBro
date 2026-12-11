@@ -574,10 +574,43 @@ fn items_of(subject_id: String) -> CmdResult<Vec<ItemDto>> {
 }
 
 #[derive(Serialize)]
+struct RunUsageDto {
+    calls: usize,
+    input_tokens: u64,
+    output_tokens: u64,
+    cloud: bool,
+    /// Kosten laut eigener Preistabelle und Währung.
+    cost: Option<(f64, String)>,
+    unpriced: bool,
+}
+
+#[derive(Serialize)]
 struct MadeDto {
     count: usize,
     dropped: Vec<String>,
     fixed: usize,
+    /// Neue Karten-IDs bzw. die ID des neuen Lernzettels.
+    ids: Vec<String>,
+    model: String,
+    usage: RunUsageDto,
+}
+
+fn made_dto(m: assistant::Made) -> MadeDto {
+    MadeDto {
+        count: m.count,
+        dropped: m.dropped,
+        fixed: m.fixed,
+        ids: m.ids,
+        model: m.model,
+        usage: RunUsageDto {
+            calls: m.usage.calls,
+            input_tokens: m.usage.input_tokens,
+            output_tokens: m.usage.output_tokens,
+            cloud: m.usage.cloud,
+            cost: m.usage.cost,
+            unpriced: m.usage.unpriced,
+        },
+    }
 }
 
 /// `kind`: `subject`, `item`, `items` oder `topic`; `value`: Material-ID bzw. Thema,
@@ -689,11 +722,7 @@ async fn make_cards(
             let _ = app.emit("gen-step", step);
         })
         .map_err(|e| e.to_string())?;
-        Ok(MadeDto {
-            count: made.count,
-            dropped: made.dropped,
-            fixed: made.fixed,
-        })
+        Ok(made_dto(made))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -730,11 +759,7 @@ async fn make_sheet(
             },
         )
         .map_err(|e| e.to_string())?;
-        Ok(MadeDto {
-            count: made.count,
-            dropped: made.dropped,
-            fixed: made.fixed,
-        })
+        Ok(made_dto(made))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1220,6 +1245,37 @@ fn cards_list(subject_id: String) -> CmdResult<Vec<BrowseCardDto>> {
         .collect())
 }
 
+/// Karten mit diesen IDs (z.B. frisch erzeugte) samt Quellen.
+#[tauri::command]
+fn cards_by_ids(ids: Vec<String>) -> CmdResult<Vec<BrowseCardDto>> {
+    let (db, _) = open_db()?;
+    Ok(study::cards_by_ids(&db, &ids)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|c| BrowseCardDto {
+            id: c.id,
+            front: c.front,
+            back: c.back,
+            sources: c.sources,
+            flagged: c.flagged,
+        })
+        .collect())
+}
+
+/// Noch nicht gelernte Karten verwerfen. Gibt die Zahl gelöschter Karten zurück.
+#[tauri::command]
+fn cards_discard(ids: Vec<String>) -> CmdResult<usize> {
+    let (mut db, _) = open_db()?;
+    study::discard_cards(&mut db, &ids).map_err(|e| e.to_string())
+}
+
+/// Frisch erzeugten Lernzettel verwerfen.
+#[tauri::command]
+fn sheet_discard(id: String) -> CmdResult<()> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    assistant::discard_sheet(&dir, &id).map_err(|e| e.to_string())
+}
+
 /// Meldung einer Karte zurücknehmen.
 #[tauri::command]
 fn cards_restore(card_id: String) -> CmdResult<()> {
@@ -1311,7 +1367,10 @@ pub fn run() {
             settings_get_goal,
             settings_set_goal,
             cards_list,
-            cards_restore
+            cards_restore,
+            cards_by_ids,
+            cards_discard,
+            sheet_discard
         ])
         .run(tauri::generate_context!())
         .expect("LearnBro-App konnte nicht starten");

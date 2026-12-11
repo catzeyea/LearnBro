@@ -31,7 +31,7 @@ await page.selectOption("#gen-ai", "claude");
 await page.waitForSelector("text=nur für diesen Lauf gewählt");
 await page.screenshot({ path: `${out}/karten-optionen.png` });
 await page.click("button.primary:has-text('Karten erzeugen')");
-await page.waitForSelector("text=8 Karten erzeugt");
+await page.waitForSelector("text=3 Karten erzeugt");
 let calls = await page.evaluate(() => window.__CALLS);
 assert.deepEqual(calls.find((c) => c[0] === "make_cards")[1],
   { subjectId: "s1", kind: "items", value: "", items: ["i1", "i2"], ai: "claude", count: 30, difficulty: "exam", cardType: "cloze" });

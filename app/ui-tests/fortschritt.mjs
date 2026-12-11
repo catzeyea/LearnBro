@@ -7,7 +7,7 @@ const t = await start();
 const slow = `window.__HANDLERS = {
   home: () => ({ subjects: [{ id: "s1", name: "LF7 (Testdaten)", items: 3, chunks: 50, cards: 0, due: 0, sheets: 0 }], today: 0, streak_days: 0, next_action: "make_cards", next_subject: "LF7 (Testdaten)", next_subject_id: "s1", next_count: 50 }),
   sheet_list: () => [],
-  make_cards: () => new Promise((ok) => setTimeout(() => ok({ count: 8, dropped: [], fixed: 0 }), 1500)),
+  make_cards: () => new Promise((ok) => setTimeout(() => ok({ count: 3, dropped: [], fixed: 0, ids: ["n1"], model: "Ollama (gpt-oss:20b)", usage: { calls: 3, input_tokens: 1, output_tokens: 1, cloud: false, cost: null, unpriced: false } }), 1500)),
   chat_ask: () => new Promise((ok) => setTimeout(() => ok({ text: "Antwort [1]", sources: [{ n: 1, title: "Skript.pdf", pages: "S. 7" }], uncited: false }), 1200)),
   ai_test: () => new Promise((_, no) => setTimeout(() => no("Ollama nicht erreichbar"), 600)),
 };`;
@@ -20,8 +20,8 @@ assert.match(await page.textContent(".busy"), /Karten werden erzeugt/);
 assert.equal(await page.isDisabled("button.primary:has-text('Karten erzeugen')"), true);
 await page.waitForFunction(() => /[1-9] s/.test(document.querySelector(".busy .elapsed")?.textContent ?? ""));
 await page.screenshot({ path: `${out}/fortschritt-karten.png` });
-await page.waitForSelector("text=8 Karten erzeugt");
-assert.match(await page.textContent("section.gen"), /Dauer: \d+ s/);
+await page.waitForSelector("text=3 Karten erzeugt");
+assert.match(await page.textContent("section.gen"), /Dauer \d+ s/);
 assert.equal(await page.locator(".busy").count(), 0);
 
 await page.waitForTimeout(1600); // die Lernen-Ansicht lädt 1,2 s nach dem Erzeugen neu

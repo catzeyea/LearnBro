@@ -155,3 +155,5 @@ ul.cardlist { list-style: none; padding: 0; display: grid; gap: 10px; } ul.cardl
 .form.grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; } .field { display: grid; gap: 4px; font-size: .9rem; } .field .lbl { font-weight: 600; color: var(--text); }
 .field select, .field input[type="text"] { min-width: 0; width: 100%; } .field .num-in { width: 100%; }
 .itemsbox { grid-column: 1 / -1; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; } .itemsbox label.check { margin-top: 6px; }
+button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+ul.newcards li { display: grid; gap: 4px; } .result-view > * + * { margin-top: 8px; }

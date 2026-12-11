@@ -1,9 +1,10 @@
 // Gemeinsames Panel: Karten oder Lernzettel aus dem Material erzeugen.
 import { call, friendly } from "./api.js";
-import { h, plural } from "./dom.js";
-import { fmtElapsed, listen, progress } from "./progress.js";
+import { h } from "./dom.js";
+import { listen, progress } from "./progress.js";
 import { aiLine } from "./ai-info.js";
 import { estimateBox, rememberDuration } from "./estimate.js";
+import { resultView } from "./ergebnis.js";
 
 const STEPS = { draft: "Entwurf schreiben", critique: "Gegen die Quellen prüfen", revise: "Überarbeiten" };
 const STYLES = [["standard", "Lernzettel (Standard)"], ["cheatsheet", "Cheat-Sheet (1 Seite)"], ["glossary", "Glossar"],
@@ -120,12 +121,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
         ? await call("make_cards", { ...args, count: n, difficulty: difficulty.value, cardType: cardType.value })
         : await call("make_sheet", { ...args, style: style.value, length: length.value });
       took = p.stop();
-      out.replaceChildren(h("p", { class: "ok" }, cards
-        ? `✓ ${plural(made.count, "Karte", "Karten")} erzeugt, jede mit Quelle.`
-        : `✓ Lernzettel mit ${plural(made.count, "Abschnitt", "Abschnitten")} erzeugt.`),
-        h("p", { class: "hint" }, `Dauer: ${fmtElapsed(took)}`),
-        made.fixed > 0 && h("p", { class: "hint" }, `${plural(made.fixed, "Fehler wurde", "Fehler wurden")} beim Prüfen gefunden und korrigiert.`),
-        made.dropped.length > 0 && h("p", { class: "hint" }, `Verworfen (keine gültige Quelle): ${made.dropped.length}`));
+      out.replaceChildren(resultView({ kind, made, took, subjectId: subj.value, nav }));
       rememberDuration(purpose, aiName, took);
       onDone?.(made);
     } catch (e) {

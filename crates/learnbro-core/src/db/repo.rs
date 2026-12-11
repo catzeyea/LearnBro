@@ -631,6 +631,31 @@ impl Db {
         Ok(())
     }
 
+    /// Löscht Karten, die noch nie gelernt wurden (kein Eintrag im Lernprotokoll).
+    /// Quellen, Meldungen und Lernstand gehen per Kaskade mit. Gibt die Zahl gelöschter Karten zurück;
+    /// gelernte Karten bleiben stehen.
+    pub fn delete_unreviewed_cards(&mut self, ids: &[String]) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let mut n = 0;
+        for id in ids {
+            n += tx.execute(
+                "DELETE FROM cards WHERE id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM review_logs WHERE card_id = ?1)",
+                [id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
+    /// Löscht einen Lernzettel samt Abschnitten und Quellen.
+    pub fn delete_study_sheet(&self, id: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM study_sheets WHERE id = ?1", [id])?
+            > 0)
+    }
+
     /// Lädt eine Karte samt Quellen.
     pub fn get_card(&self, id: &str) -> Result<Option<Card>> {
         let c = self
