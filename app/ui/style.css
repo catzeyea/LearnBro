@@ -167,3 +167,9 @@ ul.newcards li { display: grid; gap: 4px; } .result-view > * + * { margin-top: 8
 .prov.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; } .prov h3 { margin: 0; font-size: 1rem; } .prov ul { margin: 0; padding-left: 18px; font-size: .86rem; color: var(--muted); } .prov .row { margin-top: 4px; }
 table.usage { width: 100%; border-collapse: collapse; font-size: .9rem; } table.usage th, table.usage td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); } table.usage td.n { text-align: right; font-variant-numeric: tabular-nums; }
 table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+
+.tour { position: fixed; left: 230px; bottom: 24px; width: min(340px, calc(100vw - 32px)); z-index: 50; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.tour h2 { margin: 4px 0; }
+#navlist a.tour-on { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.faq summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 700px) { .tour { left: 16px; } }

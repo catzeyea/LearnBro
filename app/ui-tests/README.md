@@ -24,3 +24,5 @@ end
 - `beschriftungen.mjs`: Einleitungen, Tooltips, Fehler mit Erklärung und Knopf
 - `sauber.mjs`: jede Seite in jedem Zustand, sucht „false“, „undefined“, „null“, „[object“ im Text
 - die übrigen: je ein Ablauf (Lernen, Material, Lernzettel, Fragen/Einstellungen, Erzeugen, Moodle, Material-Übersicht, Startseite, Prüfung, KI einrichten, Tagesziel)
+
+- `ersteinrichtung.mjs`: Startliste „Erste Schritte“ mit Hardwarefrage (lokal/Cloud), Ausblenden, Hilfeseite mit FAQ, Rundgang per Tastatur (Weiter/Zurück/Esc).

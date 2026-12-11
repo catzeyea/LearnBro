@@ -48,7 +48,7 @@ export async function render(root, nav) {
 function kiTab(st, reload, nav) {
   const box = h("div", {});
   const active = st.providers.find((p) => p.active)?.id;
-  let editing = active;
+  let editing = PROVIDER[nav?.arg] ? nav.arg : active;
   const result = h("div", { class: "hint", "aria-live": "polite" });
   const setup = h("div", { class: "setup" });
   const drawSetup = () => {
