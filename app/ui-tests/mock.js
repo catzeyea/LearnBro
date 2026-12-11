@@ -48,6 +48,8 @@
       }), data_dir: "/home/test/.local/share/learnbro" }),
     ai_set_provider: (a) => { window.__PROV = a.id; }, ai_set_cloud: (a) => { (window.__CLOUD_OK = window.__CLOUD_OK || {})[a.subjectId] = a.allowed; return null; }, ai_test: () => "Ollama (gpt-oss:20b): bereit",
     items_of: () => [{ id: "i1", title: "Skript.pdf", section: null }, { id: "i2", title: "LA1 Blind-Doku.pdf", section: null }],
+    estimate_run: (a) => (window.__EST ? window.__EST(a) : { chunks: 42, chars: 9800, approx_tokens: 2450, calls_min: 2, calls_max: 3, approximate: a.kind === "topic",
+      blocker: null, model: "Ollama (gpt-oss:20b)", local: true, ready: true, problem: null, cloud_allowed: false, input_cost: null }),
     make_cards: () => ({ count: 8, dropped: ["Karte ohne Quelle"], fixed: 2 }),
     make_sheet: () => ({ count: 6, dropped: [], fixed: 0 }),
     moodle_status: () => (window.__MOODLE_IN ? { logged_in: true, base_url: "https://moodle.test/", username: "alek" } : { logged_in: false, base_url: "https://moodle.test/", username: "" }),

@@ -583,6 +583,56 @@ fn source_of(kind: &str, value: &str) -> CmdResult<assistant::Source> {
     }
 }
 
+#[derive(Serialize)]
+struct EstimateDto {
+    chunks: usize,
+    chars: usize,
+    approx_tokens: usize,
+    calls_min: usize,
+    calls_max: usize,
+    approximate: bool,
+    blocker: Option<String>,
+    model: Option<String>,
+    local: Option<bool>,
+    ready: bool,
+    problem: Option<String>,
+    cloud_allowed: bool,
+    /// Eingabekosten (von, bis) und Währung aus der eigenen Preistabelle.
+    input_cost: Option<(f64, f64, String)>,
+}
+
+/// Vorab-Schätzung für „Karten erzeugen“ (`purpose` = `task`) bzw. „Lernzettel“ (`sheet`).
+/// Ruft die KI nicht auf.
+#[tauri::command]
+fn estimate_run(
+    subject_id: String,
+    kind: String,
+    value: String,
+    purpose: String,
+) -> CmdResult<EstimateDto> {
+    let source = match kind.as_str() {
+        "topic" => assistant::Source::Topic(value),
+        _ => source_of(&kind, &value)?,
+    };
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let e = assistant::estimate(&dir, &subject_id, &source, &purpose).map_err(|e| e.to_string())?;
+    Ok(EstimateDto {
+        chunks: e.chunks,
+        chars: e.chars,
+        approx_tokens: e.approx_tokens,
+        calls_min: e.calls_min,
+        calls_max: e.calls_max,
+        approximate: e.approximate,
+        blocker: e.blocker,
+        model: e.model,
+        local: e.local,
+        ready: e.ready,
+        problem: e.problem,
+        cloud_allowed: e.cloud_allowed,
+        input_cost: e.input_cost,
+    })
+}
+
 /// Karten erzeugen. Sendet je Schritt das Ereignis `gen-step` (draft, critique, revise).
 #[tauri::command]
 async fn make_cards(
@@ -1180,6 +1230,7 @@ pub fn run() {
             sheet_export,
             chat_ask,
             ai_status,
+            estimate_run,
             ai_set_provider,
             ai_test,
             ai_set_cloud,

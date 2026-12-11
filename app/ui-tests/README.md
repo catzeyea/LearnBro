@@ -7,7 +7,7 @@ Konsole Fehler meldet oder ein Ablauf nicht klappt.
 ```fish
 mkdir -p /tmp/shots
 set -x NODE_PATH (npm root -g)   # Playwright muss global installiert sein
-for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige
+for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige schaetzung
     node app/ui-tests/$f.mjs /tmp/shots
 end
 ```
@@ -15,5 +15,6 @@ end
 - `shot.mjs`: Startseite in mehreren Zuständen (leer, Lernen, Dunkel, schmal)
 - `fortschritt.mjs`: Drehzeichen, Schritte und Zeit bei langen Aktionen
 - `ki-anzeige.mjs`: KI-Chip im Menü, „Verwendet“-Zeile, Cloud-Freigabe
+- `schaetzung.mjs`: Vorab-Schätzung vor dem Erzeugen
 - `sauber.mjs`: jede Seite in jedem Zustand, sucht „false“, „undefined“, „null“, „[object“ im Text
 - die übrigen: je ein Ablauf (Lernen, Material, Lernzettel, Fragen/Einstellungen, Erzeugen, Moodle, Material-Übersicht, Startseite, Prüfung, KI einrichten, Tagesziel)
