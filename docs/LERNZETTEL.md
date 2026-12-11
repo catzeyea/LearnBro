@@ -32,5 +32,23 @@ Regeln: Jeder Abschnitt nennt mindestens eine Quelle. Nichts erfinden, was nicht
 
 Länge: `kurz` (eine Bildschirmseite, „Nacht vor der Prüfung“), `normal`, `ausfuehrlich`.
 
+## Bewertungsbogen (für die Handbewertung)
+Pro Lernzettel je Kriterium 0–2 Punkte (0 = nein, 1 = teilweise, 2 = ja), Summe max. 14:
+1. **Korrekt:** Alle Aussagen stehen im Material, nichts erfunden.
+2. **Quellen:** Jeder Abschnitt nennt eine nachprüfbare Quelle.
+3. **Knapp:** Passt zur gewählten Länge, kein Fließtext aus dem Material.
+4. **Kernbegriffe:** Definitionen sind ein Satz lang und verständlich.
+5. **Prüfungsfallen:** Konkrete Verwechslungen oder Fehler, keine Floskeln.
+6. **Selbsttest:** 3–6 Fragen, mindestens eine Warum-Frage, Antworten kurz und richtig.
+7. **Abrufbar:** Man kann damit lernen, ohne das Material daneben zu haben.
+
+Ab 11 Punkten ist ein Lernzettel brauchbar. Bei Fehlern in Kriterium 1 oder 2 muss der Prompt angepasst werden, egal wie die Summe ausfällt.
+
+Vorlage für das Ergebnis je Beispiel:
+
+| Thema (LF7) | Länge | K1 | K2 | K3 | K4 | K5 | K6 | K7 | Summe | Auffälligkeiten |
+|---|---|---|---|---|---|---|---|---|---|---|
+| | | | | | | | | | | |
+
 ## Offen
-- 2–3 echte LF7-Lernzettel von Hand bewerten (braucht Aleks Material und Ollama).
+- 2–3 echte LF7-Lernzettel mit dem Bewertungsbogen von Hand bewerten (braucht Aleks Material und Ollama; kann nicht automatisch erledigt werden).
