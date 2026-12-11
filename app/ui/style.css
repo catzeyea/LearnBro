@@ -151,3 +151,7 @@ ul.cardlist { list-style: none; padding: 0; display: grid; gap: 10px; } ul.cardl
 .chip.local { color: var(--good); } .chip.cloud { color: var(--warn); } .chip.off { color: var(--bad); }
 .ai-line { margin: 10px 0; } .ai-line p { margin: 6px 0 0; }
 .estimate { margin: 10px 0; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; } .estimate h3 { margin: 0 0 6px; font-size: .95rem; } ul.est { font-size: .9rem; margin: 0; }
+[hidden] { display: none !important; }
+.form.grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; } .field { display: grid; gap: 4px; font-size: .9rem; } .field .lbl { font-weight: 600; color: var(--text); }
+.field select, .field input[type="text"] { min-width: 0; width: 100%; } .field .num-in { width: 100%; }
+.itemsbox { grid-column: 1 / -1; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; } .itemsbox label.check { margin-top: 6px; }

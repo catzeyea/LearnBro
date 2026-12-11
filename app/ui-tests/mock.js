@@ -51,6 +51,8 @@
     estimate_run: (a) => (window.__EST ? window.__EST(a) : { chunks: 42, chars: 9800, approx_tokens: 2450, calls_min: 2, calls_max: 3, approximate: a.kind === "topic",
       blocker: null, model: "Ollama (gpt-oss:20b)", local: true, ready: true, problem: null, cloud_allowed: false, input_cost: null }),
     make_cards: () => ({ count: 8, dropped: ["Karte ohne Quelle"], fixed: 2 }),
+    ai_provider_status: (a) => ({ purpose: "run", label: "Dieser Lauf", provider_id: a.id, provider_label: a.id, custom: true, ready: window.__AI_READY !== false, problem: null,
+      model: a.id === "ollama" ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local: a.id === "ollama" }),
     make_sheet: () => ({ count: 6, dropped: [], fixed: 0 }),
     moodle_status: () => (window.__MOODLE_IN ? { logged_in: true, base_url: "https://moodle.test/", username: "alek" } : { logged_in: false, base_url: "https://moodle.test/", username: "" }),
     moodle_login: (a) => { if (a.password === "falsch") throw "Anmeldung abgelehnt: Benutzername oder Passwort stimmt nicht."; window.__MOODLE_IN = true; return "Testmoodle"; },

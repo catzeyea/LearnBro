@@ -18,22 +18,23 @@ export const forPurpose = (status, purpose) => status?.purposes?.find((p) => p.p
  */
 export function aiLine(purpose, nav) {
   const el = h("div", { class: "ai-line", "aria-live": "polite" }, h("span", { class: "hint" }, "KI wird geprüft …"));
-  async function refresh(subjectId) {
+  async function refresh(subjectId, overrideId) {
     let st;
     try { st = await call("ai_status"); } catch { el.replaceChildren(); return null; }
-    const p = forPurpose(st, purpose);
+    let p = forPurpose(st, purpose);
+    if (overrideId) { try { p = await call("ai_provider_status", { id: overrideId }); } catch { /* Standard zeigen */ } }
     const subj = st.subjects.find((s) => s.id === subjectId);
     const cloudBlocked = p?.ready && !p.local && subj && !subj.cloud_allowed;
     el.replaceChildren(
       h("span", { class: `chip ${p?.ready ? (p.local ? "local" : "cloud") : "off"}` }, p?.ready ? (p.local ? "lokal" : "Cloud") : "nicht bereit"),
       " ", h("span", {}, `Verwendet: ${p?.ready ? p.model : p?.provider_label ?? "keine KI"}`),
-      p?.custom && h("span", { class: "hint" }, " (für diese Aufgabe eigens gewählt)"),
+      p?.custom && h("span", { class: "hint" }, overrideId ? " (nur für diesen Lauf gewählt)" : " (für diese Aufgabe eigens gewählt)"),
       !p?.ready && h("span", { class: "hint" }, ` – ${p?.problem ?? "bitte einrichten"} `),
       (!p?.ready) && nav && h("button", { class: "link", onclick: () => nav.go("einstellungen") }, "In den Einstellungen einrichten"),
       p?.ready && !p.local && h("p", { class: "hint" }, "Textausschnitte aus dem Material gehen an diesen Anbieter."),
       cloudBlocked && h("p", { class: "warn" }, `Für „${subj.name}“ ist Cloud-KI nicht erlaubt, das Erzeugen würde abgelehnt. `,
         h("button", { onclick: async () => {
-          try { await call("ai_set_cloud", { subjectId, allowed: true }); toast("Cloud-KI für dieses Fach erlaubt."); refresh(subjectId); } catch (e) { toast(String(e)); }
+          try { await call("ai_set_cloud", { subjectId, allowed: true }); toast("Cloud-KI für dieses Fach erlaubt."); refresh(subjectId, overrideId); } catch (e) { toast(String(e)); }
         } }, "Cloud-KI für dieses Fach erlauben")));
     return { status: st, purpose: p, cloudBlocked };
   }

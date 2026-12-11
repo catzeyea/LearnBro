@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
-use learnbro_core::cards::{self, Options, Step};
+use learnbro_core::cards::{self, CardType, Difficulty, Options, Step};
 use learnbro_core::llm::config::{AiConfig, Purpose};
 use learnbro_core::llm::usage::UsageLog;
 use learnbro_core::llm::Models;
@@ -32,6 +32,12 @@ pub enum CardCommand {
         /// Höchstzahl Karten (1–30)
         #[arg(long, short = 'n', default_value_t = 10)]
         count: usize,
+        /// Schwierigkeit: basic (Grundlagen), standard, exam (Prüfungsniveau)
+        #[arg(long, default_value = "standard", value_parser = ["basic", "standard", "exam"])]
+        difficulty: String,
+        /// Kartentyp: mixed (gemischt), qa (Frage–Antwort), cloze (Lückentext), definition (Begriff–Definition)
+        #[arg(long = "type", default_value = "mixed", value_parser = ["mixed", "qa", "cloze", "definition"])]
+        card_type: String,
         /// Ohne Kritik durch das Modell (Prüfung per Code bleibt)
         #[arg(long)]
         no_critic: bool,
@@ -60,6 +66,8 @@ pub fn run(cmd: CardCommand, data_dir: &Path) -> Result<()> {
             item,
             sheet,
             count,
+            difficulty,
+            card_type,
             no_critic,
             k,
             ai,
@@ -70,6 +78,7 @@ pub fn run(cmd: CardCommand, data_dir: &Path) -> Result<()> {
             item.as_deref(),
             sheet,
             count,
+            (&difficulty, &card_type),
             !no_critic,
             k,
             ai,
@@ -86,6 +95,7 @@ fn new(
     item: Option<&str>,
     sheet_nr: Option<usize>,
     count: usize,
+    (difficulty, card_type): (&str, &str),
     critic: bool,
     k: usize,
     ai: Option<Choice>,
@@ -98,6 +108,8 @@ fn new(
     let models = Models::with_critic(model.as_ref(), critic_model.as_deref());
     let mut opts = Options {
         count,
+        difficulty: Difficulty::parse(difficulty)?,
+        card_type: CardType::parse(card_type)?,
         critic,
         focus: topic,
         hint: None,
