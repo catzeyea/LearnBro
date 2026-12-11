@@ -7,7 +7,7 @@ Konsole Fehler meldet oder ein Ablauf nicht klappt.
 ```fish
 mkdir -p /tmp/shots
 set -x NODE_PATH (npm root -g)   # Playwright muss global installiert sein
-for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige schaetzung karten-optionen ergebnis claude-code openai einstellungen
+for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige schaetzung karten-optionen ergebnis claude-code openai einstellungen beschriftungen
     node app/ui-tests/$f.mjs /tmp/shots
 end
 ```
@@ -21,5 +21,6 @@ end
 - `claude-code.mjs`: Claude Code (Abo) einrichten: nicht installiert, nicht angemeldet, bereit
 - `openai.mjs`: OpenAI und kompatible Anbieter einrichten (Key, Modelle, lokale Server)
 - `einstellungen.mjs`: Tabs, Anbieter-Vergleich, KI pro Aufgabe, Verbrauch und Preise, Konten
+- `beschriftungen.mjs`: Einleitungen, Tooltips, Fehler mit Erklärung und Knopf
 - `sauber.mjs`: jede Seite in jedem Zustand, sucht „false“, „undefined“, „null“, „[object“ im Text
 - die übrigen: je ein Ablauf (Lernen, Material, Lernzettel, Fragen/Einstellungen, Erzeugen, Moodle, Material-Übersicht, Startseite, Prüfung, KI einrichten, Tagesziel)

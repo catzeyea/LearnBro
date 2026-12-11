@@ -1,4 +1,5 @@
 import { call, friendly } from "../api.js";
+import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { progress } from "../progress.js";
 
@@ -218,4 +219,4 @@ export async function render(root, nav) {
 }
 
 
-function err(e) { return h("p", { class: "error", role: "alert" }, friendly(e)); }
+function err(e) { return errorBox(e); }

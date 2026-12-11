@@ -2,10 +2,11 @@ import { call, friendly } from "../api.js";
 import { h } from "../dom.js";
 import { progress } from "../progress.js";
 import { aiLine } from "../ai-info.js";
+import { errorBox } from "../errors.js";
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Fragen stellen"),
-    h("p", { class: "lead" }, "Frag dein Material aus. Die Antwort kommt nur aus deinen Unterlagen und nennt die Quelle."));
+    h("p", { class: "lead" }, "Frag dein Material aus. Die KI sucht passende Stellen in deinen Unterlagen und antwortet mit Quellenangabe."));
   let subjects;
   try { subjects = (await call("list_subjects")); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
@@ -16,7 +17,7 @@ export async function render(root, nav) {
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   const log = h("div", { class: "chatlog", "aria-live": "polite" });
   const input = h("textarea", { rows: "2", placeholder: "Deine Frage, z. B. „Was ist der Unterschied zwischen Lastenheft und Pflichtenheft?“", "aria-label": "Frage" });
-  const send = h("button", { class: "primary" }, "Fragen");
+  const send = h("button", { class: "primary" }, "Frage stellen");
   let history = [];
   let busy = false;
 
@@ -61,10 +62,7 @@ function answer(a) {
 }
 
 function problem(e, nav) {
-  const msg = friendly(e);
-  const setup = /Embedding|Modell|Key|kein|Anbieter|Ollama|Verbindung|connect/i.test(msg);
-  return h("div", { class: "msg bot" }, h("p", { class: "error", role: "alert" }, msg),
-    setup && h("button", { onclick: () => nav.go("einstellungen") }, "KI-Einstellungen öffnen"));
+  return h("div", { class: "msg bot" }, errorBox(e, nav));
 }
 
 const err = (e) => h("p", { class: "error", role: "alert" }, friendly(e));

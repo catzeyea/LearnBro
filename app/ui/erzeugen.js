@@ -1,10 +1,11 @@
 // Gemeinsames Panel: Karten oder Lernzettel aus dem Material erzeugen.
-import { call, friendly } from "./api.js";
+import { call } from "./api.js";
 import { h } from "./dom.js";
 import { listen, progress } from "./progress.js";
 import { aiLine } from "./ai-info.js";
 import { estimateBox, rememberDuration } from "./estimate.js";
 import { resultView } from "./ergebnis.js";
+import { errorBox } from "./errors.js";
 
 const STEPS = { draft: "Entwurf schreiben", critique: "Gegen die Quellen prüfen", revise: "Überarbeiten" };
 const STYLES = [["standard", "Lernzettel (Standard)"], ["cheatsheet", "Cheat-Sheet (1 Seite)"], ["glossary", "Glossar"],
@@ -126,9 +127,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
       onDone?.(made);
     } catch (e) {
       p.stop();
-      const msg = friendly(e);
-      out.replaceChildren(h("p", { class: "error", role: "alert" }, msg),
-        /Modell|Key|Anbieter|Ollama|Verbindung|Embedding|Cloud/i.test(msg) && nav && h("button", { onclick: () => nav.go("einstellungen") }, "KI-Einstellungen öffnen"));
+      out.replaceChildren(errorBox(e, nav));
     }
     unlisten();
     go.disabled = !!blocked;

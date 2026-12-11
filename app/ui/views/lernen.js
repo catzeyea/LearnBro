@@ -1,12 +1,13 @@
 import { call, tzOffsetSecs, friendly } from "../api.js";
+import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 
 const BUTTONS = [
-  { n: 1, label: "Nochmal", hint: "nicht gewusst" },
-  { n: 2, label: "Schwer", hint: "mit Mühe" },
-  { n: 3, label: "Gut", hint: "gewusst" },
-  { n: 4, label: "Einfach", hint: "sofort gewusst" },
+  { n: 1, label: "Nochmal", hint: "nicht gewusst", help: "Die Karte kommt bald wieder." },
+  { n: 2, label: "Schwer", hint: "mit Mühe", help: "Gewusst, aber mühsam: die Karte kommt etwas früher wieder als bei „Gut“." },
+  { n: 3, label: "Gut", hint: "gewusst", help: "Gewusst: der Abstand bis zum nächsten Mal wächst." },
+  { n: 4, label: "Einfach", hint: "sofort gewusst", help: "Sofort gewusst: der Abstand wächst stärker." },
 ];
 let keyHandler = null;
 
@@ -22,13 +23,13 @@ export async function render(root, nav) {
   try {
     home = await call("home", { tzOffsetSecs: tzOffsetSecs() });
   } catch (e) {
-    root.append(h("p", { class: "error", role: "alert" }, friendly(e)));
+    root.append(errorBox(e, nav));
     return;
   }
   const withDue = home.subjects.filter((s) => s.due > 0);
   const preset = nav.arg ?? (withDue.length === 1 ? withDue[0].id : null);
   if (preset) return session(root, nav, home, preset);
-  root.append(h("p", { class: "lead" }, "Wähle ein Fach. Fällige Karten kommen zuerst."));
+  root.append(h("p", { class: "lead" }, "Karten wiederholen: Du siehst die Frage, erinnerst dich, deckst die Antwort auf und sagst, wie gut du sie wusstest. So plant LearnBro, wann jede Karte wiederkommt. Wähle ein Fach, fällige Karten kommen zuerst."));
   if (home.subjects.length === 0) {
     root.append(empty("Noch kein Material da.", "Importiere zuerst Material, dann entstehen daraus Karten.", "Material hinzufügen", () => nav.go("material")));
     return;
@@ -45,13 +46,13 @@ export async function render(root, nav) {
     h("button", { class: "card pick", onclick: () => nav.go("lernen", s.id) },
       h("b", {}, s.name), h("span", { class: "hint" }, plural(s.due, "Karte fällig", "Karten fällig"))))));
   root.append(browser(home.subjects.filter((s) => s.cards > 0)));
-  root.append(h("details", { class: "more" }, h("summary", {}, "Mehr Karten erzeugen"),
+  root.append(h("details", { class: "more" }, h("summary", {}, "Mehr Karten aus deinem Material erzeugen (KI)"),
     panel({ kind: "cards", subjects: home.subjects.filter((s) => s.chunks > 0), nav, onDone: () => {} })));
 }
 
 function browser(subjects) {
   if (subjects.length === 0) return null;
-  const box = h("details", { class: "more" }, h("summary", {}, "Alle Karten ansehen"));
+  const box = h("details", { class: "more" }, h("summary", {}, "Alle Karten ansehen und gemeldete wieder aufnehmen"));
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   const list = h("div", {});
   const load = async () => {
@@ -82,7 +83,7 @@ async function session(root, nav, home, subjectId) {
   try {
     cards = await call("study_queue", { subjectId, limit: 20 });
   } catch (e) {
-    root.append(h("p", { class: "error", role: "alert" }, friendly(e)));
+    root.append(errorBox(e, nav));
     return;
   }
   let i = 0, shown = false, done = 0, again = 0;
@@ -102,10 +103,10 @@ async function session(root, nav, home, subjectId) {
           c.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", c.sources.join(" · "))]),
       shown
         ? h("div", { class: "rate" }, BUTTONS.map((b) =>
-            h("button", { class: b.n === 3 ? "primary" : "", onclick: () => rate(b.n), "aria-keyshortcuts": String(b.n) },
+            h("button", { class: b.n === 3 ? "primary" : "", onclick: () => rate(b.n), "aria-keyshortcuts": String(b.n), title: b.help },
               h("b", {}, b.label), h("small", {}, `${b.hint} · Taste ${b.n}`))))
         : h("div", { class: "rate" }, h("button", { class: "primary big", id: "reveal", onclick: reveal }, "Antwort zeigen ", h("small", {}, "(Leertaste)"))),
-      h("p", { class: "hint" }, h("button", { class: "link", onclick: report }, "Diese Karte ist fehlerhaft")));
+      h("p", { class: "hint" }, h("button", { class: "link", onclick: report, title: "Die Karte wird nicht mehr abgefragt, bis du sie unter „Alle Karten ansehen“ wieder aufnimmst." }, "Diese Karte ist fehlerhaft")));
     keyHandler = (e) => {
       if (e.target.closest?.("input,textarea")) return;
       if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); }
@@ -134,7 +135,7 @@ async function session(root, nav, home, subjectId) {
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
     root.querySelector(".flash").after(h("div", { class: "card report" }, input,
-      h("button", { class: "primary", onclick: send }, "Melden"), h("button", { onclick: draw }, "Abbrechen")));
+      h("button", { class: "primary", onclick: send }, "Karte melden"), h("button", { onclick: draw }, "Abbrechen")));
     input.focus();
   };
   const finish = async () => {

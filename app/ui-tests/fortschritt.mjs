@@ -27,7 +27,7 @@ assert.equal(await page.locator(".busy").count(), 0);
 await page.waitForTimeout(1600); // die Lernen-Ansicht lädt 1,2 s nach dem Erzeugen neu
 await page.goto(`${t.base}/#fragen`);
 await page.fill("textarea", "Was ist ein Lastenheft?");
-await page.click("button.primary:has-text('Fragen')");
+await page.click("button.primary:has-text('Frage stellen')");
 await page.waitForSelector(".msg .busy");
 await page.waitForSelector(".msg.bot:not(.wait) .atext");
 assert.equal(await page.locator(".busy").count(), 0);
