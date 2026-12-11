@@ -16,7 +16,7 @@ Die KI läuft wahlweise **lokal** (Ollama auf dem PC) oder über ein **KI-Abo/AP
 | Teil | Repo | Technik |
 |---|---|---|
 | PC (Import, KI, Generierung) | `LearnBro` (dieses Repo) | Rust, Tauri 2 |
-| Handy (Lernen unterwegs) | `LearnBroAndroid` (später) | Kotlin, Jetpack Compose, minSdk 33 |
+| Handy (Lernen unterwegs) | `LearnBroAndroid` (Gerüst in `android/`) | Kotlin, Jetpack Compose, minSdk 33 |
 
 Der PC macht die schwere Arbeit und schickt ein **Lernpaket** aufs Handy, zuerst per USB (`adb push`), später per WLAN/Tailscale.
 

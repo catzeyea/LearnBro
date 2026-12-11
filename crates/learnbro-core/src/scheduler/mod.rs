@@ -5,8 +5,10 @@
 //! JSON in `review_states.algo_state` gespeichert, der Name des Verfahrens in
 //! `review_states.algo`.
 
+mod fsrs;
 mod sm2;
 
+pub use fsrs::Fsrs;
 pub use sm2::Sm2;
 
 use crate::error::Result;

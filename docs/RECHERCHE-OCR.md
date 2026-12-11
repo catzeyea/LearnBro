@@ -15,6 +15,9 @@ Stand Dez. 2026. Ziel: gescannte IHK-Prüfungen (Bild-PDFs) lesbar machen, bevor
 2. Rendern der PDF-Seiten zu Bildern braucht ein weiteres Werkzeug (z. B. `pdftoppm` aus poppler-utils) oder ein Crate; Auswahl offen.
 3. `ocrs` später neu bewerten, wenn es Deutsch ausdrücklich unterstützt.
 
+## Umsetzung
+`parse::ocr` enthält den Trait `Ocr` (`is_available`, `recognize(bild)`) und `TesseractCli` (Standard: `tesseract stdin stdout -l deu`). Weitere Engines (z. B. Vision-LLM über Ollama) lassen sich als weitere Implementierung ergänzen. Noch nicht angebunden: PDF-Seiten rendern und im Import verwenden.
+
 ## Offen
 - Echte Scans (IHK-Prüfung) ausprobieren: Trefferquote bei Umlauten, Tabellen, Formeln.
 - Rendern der Seiten: Werkzeug festlegen und Lizenz/Verfügbarkeit unter Windows prüfen.
