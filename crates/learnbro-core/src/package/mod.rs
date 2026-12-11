@@ -289,9 +289,244 @@ pub fn parse(json: &str) -> Result<Package> {
             )))
         }
     }
+    reject_credentials(&v, "$")?;
     let pkg: Package = serde_json::from_value(v).map_err(|e| bad(e.to_string()))?;
     validate(&pkg)?;
     Ok(pkg)
+}
+
+/// Feldnamen, die nach Zugangsdaten aussehen (klein geschrieben, ohne `_`/`-`).
+const SECRET_KEYS: &[&str] = &[
+    "token",
+    "password",
+    "passwort",
+    "passwd",
+    "secret",
+    "apikey",
+    "credential",
+    "authorization",
+    "bearer",
+    "cookie",
+    "session",
+    "privatekey",
+];
+
+/// Lehnt Pakete ab, die Felder mit Zugangsdaten-Namen oder Moodle-Token in
+/// Zeichenketten (`token=…`) enthalten. Läuft vor dem Einlesen in die Typen,
+/// damit die Meldung den Grund nennt.
+fn reject_credentials(v: &serde_json::Value, path: &str) -> Result<()> {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, val) in m {
+                let norm: String = k
+                    .chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .flat_map(|c| c.to_lowercase())
+                    .collect();
+                if SECRET_KEYS.iter().any(|s| norm.contains(s)) {
+                    return Err(bad(format!(
+                        "Feld „{k}“ in {path} sieht nach Zugangsdaten aus"
+                    )));
+                }
+                reject_credentials(val, &format!("{path}.{k}"))?;
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for (i, val) in a.iter().enumerate() {
+                reject_credentials(val, &format!("{path}[{i}]"))?;
+            }
+        }
+        serde_json::Value::String(s) if s.to_lowercase().contains("token=") => {
+            return Err(bad(format!("Wert in {path} enthält einen Token")));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Ergebnis eines Imports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ImportSummary {
+    pub subjects: usize,
+    pub chunks: usize,
+    pub questions: usize,
+    pub exams: usize,
+    pub cards: usize,
+    pub study_sheets: usize,
+}
+
+/// Liest ein Paket streng ([`parse`]) und legt es in der lokalen DB ab.
+/// Fächer werden über den Namen zugeordnet (sonst neu angelegt). Alle Inhalte
+/// bekommen neue IDs; die Chunks hängen an Materialien der Quelle „Lernpaket“.
+/// Bei ungültigem Paket wird nichts geschrieben.
+pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
+    let pkg = parse(json)?;
+
+    // Eine Aufgabe darf nur in einem Übungsblatt stehen (sie wird mit dem
+    // Blatt gespeichert).
+    let mut in_exam: BTreeSet<&str> = BTreeSet::new();
+    for e in &pkg.exams {
+        for q in &e.question_ids {
+            if !in_exam.insert(q.as_str()) {
+                return Err(bad(format!(
+                    "Aufgabe „{q}“ steht in mehreren Übungsblättern"
+                )));
+            }
+        }
+    }
+
+    // Fächer
+    let mut subj: BTreeMap<&str, (String, String)> = BTreeMap::new(); // pkg-ID -> (DB-ID, Name)
+    for s in &pkg.subjects {
+        let local = match db.subject_by_name(&s.name)? {
+            Some(x) => x,
+            None => db.create_subject(&s.name)?,
+        };
+        subj.insert(s.id.as_str(), (local.id, local.name));
+    }
+
+    // Chunks: je (Fach des ersten Zitierenden, Titel) ein Material.
+    let mut chunk_subject: BTreeMap<&str, &str> = BTreeMap::new();
+    let citers = pkg
+        .questions
+        .iter()
+        .map(|q| (&q.subject_id, &q.source_chunk_ids))
+        .chain(pkg.cards.iter().map(|c| (&c.subject_id, &c.source_chunk_ids)))
+        .chain(pkg.study_sheets.iter().flat_map(|s| {
+            s.sections
+                .iter()
+                .map(move |sec| (&s.subject_id, &sec.source_chunk_ids))
+        }));
+    for (sid, ids) in citers {
+        for id in ids {
+            chunk_subject.entry(id.as_str()).or_insert(sid.as_str());
+        }
+    }
+    db.upsert_source(&crate::model::Source {
+        id: "share_package".into(),
+        source_type: crate::model::SourceType::Share,
+        base_url: None,
+        name: "Lernpaket".into(),
+    })?;
+    let mut groups: BTreeMap<(&str, &str), Vec<&PkgChunk>> = BTreeMap::new();
+    for c in &pkg.chunks {
+        let sid = chunk_subject[c.id.as_str()];
+        groups.entry((sid, c.item_title.as_str())).or_default().push(c);
+    }
+    let mut chunk_map: BTreeMap<String, String> = BTreeMap::new();
+    for ((sid, title), chunks) in groups {
+        let (local_sid, sname) = &subj[sid];
+        let item = db.upsert_item(&crate::db::NewItem {
+            subject_id: local_sid.clone(),
+            source_id: "share_package".into(),
+            remote_id: format!("{sname}/{title}"),
+            kind: crate::model::ItemKind::Text,
+            title: title.to_string(),
+            section: None,
+            mime: None,
+            content_hash: None,
+            remote_modified: None,
+            url: None,
+        })?;
+        let new: Vec<crate::db::NewChunk> = chunks
+            .iter()
+            .map(|c| crate::db::NewChunk {
+                text: c.text.clone(),
+                page_from: c.page_from,
+                page_to: c.page_to,
+            })
+            .collect();
+        let (saved, _) = db.replace_chunks(&item.id, &new)?;
+        for (old, new) in chunks.iter().zip(saved) {
+            chunk_map.insert(old.id.clone(), new.id);
+        }
+        db.set_item_status(&item.id, crate::model::ItemStatus::Parsed, None)?;
+    }
+    let map_src = |ids: &[String]| -> Vec<String> { ids.iter().map(|i| chunk_map[i].clone()).collect() };
+
+    // Aufgaben
+    let mut qmap: BTreeMap<&str, crate::model::Question> = BTreeMap::new();
+    for q in &pkg.questions {
+        qmap.insert(
+            q.id.as_str(),
+            crate::model::Question {
+                id: crate::ids::new_id("q"),
+                subject_id: subj[q.subject_id.as_str()].0.clone(),
+                question_type: QuestionType::parse(&q.question_type)?,
+                prompt: q.prompt.clone(),
+                solution: q.solution.clone(),
+                points: q.points,
+                origin: QuestionOrigin::parse(&q.origin)?,
+                status: ContentStatus::parse(&q.status)?,
+                generator_model: None,
+                difficulty: q.difficulty.as_deref().map(Difficulty::parse).transpose()?,
+                choices: q
+                    .choices
+                    .iter()
+                    .map(|c| crate::model::Choice {
+                        text: c.text.clone(),
+                        correct: c.correct,
+                    })
+                    .collect(),
+                check_note: q.check_note.clone(),
+                source_chunk_ids: map_src(&q.source_chunk_ids),
+            },
+        );
+    }
+    for e in &pkg.exams {
+        let questions: Vec<_> = e.question_ids.iter().map(|q| qmap[q.as_str()].clone()).collect();
+        let exam = crate::model::Exam {
+            id: crate::ids::new_id("exam"),
+            title: e.title.clone(),
+            subject_ids: e.subject_ids.iter().map(|s| subj[s.as_str()].0.clone()).collect(),
+            derived_from_item_id: None,
+            time_limit_minutes: e.time_limit_minutes,
+            question_ids: questions.iter().map(|q| q.id.clone()).collect(),
+        };
+        db.insert_exam_with_questions(&exam, &questions)?;
+    }
+    for q in &pkg.questions {
+        if !in_exam.contains(q.id.as_str()) {
+            db.insert_question(&qmap[q.id.as_str()])?;
+        }
+    }
+
+    // Karten und Lernzettel
+    for c in &pkg.cards {
+        db.insert_card(&crate::model::Card {
+            id: crate::ids::new_id("card"),
+            subject_id: subj[c.subject_id.as_str()].0.clone(),
+            front: c.front.clone(),
+            back: c.back.clone(),
+            source_chunk_ids: map_src(&c.source_chunk_ids),
+        })?;
+    }
+    for s in &pkg.study_sheets {
+        db.insert_study_sheet(&crate::model::StudySheet {
+            id: crate::ids::new_id("sheet"),
+            subject_id: subj[s.subject_id.as_str()].0.clone(),
+            title: s.title.clone(),
+            generator_model: None,
+            sections: s
+                .sections
+                .iter()
+                .map(|x| crate::model::StudySheetSection {
+                    heading: x.heading.clone(),
+                    body: x.body.clone(),
+                    source_chunk_ids: map_src(&x.source_chunk_ids),
+                })
+                .collect(),
+        })?;
+    }
+
+    Ok(ImportSummary {
+        subjects: pkg.subjects.len(),
+        chunks: pkg.chunks.len(),
+        questions: pkg.questions.len(),
+        exams: pkg.exams.len(),
+        cards: pkg.cards.len(),
+        study_sheets: pkg.study_sheets.len(),
+    })
 }
 
 /// Prüft Werte und Verweise eines Pakets.
