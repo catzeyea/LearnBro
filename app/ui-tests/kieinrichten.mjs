@@ -15,8 +15,8 @@ await page.waitForSelector("text=Gespeichert.");
 let calls = await page.evaluate(() => window.__CALLS);
 assert.deepEqual(calls.find((c) => c[0] === "ollama_apply")[1], { model: "qwen3:8b", embedModel: null });
 // Claude
-await page.check("input[value=claude]");
-await page.waitForSelector("text=Claude über API-Key");
+await page.click(".prov[data-provider=claude] button:first-child");
+await page.waitForSelector("h3:has-text('Claude über API-Key')");
 await page.fill("#ckey", "falsch");
 await page.click("button:has-text('Prüfen und speichern')");
 await page.waitForSelector("text=Der Key wurde abgelehnt");

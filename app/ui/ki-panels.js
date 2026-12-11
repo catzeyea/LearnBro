@@ -7,6 +7,71 @@ const field = (label, control, help) => h("label", { class: "field" }, h("span",
 
 const EFFORT_LABEL = { low: "niedrig (schnell)", medium: "mittel", high: "hoch", xhigh: "sehr hoch", max: "maximal (langsam)" };
 
+const gb = (b) => `${(b / 1e9).toFixed(1)} GB`;
+
+export async function ollamaPanel(box, reload) {
+  box.replaceChildren(h("h3", {}, "Lokale KI einrichten"), h("p", { class: "hint" }, "Prüfe Rechner und Ollama …"));
+  let i;
+  try { i = await call("ollama_info"); } catch (e) { box.replaceChildren(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
+  const machine = [i.gpu ? `Grafikkarte: ${i.gpu}` : "keine Grafikkarte erkannt", i.vram_gb ? `${i.vram_gb.toFixed(0)} GB VRAM` : null, i.ram_gb ? `${i.ram_gb.toFixed(0)} GB Arbeitsspeicher` : null].filter(Boolean).join(" · ");
+  const parts = [h("h3", {}, "Lokale KI einrichten"), h("p", { class: "hint" }, `Dein Rechner: ${machine}`), h("p", {}, i.recommendation_reason)];
+  if (i.slow_warning) parts.push(h("p", { class: "warn" }, "Ohne passende Grafikkarte ist lokale KI langsam. Eine Cloud-KI kann sinnvoller sein."));
+  if (!i.reachable) {
+    parts.push(h("p", { class: "error" }, "Ollama läuft nicht oder ist nicht installiert."),
+      h("p", { class: "hint" }, "Installiere es von ollama.com/download und starte es. Danach hier „Neu prüfen“."),
+      h("button", { onclick: () => ollamaPanel(box, reload) }, "Neu prüfen"));
+    box.replaceChildren(...parts); return;
+  }
+  const chat = i.models.filter((m) => !m.embedding);
+  const emb = i.models.filter((m) => m.embedding);
+  const pullRow = (model, label) => {
+    const bar = h("progress", { max: "100", value: "0", hidden: true, "aria-label": "Fortschritt" });
+    const msg = h("span", { class: "hint", "aria-live": "polite" });
+    const btn = h("button", { onclick: async () => {
+      btn.disabled = true; bar.hidden = false; msg.textContent = "Starte Download …";
+      let un; try { un = await window.__TAURI__?.event?.listen("pull-progress", (e) => { msg.textContent = e.payload.status; if (e.payload.percent != null) bar.value = e.payload.percent; }); } catch { /* ohne Fortschritt */ }
+      try { await call("ollama_pull", { model }); toast(`${model} geladen.`); un?.(); ollamaPanel(box, reload); }
+      catch (e) { un?.(); msg.textContent = friendly(e); btn.disabled = false; }
+    } }, label);
+    return h("div", { class: "row" }, btn, bar, msg);
+  };
+  const installed = (n) => i.models.some((m) => m.name === n);
+  if (i.recommended && !installed(i.recommended)) parts.push(pullRow(i.recommended, `Empfohlenes Modell laden: ${i.recommended}`), h("p", { class: "hint" }, "Der Download ist mehrere GB groß und kann dauern."));
+  if (chat.length === 0) { box.replaceChildren(...parts, h("p", { class: "hint" }, "In Ollama ist noch kein Chat-Modell installiert.")); return; }
+  const chatSel = h("select", { "aria-label": "Chat-Modell" }, chat.map((m) => h("option", { value: m.name }, `${m.name} (${gb(m.size_bytes)})`)));
+  chatSel.value = i.chat_model && installed(i.chat_model) ? i.chat_model : (i.suggested_chat ?? chat[0].name);
+  const embSel = h("select", { "aria-label": "Such-Modell" }, [h("option", { value: "" }, "(keins)"), ...emb.map((m) => h("option", { value: m.name }, m.name))]);
+  embSel.value = i.embed_model && installed(i.embed_model) ? i.embed_model : (emb[0]?.name ?? "");
+  const save = h("button", { class: "primary", onclick: async () => {
+    try { await call("ollama_apply", { model: chatSel.value, embedModel: embSel.value || null }); toast("Gespeichert."); reload(); } catch (e) { toast(friendly(e)); }
+  } }, "Übernehmen");
+  parts.push(h("div", { class: "form" }, h("label", {}, "Modell zum Schreiben und Antworten", chatSel),
+    h("label", {}, "Such-Modell für „Fragen stellen“ (Embedding)", embSel)),
+    emb.length === 0 && [h("p", { class: "hint" }, "Für „Fragen stellen“ fehlt ein Such-Modell. Es ist klein und schnell geladen:"), pullRow("qwen3-embedding", "Such-Modell laden (qwen3-embedding)")],
+    h("div", { class: "row end" }, save));
+  box.replaceChildren(...parts);
+}
+
+export async function claudePanel(box, reload) {
+  let has = false;
+  try { has = await call("claude_has_key"); } catch { /* unbekannt */ }
+  const key = h("input", { type: "password", id: "ckey", autocomplete: "off", placeholder: "sk-ant-…", "aria-label": "Claude-API-Key" });
+  const msg = h("p", { "aria-live": "polite" });
+  const go = h("button", { class: "primary" }, has ? "Neuen Key prüfen und speichern" : "Prüfen und speichern");
+  go.addEventListener("click", async () => {
+    go.disabled = true; msg.className = "hint"; msg.textContent = "Prüfe den Key bei Anthropic …";
+    try { const name = await call("claude_connect", { key: key.value }); key.value = ""; toast(`Verbunden: ${name}`); reload(); }
+    catch (e) { key.value = ""; msg.className = "error"; msg.textContent = friendly(e); go.disabled = false; }
+  });
+  box.replaceChildren(h("h3", {}, "Claude über API-Key"),
+    h("p", { class: "hint" }, "Den Key erstellst du in der Anthropic Console. Er wird nur im Schlüsselbund deines Systems gespeichert, nie in einer Datei. Ein Claude.ai-Abo allein enthält keinen API-Zugang."),
+    has && h("p", { class: "ok" }, "✓ Es ist ein Key gespeichert."),
+    h("div", { class: "form" }, h("label", {}, "API-Key", key)),
+    h("div", { class: "row end" }, has && h("button", { onclick: async () => { await call("claude_forget"); reload(); } }, "Key löschen"), go), msg,
+    h("p", { class: "hint warn" }, "Wichtig: Material geht erst an Claude, wenn du es unten für das Fach erlaubst."));
+}
+
+
 /** Claude über das eigene Abo (Claude Code). */
 export async function claudeCodePanel(box, reload) {
   box.replaceChildren(h("h3", {}, "Claude über dein Abo (Claude Code)"), h("p", { class: "hint" }, "Prüfe, ob Claude Code installiert und angemeldet ist …"));

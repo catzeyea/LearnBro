@@ -8,6 +8,7 @@ await page.goto(`${t.base}/#heute`);
 await page.waitForSelector("text=5 von 20 Karten");
 await page.screenshot({ path: `${out}/tagesziel.png` });
 await page.goto(`${t.base}/#einstellungen`);
+await page.click("role=tab[name='Lernen']");
 await page.waitForSelector("#goal");
 await page.fill("#goal", "5");
 await page.press("#goal", "Tab");

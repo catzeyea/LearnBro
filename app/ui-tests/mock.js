@@ -37,7 +37,8 @@
     sheet_export: () => "/home/test/Lernzettel.html",
     chat_ask: () => ({ text: "Ein Lastenheft beschreibt, was der Auftraggeber will [1]. Das Pflichtenheft sagt, wie der Auftragnehmer es umsetzt [2].",
       sources: [{ n: 1, title: "Skript.pdf", pages: "S. 7" }, { n: 2, title: "Skript.pdf", pages: "S. 8–9" }], uncited: false }),
-    ai_status: () => ({ providers: [["ollama", "Ollama (lokal)"], ["claude", "Claude (API-Key)"], ["claude-code", "Claude Code (Abo)"], ["openai", "OpenAI-kompatibel"]].map(([id, label]) => ({ id, label, active: id === (window.__PROV || "ollama") })),
+    ai_status: () => ({ providers: [["ollama", "Ollama (lokal)"], ["claude", "Claude (API-Key)"], ["claude-code", "Claude Code (Abo)"], ["openai", "OpenAI-kompatibel"]].map(([id, label]) => ({ id, label, active: id === (window.__PROV || "ollama"), ready: id === (window.__PROV || "ollama") ? window.__AI_READY !== false : (window.__READY || ["ollama", "claude"]).includes(id),
+        problem: (window.__READY || ["ollama", "claude"]).includes(id) || id === (window.__PROV || "ollama") && window.__AI_READY !== false ? null : "noch nicht eingerichtet" })),
       ready: window.__AI_READY !== false, problem: window.__AI_READY === false ? "kein Modell gewählt" : null,
       model: (window.__PROV || "ollama") === "ollama" ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local: (window.__PROV || "ollama") === "ollama", embedder_ready: true,
       subjects: subjects.map((s) => ({ id: s.id, name: s.name, cloud_allowed: !!(window.__CLOUD_OK || {})[s.id] })),
@@ -46,6 +47,12 @@
         return { purpose, label, provider_id: id, provider_label: id, custom: !!(window.__TASKPROV || {})[purpose], ready: window.__AI_READY !== false,
           problem: window.__AI_READY === false ? "kein Modell gewählt" : null, model: local ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local };
       }), data_dir: "/home/test/.local/share/learnbro" }),
+    ai_set_task: (a) => { (window.__TASKPROV = window.__TASKPROV || {})[a.purpose] = a.provider || undefined; },
+    ai_usage: (a) => window.__USAGE_REPORT || ({ month: a.month, lines: [
+      { provider: "ollama", model: "gpt-oss:20b", cloud: false, calls: 12, input_tokens: 48000, output_tokens: 9000, cost: null, currency: null, missing_price: false },
+      { provider: "claude", model: "claude-test", cloud: true, calls: 4, input_tokens: 20000, output_tokens: 3000, cost: window.__PRICE ? 0.105 : null, currency: window.__PRICE ? "EUR" : null, missing_price: !window.__PRICE }],
+      totals: window.__PRICE ? [["EUR", 0.105]] : [], prices: window.__PRICE ? [{ model: "claude-test", input_per_mtok: 3, output_per_mtok: 15, currency: "EUR" }] : [] }),
+    ai_price_set: (a) => { if (!(a.input >= 0)) throw "Preise müssen Zahlen ab 0 sein."; window.__PRICE = a; }, ai_price_remove: () => { window.__PRICE = null; },
     ai_set_provider: (a) => { window.__PROV = a.id; }, ai_set_cloud: (a) => { (window.__CLOUD_OK = window.__CLOUD_OK || {})[a.subjectId] = a.allowed; return null; }, ai_test: () => "Ollama (gpt-oss:20b): bereit",
     items_of: () => [{ id: "i1", title: "Skript.pdf", section: null }, { id: "i2", title: "LA1 Blind-Doku.pdf", section: null }],
     estimate_run: (a) => (window.__EST ? window.__EST(a) : { chunks: 42, chars: 9800, approx_tokens: 2450, calls_min: 2, calls_max: 3, approximate: a.kind === "topic",

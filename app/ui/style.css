@@ -157,3 +157,13 @@ ul.cardlist { list-style: none; padding: 0; display: grid; gap: 10px; } ul.cardl
 .itemsbox { grid-column: 1 / -1; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; } .itemsbox label.check { margin-top: 6px; }
 button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
 ul.newcards li { display: grid; gap: 4px; } .result-view > * + * { margin-top: 8px; }
+.helpwrap { display: inline; } button.help { width: 1.5em; height: 1.5em; padding: 0; margin-left: 6px; border-radius: 50%; font-size: .8rem; line-height: 1; vertical-align: middle; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+.helptext { display: block; margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 6px; font-size: .88rem; font-weight: 400; color: var(--text); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 14px 0 18px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none; padding: 10px 14px; font: inherit; cursor: pointer; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.provgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: 12px 0; }
+.prov { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; align-content: start; background: var(--panel); }
+.prov.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; } .prov h3 { margin: 0; font-size: 1rem; } .prov ul { margin: 0; padding-left: 18px; font-size: .86rem; color: var(--muted); } .prov .row { margin-top: 4px; }
+table.usage { width: 100%; border-collapse: collapse; font-size: .9rem; } table.usage th, table.usage td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); } table.usage td.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
