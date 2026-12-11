@@ -2,6 +2,7 @@
 import { call, friendly } from "./api.js";
 import { h, plural } from "./dom.js";
 import { fmtElapsed, listen, progress } from "./progress.js";
+import { aiLine } from "./ai-info.js";
 
 const STEPS = { draft: "Entwurf schreiben", critique: "Gegen die Quellen prüfen", revise: "Überarbeiten" };
 const STYLES = [["standard", "Lernzettel (Standard)"], ["cheatsheet", "Cheat-Sheet (1 Seite)"], ["glossary", "Glossar"],
@@ -24,6 +25,8 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
   const style = h("select", { "aria-label": "Format" }, STYLES.map(([v, l]) => h("option", { value: v }, l)));
   const length = h("select", { "aria-label": "Länge" }, LENGTHS.map(([v, l]) => h("option", { value: v, selected: v === "normal" }, l)));
   const out = h("div", { "aria-live": "polite" });
+  const ai = aiLine(kind === "cards" ? "task" : "sheet", nav);
+  let aiName = "";
   const go = h("button", { class: "primary" }, kind === "cards" ? "Karten erzeugen" : "Lernzettel erzeugen");
 
   const loadItems = async () => {
@@ -34,15 +37,16 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
   };
   const sync = () => { item.hidden = mode.value !== "item"; topic.hidden = mode.value !== "topic"; };
   mode.addEventListener("change", sync);
-  subj.addEventListener("change", loadItems);
-  loadItems(); sync();
+  const refreshAi = async () => { const r = await ai.refresh(subj.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
+  subj.addEventListener("change", () => { loadItems(); refreshAi(); });
+  loadItems(); sync(); refreshAi();
 
   go.addEventListener("click", async () => {
     const value = mode.value === "item" ? item.value : mode.value === "topic" ? topic.value : "";
     if (mode.value === "item" && !value) { out.replaceChildren(h("p", { class: "error" }, "Dieses Fach hat kein lesbares Material.")); return; }
     go.disabled = true;
     const p = progress({ title: kind === "cards" ? "Karten werden erzeugt …" : "Lernzettel wird erzeugt …", steps: Object.entries(STEPS),
-      note: "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen." });
+      note: "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen.", ai: aiName });
     out.replaceChildren(p.el);
     const unlisten = await listen("gen-step", (k) => p.step(k));
     try {
@@ -71,5 +75,5 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
     h("h2", {}, kind === "cards" ? "Karten erzeugen" : "Lernzettel erzeugen"),
     h("p", { class: "hint" }, "Die KI schreibt, prüft gegen deine Quellen und verwirft alles ohne Quelle."),
     h("div", { class: "row" }, subjects.length > 1 && subj, mode, item, topic),
-    h("div", { class: "row" }, kind === "cards" ? count : [style, length], go), out);
+    h("div", { class: "row" }, kind === "cards" ? count : [style, length]), ai.el, h("div", { class: "row" }, go), out);
 }

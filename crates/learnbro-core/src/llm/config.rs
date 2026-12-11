@@ -129,6 +129,16 @@ impl Purpose {
         Purpose::Critic,
     ];
 
+    /// Kurzname wie in der CLI (`ai use X --for …`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Purpose::Chat => "chat",
+            Purpose::Sheet => "sheet",
+            Purpose::Task => "task",
+            Purpose::Critic => "critic",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Purpose::Chat => "Fach-Chat",

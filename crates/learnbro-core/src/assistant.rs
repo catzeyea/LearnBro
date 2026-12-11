@@ -122,6 +122,24 @@ pub struct SubjectCloud {
     pub cloud_allowed: bool,
 }
 
+/// Welche KI für eine Aufgabe (Chat, Lernzettel, Karten/Aufgaben, Kritik) arbeitet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurposeAi {
+    /// `chat`, `sheet`, `task` (auch Karten) oder `critic`.
+    pub purpose: &'static str,
+    pub label: &'static str,
+    pub provider_id: &'static str,
+    pub provider_label: &'static str,
+    /// Eigene Wahl für diese Aufgabe (sonst gilt der Standard).
+    pub custom: bool,
+    pub ready: bool,
+    pub problem: Option<String>,
+    /// Anzeigename des Modells, wenn startklar.
+    pub model: Option<String>,
+    /// Daten bleiben auf dem Rechner (nur wenn startklar bekannt).
+    pub local: Option<bool>,
+}
+
 /// Zustand der KI-Einstellungen in Alltagssprache.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AiStatus {
@@ -136,6 +154,8 @@ pub struct AiStatus {
     pub local: Option<bool>,
     pub embedder_ready: bool,
     pub subjects: Vec<SubjectCloud>,
+    /// Die KI je Aufgabe (Karten laufen unter `task`).
+    pub purposes: Vec<PurposeAi>,
 }
 
 const CHOICES: [ProviderChoice; 4] = [
@@ -166,6 +186,24 @@ pub fn ai_status(data_dir: &Path) -> Result<AiStatus> {
             name: s.name,
         });
     }
+    let purposes = Purpose::ALL
+        .iter()
+        .map(|&p| {
+            let choice = cfg.choice_for(p, None);
+            let built = cfg.build(choice, &KeyringStore);
+            PurposeAi {
+                purpose: p.id(),
+                label: p.label(),
+                provider_id: choice.id(),
+                provider_label: choice.label(),
+                custom: cfg.tasks.get(p).is_some(),
+                ready: built.is_ok(),
+                problem: built.as_ref().err().map(|e| e.to_string()),
+                model: built.as_ref().ok().map(|b| b.name()),
+                local: built.as_ref().ok().map(|b| b.locality() == Locality::Local),
+            }
+        })
+        .collect();
     Ok(AiStatus {
         providers: CHOICES
             .iter()
@@ -181,6 +219,7 @@ pub fn ai_status(data_dir: &Path) -> Result<AiStatus> {
         local,
         embedder_ready: cfg.embedder().is_ok(),
         subjects,
+        purposes,
     })
 }
 
@@ -429,6 +468,25 @@ mod tests {
             .providers
             .iter()
             .any(|p| p.id == "claude-code" && p.active));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn status_lists_the_ai_for_each_purpose() {
+        let dir = temp_dir();
+        let mut cfg = AiConfig::load(&dir).unwrap();
+        cfg.tasks
+            .set(Purpose::Sheet, Some(ProviderChoice::ClaudeCode));
+        cfg.save(&dir).unwrap();
+        let s = ai_status(&dir).unwrap();
+        let ids: Vec<_> = s.purposes.iter().map(|p| p.purpose).collect();
+        assert_eq!(ids, ["chat", "sheet", "task", "critic"]);
+        let sheet = s.purposes.iter().find(|p| p.purpose == "sheet").unwrap();
+        assert_eq!(sheet.provider_id, "claude-code");
+        assert!(sheet.custom);
+        let chat = s.purposes.iter().find(|p| p.purpose == "chat").unwrap();
+        assert_eq!(chat.provider_id, "ollama");
+        assert!(!chat.custom);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

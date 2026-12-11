@@ -443,6 +443,19 @@ struct SubjectCloudDto {
 }
 
 #[derive(Serialize)]
+struct PurposeAiDto {
+    purpose: &'static str,
+    label: &'static str,
+    provider_id: &'static str,
+    provider_label: &'static str,
+    custom: bool,
+    ready: bool,
+    problem: Option<String>,
+    model: Option<String>,
+    local: Option<bool>,
+}
+
+#[derive(Serialize)]
 struct AiStatusDto {
     providers: Vec<ProviderDto>,
     ready: bool,
@@ -451,6 +464,7 @@ struct AiStatusDto {
     local: Option<bool>,
     embedder_ready: bool,
     subjects: Vec<SubjectCloudDto>,
+    purposes: Vec<PurposeAiDto>,
     data_dir: String,
 }
 
@@ -481,6 +495,21 @@ fn ai_status() -> CmdResult<AiStatusDto> {
                 id: c.id,
                 name: c.name,
                 cloud_allowed: c.cloud_allowed,
+            })
+            .collect(),
+        purposes: s
+            .purposes
+            .into_iter()
+            .map(|p| PurposeAiDto {
+                purpose: p.purpose,
+                label: p.label,
+                provider_id: p.provider_id,
+                provider_label: p.provider_label,
+                custom: p.custom,
+                ready: p.ready,
+                problem: p.problem,
+                model: p.model,
+                local: p.local,
             })
             .collect(),
         data_dir: dir.display().to_string(),

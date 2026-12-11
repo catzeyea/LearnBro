@@ -143,3 +143,10 @@ ul.cardlist { list-style: none; padding: 0; display: grid; gap: 10px; } ul.cardl
 .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--line); border-right-color: var(--accent); } }
+
+.aichip { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); font-size: .8rem; margin-bottom: 8px; }
+.aichip .chip-label { color: var(--muted); font-size: .7rem; letter-spacing: .06em; } .aichip .chip-model { font-weight: 600; word-break: break-word; }
+.aichip.local .chip-where { color: var(--good); } .aichip.cloud .chip-where { color: var(--warn); } .aichip.off .chip-where { color: var(--bad); }
+.chip { display: inline-block; border-radius: 999px; padding: 0 10px; font-size: .8rem; background: var(--accent-soft); }
+.chip.local { color: var(--good); } .chip.cloud { color: var(--warn); } .chip.off { color: var(--bad); }
+.ai-line { margin: 10px 0; } .ai-line p { margin: 6px 0 0; }

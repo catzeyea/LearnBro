@@ -1,6 +1,7 @@
 // Rahmen: Menü, Seitenwechsel, Fehleranzeige. Die Inhalte stehen in views/*.js.
 import { call } from "./api.js";
 import { h } from "./dom.js";
+import { renderChip } from "./ai-info.js";
 
 const PAGES = [
   { id: "heute", icon: "🏠", label: "Heute" },
@@ -27,6 +28,8 @@ const nav = {
     if (el) { el.textContent = n; el.hidden = !n; }
   },
   get arg() { return arg; },
+  /** KI-Anzeige im Menü neu laden (nach Änderungen in den Einstellungen). */
+  refreshAi() { return renderChip(document.getElementById("aichip"), nav); },
 };
 
 const currentId = () => (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id;
@@ -64,6 +67,7 @@ async function show() {
     view.replaceChildren(h("p", { class: "error", role: "alert" }, String(e?.message ?? e)));
   }
   view.focus({ preventScroll: true });
+  nav.refreshAi();
 }
 
 async function init() {

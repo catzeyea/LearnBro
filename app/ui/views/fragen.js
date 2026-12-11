@@ -1,6 +1,7 @@
 import { call, friendly } from "../api.js";
 import { h } from "../dom.js";
 import { progress } from "../progress.js";
+import { aiLine } from "../ai-info.js";
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Fragen stellen"),
@@ -19,8 +20,12 @@ export async function render(root, nav) {
   let history = [];
   let busy = false;
 
-  select.addEventListener("change", () => { history = []; log.replaceChildren(); });
-  root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), log,
+  const ai = aiLine("chat", nav);
+  let aiName = "";
+  const refreshAi = async () => { const r = await ai.refresh(select.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
+  select.addEventListener("change", () => { history = []; log.replaceChildren(); refreshAi(); });
+  refreshAi();
+  root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), ai.el, log,
     h("div", { class: "composer" }, input, send),
     h("p", { class: "hint" }, "Enter sendet, Umschalt+Enter macht eine neue Zeile. Die KI kann sich irren: prüfe wichtige Antworten an der Quelle."));
 
@@ -29,7 +34,7 @@ export async function render(root, nav) {
     if (!q || busy) return;
     busy = true; send.disabled = true; input.value = "";
     log.append(h("div", { class: "msg me" }, q));
-    const p = progress({ title: "Ich suche im Material und schreibe die Antwort …", note: "Die erste Frage dauert etwas länger, weil das Material erst durchsucht wird." });
+    const p = progress({ title: "Ich suche im Material und schreibe die Antwort …", note: "Die erste Frage dauert etwas länger, weil das Material erst durchsucht wird.", ai: aiName });
     const wait = h("div", { class: "msg bot wait" }, p.el);
     log.append(wait);
     wait.scrollIntoView?.({ block: "nearest" });

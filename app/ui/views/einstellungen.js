@@ -2,13 +2,13 @@ import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
 import { fmtElapsed, progress } from "../progress.js";
 
-export async function render(root) {
+export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Einstellungen"),
     h("p", { class: "lead" }, "KI wählen, Datenschutz festlegen, Datenordner finden."));
   let st;
   try { st = await call("ai_status"); } catch (e) { root.append(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
 
-  const reload = () => render(root);
+  const reload = () => { nav?.refreshAi(); return render(root, nav); };
   const result = h("div", { class: "hint", "aria-live": "polite" });
 
   const radios = st.providers.map((p) =>
