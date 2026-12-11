@@ -1255,6 +1255,83 @@ fn claude_forget() -> CmdResult<()> {
     ai_setup::claude_forget(&KeyringStore).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct OpenAiPresetDto {
+    name: &'static str,
+    base_url: &'static str,
+    hint: &'static str,
+    local: bool,
+}
+
+#[derive(Serialize)]
+struct OpenAiDto {
+    base_url: String,
+    preset: Option<&'static str>,
+    model: Option<String>,
+    json_mode: &'static str,
+    has_key: bool,
+    local: bool,
+    active: bool,
+    presets: Vec<OpenAiPresetDto>,
+}
+
+/// Zustand der OpenAI-kompatiblen Anbindung (ohne Key).
+#[tauri::command]
+fn openai_info() -> CmdResult<OpenAiDto> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    let i = ai_setup::openai_info(&dir, &KeyringStore).map_err(|e| e.to_string())?;
+    Ok(OpenAiDto {
+        base_url: i.base_url,
+        preset: i.preset,
+        model: i.model,
+        json_mode: i.json_mode,
+        has_key: i.has_key,
+        local: i.local,
+        active: i.active,
+        presets: i
+            .presets
+            .into_iter()
+            .map(|p| OpenAiPresetDto {
+                name: p.name,
+                base_url: p.base_url,
+                hint: p.hint,
+                local: p.local,
+            })
+            .collect(),
+    })
+}
+
+/// Adresse und Key prüfen, Key im Schlüsselbund speichern, Modelle des Anbieters liefern.
+/// Der Key wird sofort in ein `Secret` gepackt und nie geloggt.
+#[tauri::command]
+async fn openai_connect(
+    base_url: String,
+    key: Option<String>,
+    json_object: bool,
+) -> CmdResult<Vec<String>> {
+    let key = key.map(Secret::new);
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        ai_setup::openai_connect(&dir, &KeyringStore, &base_url, key, json_object)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Modell wählen und den Anbieter zum Standard machen.
+#[tauri::command]
+fn openai_apply(model: String) -> CmdResult<String> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    ai_setup::openai_apply(&dir, &KeyringStore, &model).map_err(|e| e.to_string())
+}
+
+/// Gespeicherten Key der OpenAI-kompatiblen Anbieter löschen.
+#[tauri::command]
+fn openai_forget() -> CmdResult<()> {
+    ai_setup::openai_forget(&KeyringStore).map_err(|e| e.to_string())
+}
+
 /// Tagesziel (Karten pro Tag, 0 = keins).
 #[tauri::command]
 fn settings_get_goal() -> CmdResult<u32> {
@@ -1419,6 +1496,10 @@ pub fn run() {
             claude_has_key,
             claude_code_info,
             claude_code_apply,
+            openai_info,
+            openai_connect,
+            openai_apply,
+            openai_forget,
             claude_forget,
             settings_get_goal,
             settings_set_goal,

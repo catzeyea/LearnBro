@@ -1,7 +1,7 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
 import { fmtElapsed, progress } from "../progress.js";
-import { claudeCodePanel } from "../ki-panels.js";
+import { claudeCodePanel, openaiPanel } from "../ki-panels.js";
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Einstellungen"),
@@ -36,19 +36,20 @@ export async function render(root, nav) {
   if (active === "ollama") ollamaPanel(setup, reload);
   else if (active === "claude") claudePanel(setup, reload);
   else if (active === "claude-code") claudeCodePanel(setup, reload);
-  else if (active) setup.append(h("p", { class: "hint" }, "Diesen Anbieter richtest du aktuell im Terminal ein, siehe „Wie richte ich das ein?“."));
+  else if (active === "openai") openaiPanel(setup, reload);
 
   root.append(
     h("section", { class: "card" }, h("h2", {}, "Welche KI soll arbeiten?"),
       h("div", { class: "choices", role: "radiogroup", "aria-label": "KI-Anbieter" }, radios), statusLine,
       h("div", { class: "row" }, test), result, setup,
       !st.embedder_ready && h("p", { class: "hint warn" }, "Für „Fragen stellen“ fehlt noch ein Such-Modell (Embedding)."),
-      h("details", {}, h("summary", {}, "Wie richte ich das ein?"),
-        h("p", {}, "Die Einrichtung läuft aktuell noch im Terminal, die Oberfläche übernimmt danach:"),
+      h("details", {}, h("summary", {}, "Einrichtung im Terminal (optional)"),
+        h("p", {}, "Wähle oben einen Anbieter, dann erscheint hier seine Einrichtung. Alternativ geht alles im Terminal:"),
         h("ul", {},
           h("li", {}, "Lokal (kostenlos, privat): ", h("code", {}, "learnbro ai setup ollama")),
           h("li", {}, "Claude über API-Key: ", h("code", {}, "learnbro ai setup claude")),
           h("li", {}, "Claude über dein Abo: ", h("code", {}, "learnbro ai setup claude-code")),
+          h("li", {}, "OpenAI und kompatible: ", h("code", {}, "learnbro ai setup openai")),
           h("li", {}, "Bei Unsicherheit: ", h("code", {}, "learnbro ai hardware"), " empfiehlt ein Modell für deinen Rechner.")))),
     h("section", { class: "card" }, h("h2", {}, "Lernen"),
       h("p", { class: "hint" }, "Ein kleines Ziel hilft, dranzubleiben. Kurz und regelmäßig schlägt lang und selten."),

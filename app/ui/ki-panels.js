@@ -53,3 +53,68 @@ export async function claudeCodePanel(box, reload) {
     h("p", { class: "hint warn" }, "Wichtig: Material geht erst an Claude, wenn du es unten für das Fach erlaubst. Teste die Verbindung oben mit „KI testen“."));
   box.replaceChildren(...parts);
 }
+
+const PRESET_LABEL = { openai: "OpenAI", openrouter: "OpenRouter", mistral: "Mistral", groq: "Groq", gemini: "Google Gemini", lmstudio: "LM Studio (lokal)", llamacpp: "llama.cpp (lokal)" };
+
+/** OpenAI und andere OpenAI-kompatible Anbieter, auch lokale Server. */
+export async function openaiPanel(box, reload) {
+  box.replaceChildren(h("h3", {}, "OpenAI oder kompatibler Anbieter"), h("p", { class: "hint" }, "Lade Einstellungen …"));
+  let i;
+  try { i = await call("openai_info"); } catch (e) { box.replaceChildren(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
+  const CUSTOM = "__custom";
+  const preset = h("select", { id: "oa-preset" }, ...i.presets.map((p) => h("option", { value: p.name }, PRESET_LABEL[p.name] ?? p.name)), h("option", { value: CUSTOM }, "Eigene Adresse"));
+  preset.value = i.preset ?? CUSTOM;
+  const url = h("input", { type: "text", id: "oa-url", value: i.base_url, autocomplete: "off" });
+  const key = h("input", { type: "password", id: "oa-key", autocomplete: "off", placeholder: "sk-…" });
+  const jsonMode = h("select", { id: "oa-json" }, h("option", { value: "schema" }, "Schema (Standard)"), h("option", { value: "object" }, "Objekt (falls der Anbieter Schema ablehnt)"));
+  jsonMode.value = i.json_mode;
+  const hint = h("p", { class: "hint" });
+  const msg = h("p", { "aria-live": "polite" });
+  const models = h("div", {});
+  const keyField = field("API-Key", key, null);
+  const keyNote = h("span", { class: "hint" });
+  const isLocal = () => { const p = i.presets.find((x) => x.name === preset.value); return p ? p.local : /^https?:\/\/(localhost|127\.|\[::1\])/i.test(url.value); };
+  const sync = () => {
+    const p = i.presets.find((x) => x.name === preset.value);
+    if (p) url.value = p.base_url;
+    url.readOnly = !!p;
+    const local = isLocal();
+    keyField.hidden = local;
+    hint.textContent = local ? "Lokaler Server: kein Key nötig, die Daten bleiben auf deinem Rechner."
+      : p ? `Key erstellen: ${p.hint}. Abgerechnet wird pro Anfrage über deinen Anbieter-Account.`
+        : "Die Adresse muss mit https:// beginnen (nur lokale Server dürfen http:// nutzen) und auf /v1 o. ä. enden.";
+    const samehost = (() => { try { return new URL(url.value).host === new URL(i.base_url).host; } catch { return false; } })();
+    keyNote.textContent = !local && i.has_key && samehost ? "✓ Ein Key ist gespeichert. Leer lassen, um ihn zu behalten." : "";
+  };
+  preset.addEventListener("change", sync); url.addEventListener("input", sync);
+  const connect = h("button", { class: "primary", onclick: async () => {
+    connect.disabled = true; msg.className = "hint"; msg.textContent = "Prüfe Adresse und Key und lade die Modelle …";
+    try {
+      const list = await call("openai_connect", { baseUrl: url.value, key: key.value || null, jsonObject: jsonMode.value === "object" });
+      key.value = ""; msg.className = "ok"; msg.textContent = `✓ Verbunden, ${list.length} Modelle gefunden.`; showModels(list);
+    } catch (e) { key.value = ""; msg.className = "error"; msg.textContent = friendly(e); }
+    connect.disabled = false;
+  } }, "Verbinden und Modelle laden");
+  function showModels(list) {
+    const filter = h("input", { type: "text", id: "oa-filter", placeholder: "Modelle filtern, z. B. gpt", "aria-label": "Modelle filtern" });
+    const sel = h("select", { id: "oa-model", size: String(Math.min(8, Math.max(3, list.length))) });
+    const draw = () => { const q = filter.value.toLowerCase(); sel.replaceChildren(...list.filter((m) => m.toLowerCase().includes(q)).map((m) => h("option", { value: m, selected: m === i.model }, m))); };
+    filter.addEventListener("input", draw); draw();
+    const go = h("button", { class: "primary", onclick: async () => {
+      if (!sel.value) { msg.className = "error"; msg.textContent = "Bitte ein Modell auswählen."; return; }
+      go.disabled = true;
+      try { await call("openai_apply", { model: sel.value }); toast("Dieser Anbieter wird jetzt verwendet."); reload(); } catch (e) { msg.className = "error"; msg.textContent = friendly(e); go.disabled = false; }
+    } }, "Übernehmen und verwenden");
+    models.replaceChildren(h("div", { class: "form" }, field("Modell", h("div", {}, filter, sel), "Welche Modelle es gibt und was sie kosten, steht beim Anbieter. LearnBro schlägt keins vor.")), h("div", { class: "row end" }, go));
+  }
+  box.replaceChildren(h("h3", {}, "OpenAI oder kompatibler Anbieter"),
+    h("p", { class: "hint" }, "Für alle Anbieter mit OpenAI-kompatibler Schnittstelle: OpenAI selbst, OpenRouter, Mistral, Groq, Gemini oder ein lokaler Server wie LM Studio. Eine Alternative, wenn dein Rechner für lokale KI zu schwach ist."),
+    i.active && i.model && h("p", { class: "ok" }, `✓ Wird verwendet: ${i.model}`),
+    h("div", { class: "form grid" }, field("Anbieter", preset), field("Adresse (API)", url), keyField),
+    keyNote, hint,
+    h("details", { class: "more" }, h("summary", {}, "Erweitert"), h("div", { class: "form" }, field("Strukturierte Ausgabe", jsonMode, "LearnBro braucht JSON-Antworten. Wenn der Anbieter Schema-Antworten ablehnt, hilft „Objekt“."))),
+    h("div", { class: "row end" }, i.has_key && h("button", { class: "link", onclick: async () => { await call("openai_forget"); toast("Key gelöscht."); reload(); } }, "Gespeicherten Key löschen"), connect), msg, models,
+    h("p", { class: "hint warn" }, "Bei Cloud-Anbietern geht Material erst an den Anbieter, wenn du es unten für das Fach erlaubst. Der Key liegt nur im Schlüsselbund deines Systems und geht nur an die hier eingetragene Adresse."));
+  sync();
+  if (i.model) models.replaceChildren(h("p", { class: "hint" }, `Aktuelles Modell: ${i.model}. Mit „Verbinden“ kannst du ein anderes wählen.`));
+}

@@ -12,6 +12,7 @@ use crate::hardware::{self, Placement};
 use crate::llm::config::{AiConfig, ProviderChoice};
 use crate::llm::keys::{self, KeyProvider};
 use crate::llm::ollama::OllamaProvider;
+use crate::llm::openai::{self, JsonMode, OpenAiCompatProvider};
 use crate::llm::DEFAULT_TIMEOUT;
 use crate::moodle::token_store::TokenStore;
 use crate::secret::Secret;
@@ -185,6 +186,159 @@ pub fn claude_has_key(store: &dyn TokenStore) -> Result<bool> {
 /// Entfernt den gespeicherten Claude-Key.
 pub fn claude_forget(store: &dyn TokenStore) -> Result<()> {
     keys::forget_key(store, KeyProvider::Claude)
+}
+
+/// Ein Anbieter-Vorschlag für OpenAI-kompatible APIs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenAiPreset {
+    pub name: &'static str,
+    pub base_url: &'static str,
+    /// Wo man den Key bekommt, oder „lokal, kein Key nötig“.
+    pub hint: &'static str,
+    pub local: bool,
+}
+
+/// Zustand der OpenAI-kompatiblen Anbindung für die Einstellungen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenAiInfo {
+    pub base_url: String,
+    /// Name des passenden Vorschlags, sonst `None` (eigene Adresse).
+    pub preset: Option<&'static str>,
+    pub model: Option<String>,
+    /// `schema` oder `object`.
+    pub json_mode: &'static str,
+    pub has_key: bool,
+    /// Adresse liegt auf diesem Rechner (kein Key nötig, Daten verlassen ihn nicht).
+    pub local: bool,
+    pub active: bool,
+    pub presets: Vec<OpenAiPreset>,
+}
+
+fn json_mode_name(m: JsonMode) -> &'static str {
+    match m {
+        JsonMode::Schema => "schema",
+        JsonMode::Object => "object",
+    }
+}
+
+/// Vorschläge samt Kennzeichnung lokaler Server.
+pub fn openai_presets() -> Vec<OpenAiPreset> {
+    openai::PRESETS
+        .iter()
+        .map(|(name, url, hint)| OpenAiPreset {
+            name,
+            base_url: url,
+            hint,
+            local: openai::normalize_base(url)
+                .map(|u| crate::llm::ollama::is_loopback(&u))
+                .unwrap_or(false),
+        })
+        .collect()
+}
+
+pub fn openai_info(data_dir: &Path, store: &dyn TokenStore) -> Result<OpenAiInfo> {
+    let cfg = AiConfig::load(data_dir)?;
+    let url = openai::normalize_base(&cfg.openai.base_url)?;
+    Ok(OpenAiInfo {
+        preset: openai::PRESETS
+            .iter()
+            .find(|p| {
+                openai::normalize_base(p.1)
+                    .map(|u| u == url)
+                    .unwrap_or(false)
+            })
+            .map(|p| p.0),
+        base_url: url.to_string(),
+        model: cfg.openai.model.clone(),
+        json_mode: json_mode_name(cfg.openai.json_mode),
+        has_key: keys::has_key(store, KeyProvider::OpenAi)?,
+        local: crate::llm::ollama::is_loopback(&url),
+        active: cfg.provider == ProviderChoice::OpenAi,
+        presets: openai_presets(),
+    })
+}
+
+/// Verbindet mit einem OpenAI-kompatiblen Anbieter: prüft die Adresse und den Key (kostenlos über
+/// `GET /models`), speichert den Key im Schlüsselbund und gibt die Modelle des Anbieters zurück.
+///
+/// Der Key gehört zu **einem** Anbieter-Host: wechselt die Adresse den Host, wird ein neuer Key
+/// verlangt, damit der Key eines Anbieters nie an einen anderen geht. Lokale Server brauchen keinen.
+pub fn openai_connect(
+    data_dir: &Path,
+    store: &dyn TokenStore,
+    base_url: &str,
+    key: Option<Secret<String>>,
+    json_object: bool,
+) -> Result<Vec<String>> {
+    let url = openai::normalize_base(base_url)?;
+    let local = crate::llm::ollama::is_loopback(&url);
+    let mut cfg = AiConfig::load(data_dir)?;
+    let old_host = openai::normalize_base(&cfg.openai.base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string));
+    let same_host = old_host.as_deref() == url.host_str();
+    let given = key.filter(|k| !k.expose().trim().is_empty());
+    let key = if local {
+        None
+    } else if let Some(k) = given {
+        let k = Secret::new(k.expose().trim().to_string());
+        openai::check_key(url.as_str(), &k, Duration::from_secs(30))?;
+        keys::store_key(store, KeyProvider::OpenAi, &k)?;
+        Some(k)
+    } else if same_host {
+        Some(
+            keys::require_key(store, KeyProvider::OpenAi).map_err(|_| {
+                Error::InvalidInput("Bitte den API-Key des Anbieters eingeben.".into())
+            })?,
+        )
+    } else {
+        return Err(Error::InvalidInput(
+            "Für diese Adresse bitte den API-Key des Anbieters eingeben (ein gespeicherter Key wird nie an einen anderen Anbieter geschickt).".into(),
+        ));
+    };
+    let p = OpenAiCompatProvider::new(
+        url.as_str(),
+        key,
+        "-",
+        if json_object {
+            JsonMode::Object
+        } else {
+            JsonMode::Schema
+        },
+        DEFAULT_TIMEOUT,
+    )?;
+    let mut models = p.list_models()?;
+    models.sort();
+    cfg.openai.base_url = url.to_string();
+    if !same_host {
+        cfg.openai.model = None;
+    }
+    cfg.openai.json_mode = if json_object {
+        JsonMode::Object
+    } else {
+        JsonMode::Schema
+    };
+    cfg.save(data_dir)?;
+    Ok(models)
+}
+
+/// Wählt das Modell und macht den OpenAI-kompatiblen Anbieter zum Standard.
+pub fn openai_apply(data_dir: &Path, store: &dyn TokenStore, model: &str) -> Result<String> {
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(Error::InvalidInput("Bitte ein Modell wählen.".into()));
+    }
+    let mut cfg = AiConfig::load(data_dir)?;
+    cfg.openai.model = Some(model.to_string());
+    cfg.provider = ProviderChoice::OpenAi;
+    let name = cfg.build(ProviderChoice::OpenAi, store)?.name();
+    cfg.save(data_dir)?;
+    Ok(name)
+}
+
+/// Entfernt den gespeicherten Key (gilt für alle OpenAI-kompatiblen Anbieter).
+pub fn openai_forget(store: &dyn TokenStore) -> Result<()> {
+    keys::forget_key(store, KeyProvider::OpenAi)
 }
 
 /// Modelle, die Claude Code laut Doku als Alias versteht (`--model`). Die Aliase zeigen auf die
@@ -447,5 +601,58 @@ mod tests {
         let cfg = AiConfig::load(&dir).unwrap();
         assert!(cfg.claude_code.model.is_none() && cfg.claude_code.effort.is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn openai_connect_checks_key_lists_models_and_never_reuses_a_key_for_another_host() {
+        let mut server = Server::new();
+        let _ok = server
+            .mock("GET", "/v1/models")
+            .match_header("authorization", "Bearer SYNTH-oa-ok")
+            .with_body(r#"{"data":[{"id":"synth-b"},{"id":"synth-a"}]}"#)
+            .create();
+        let _local = server
+            .mock("GET", "/v1/models")
+            .match_header("authorization", mockito::Matcher::Missing)
+            .with_body(r#"{"data":[{"id":"synth-b"},{"id":"synth-a"}]}"#)
+            .create();
+        let _bad = server
+            .mock("GET", "/v1/models")
+            .match_header("authorization", "Bearer SYNTH-oa-bad")
+            .with_status(401)
+            .with_body(r#"{"error":{"message":"bad key SYNTH-oa-bad"}}"#)
+            .create();
+        let dir = temp_dir();
+        let store = MemoryTokenStore::default();
+        let base = format!("{}/v1", server.url());
+        // Ohne Key bei Cloud-Adresse: Fehler. (Der Mock-Server ist lokal; dafür eine fremde Adresse.)
+        let e =
+            openai_connect(&dir, &store, "https://example.invalid/v1", None, false).unwrap_err();
+        assert!(e.to_string().contains("API-Key"), "{e}");
+        // Lokaler Server: kein Key nötig, Modelle sortiert.
+        let m = openai_connect(&dir, &store, &base, None, false).unwrap();
+        assert_eq!(m, ["synth-a", "synth-b"]);
+        assert!(!openai_info(&dir, &store).unwrap().has_key);
+        assert!(openai_info(&dir, &store).unwrap().local);
+        assert!(openai_apply(&dir, &store, " ").is_err());
+        let name = openai_apply(&dir, &store, "synth-a").unwrap();
+        assert!(name.contains("synth-a"), "{name}");
+        let i = openai_info(&dir, &store).unwrap();
+        assert!(i.active && i.model.as_deref() == Some("synth-a") && i.json_mode == "schema");
+        // Neuer Host ohne Key: wird abgelehnt, Modell der alten Adresse bleibt unberührt.
+        assert!(openai_connect(&dir, &store, "https://example.invalid/v1", None, true).is_err());
+        assert_eq!(
+            AiConfig::load(&dir).unwrap().openai.model.as_deref(),
+            Some("synth-a")
+        );
+        openai_forget(&store).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn openai_presets_mark_local_servers() {
+        let p = openai_presets();
+        assert!(p.iter().any(|p| p.name == "openai" && !p.local));
+        assert!(p.iter().any(|p| p.name == "lmstudio" && p.local));
     }
 }
