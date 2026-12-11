@@ -1,6 +1,7 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
 import { fmtElapsed, progress } from "../progress.js";
+import { claudeCodePanel } from "../ki-panels.js";
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Einstellungen"),
@@ -34,6 +35,7 @@ export async function render(root, nav) {
   const setup = h("div", { class: "setup" });
   if (active === "ollama") ollamaPanel(setup, reload);
   else if (active === "claude") claudePanel(setup, reload);
+  else if (active === "claude-code") claudeCodePanel(setup, reload);
   else if (active) setup.append(h("p", { class: "hint" }, "Diesen Anbieter richtest du aktuell im Terminal ein, siehe „Wie richte ich das ein?“."));
 
   root.append(

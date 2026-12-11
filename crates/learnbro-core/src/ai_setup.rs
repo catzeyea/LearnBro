@@ -187,6 +187,102 @@ pub fn claude_forget(store: &dyn TokenStore) -> Result<()> {
     keys::forget_key(store, KeyProvider::Claude)
 }
 
+/// Modelle, die Claude Code laut Doku als Alias versteht (`--model`). Die Aliase zeigen auf die
+/// jeweils neueste Version; vollständige Modellnamen sind ebenfalls erlaubt, aber nicht in der Liste.
+/// Quelle: https://code.claude.com/docs/en/model-config#model-aliases
+pub const CLAUDE_CODE_ALIASES: &[(&str, &str)] = &[
+    ("sonnet", "Sonnet: für leichtere, klar umrissene Aufgaben"),
+    (
+        "opus",
+        "Opus: Empfehlung für schwierige, mehrstufige Aufgaben",
+    ),
+    ("haiku", "Haiku: schnell und sparsam, für einfache Aufgaben"),
+    (
+        "fable",
+        "Fable: das stärkste Modell, für sehr große Aufgaben",
+    ),
+];
+
+/// Zustand von Claude Code (Abo) für die Einstellungen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaudeCodeInfo {
+    pub program: String,
+    /// Programm ließ sich starten (installiert und im `PATH`).
+    pub installed: bool,
+    pub version: Option<String>,
+    /// Fehlertext, wenn es sich nicht starten ließ.
+    pub error: Option<String>,
+    pub logged_in: bool,
+    /// Anmeldeart laut `claude auth status`, z.B. `claude.ai`.
+    pub method: Option<String>,
+    /// Angemeldet mit einem Claude-Abo (nicht mit API-Key).
+    pub subscription: bool,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    /// Claude Code ist der Standard-Anbieter.
+    pub active: bool,
+}
+
+/// Prüft, ob Claude Code installiert und angemeldet ist. Fasst keine Zugangsdaten an.
+pub fn claude_code_info(data_dir: &Path) -> Result<ClaudeCodeInfo> {
+    let cfg = AiConfig::load(data_dir)?;
+    let mut info = ClaudeCodeInfo {
+        program: cfg.claude_code.program.clone(),
+        installed: false,
+        version: None,
+        error: None,
+        logged_in: false,
+        method: None,
+        subscription: false,
+        model: cfg.claude_code.model.clone(),
+        effort: cfg.claude_code.effort.clone(),
+        active: cfg.provider == ProviderChoice::ClaudeCode,
+    };
+    let p = match cfg.claude_code() {
+        Ok(p) => p,
+        Err(e) => {
+            info.error = Some(e.to_string());
+            return Ok(info);
+        }
+    };
+    match p.version() {
+        Ok(v) => {
+            info.installed = true;
+            info.version = Some(v);
+        }
+        Err(e) => {
+            info.error = Some(e.to_string());
+            return Ok(info);
+        }
+    }
+    if let Ok(a) = p.auth_status() {
+        info.logged_in = a.logged_in;
+        info.subscription = a.uses_subscription();
+        info.method = a.method;
+    }
+    Ok(info)
+}
+
+/// Übernimmt Modell (Alias oder Name) und Denktiefe für Claude Code und macht es zum Standard.
+/// Verlangt, dass Claude Code läuft und angemeldet ist. `None`/leer = Standard von Claude Code.
+pub fn claude_code_apply(data_dir: &Path, model: Option<&str>, effort: Option<&str>) -> Result<()> {
+    let mut cfg = AiConfig::load(data_dir)?;
+    cfg.claude_code.model = model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_string);
+    cfg.claude_code.effort = effort.filter(|e| !e.is_empty()).map(str::to_string);
+    let p = cfg.claude_code()?;
+    p.version()?;
+    if !p.auth_status()?.logged_in {
+        return Err(Error::InvalidInput(
+            "Claude Code ist nicht angemeldet. Starte `claude` im Terminal und melde dich mit deinem Claude-Abo an.".into(),
+        ));
+    }
+    cfg.provider = ProviderChoice::ClaudeCode;
+    cfg.save(data_dir)
+}
+
 #[cfg(test)]
 mod tests {
     use mockito::Server;
@@ -298,6 +394,58 @@ mod tests {
         claude_forget(&store).unwrap();
         assert!(!claude_has_key(&store).unwrap());
         assert!(claude_connect(&dir, &store, Secret::new(" ".into()), None).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Ein „claude“-Ersatz, der Version und Anmeldestatus nach Vorgabe ausgibt.
+    fn fake_claude(dir: &Path, auth_json: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let script = format!(
+            "#!/bin/sh\ncase \"$1\" in\n--version) echo '9.9.9 (Claude Code)';;\nauth) echo '{auth_json}';;\nesac\n"
+        );
+        let p = dir.join("claude");
+        std::fs::write(&p, script).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut cfg = AiConfig::load(dir).unwrap();
+        cfg.claude_code.program = p.display().to_string();
+        cfg.save(dir).unwrap();
+    }
+
+    #[test]
+    fn claude_code_info_tells_missing_login_and_subscription() {
+        let dir = temp_dir();
+        let mut cfg = AiConfig::default();
+        cfg.claude_code.program = dir.join("gibt-es-nicht").display().to_string();
+        cfg.save(&dir).unwrap();
+        let i = claude_code_info(&dir).unwrap();
+        assert!(!i.installed && i.error.is_some() && !i.logged_in);
+        assert!(claude_code_apply(&dir, None, None).is_err());
+        assert_eq!(
+            AiConfig::load(&dir).unwrap().provider,
+            ProviderChoice::Ollama
+        );
+
+        fake_claude(&dir, r#"{"authMethod":"none"}"#);
+        let i = claude_code_info(&dir).unwrap();
+        assert!(i.installed && !i.logged_in);
+        assert_eq!(i.version.as_deref(), Some("9.9.9 (Claude Code)"));
+        let e = claude_code_apply(&dir, Some("sonnet"), None).unwrap_err();
+        assert!(e.to_string().contains("nicht angemeldet"));
+
+        fake_claude(&dir, r#"{"authMethod":"claude.ai"}"#);
+        let i = claude_code_info(&dir).unwrap();
+        assert!(i.logged_in && i.subscription && !i.active);
+        assert!(claude_code_apply(&dir, Some("--evil"), None).is_err());
+        claude_code_apply(&dir, Some(" sonnet "), Some("high")).unwrap();
+        let cfg = AiConfig::load(&dir).unwrap();
+        assert_eq!(cfg.provider, ProviderChoice::ClaudeCode);
+        assert_eq!(cfg.claude_code.model.as_deref(), Some("sonnet"));
+        assert_eq!(cfg.claude_code.effort.as_deref(), Some("high"));
+        assert!(claude_code_apply(&dir, None, Some("riesig")).is_err());
+        // Standard von Claude Code: leere Auswahl
+        claude_code_apply(&dir, Some(""), Some("")).unwrap();
+        let cfg = AiConfig::load(&dir).unwrap();
+        assert!(cfg.claude_code.model.is_none() && cfg.claude_code.effort.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

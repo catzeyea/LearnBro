@@ -524,6 +524,60 @@ fn ai_provider_status(id: String) -> CmdResult<PurposeAiDto> {
     Ok(purpose_dto(p))
 }
 
+#[derive(Serialize)]
+struct ClaudeCodeDto {
+    program: String,
+    installed: bool,
+    version: Option<String>,
+    error: Option<String>,
+    logged_in: bool,
+    method: Option<String>,
+    subscription: bool,
+    model: Option<String>,
+    effort: Option<String>,
+    active: bool,
+    /// Aliase aus der Claude-Code-Doku: (Name, Beschreibung).
+    aliases: Vec<(&'static str, &'static str)>,
+    efforts: Vec<&'static str>,
+}
+
+/// Ist Claude Code installiert und angemeldet? (startet `claude --version` und `claude auth status`)
+#[tauri::command]
+async fn claude_code_info() -> CmdResult<ClaudeCodeDto> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let i = learnbro_core::ai_setup::claude_code_info(&dir).map_err(|e| e.to_string())?;
+        Ok(ClaudeCodeDto {
+            program: i.program,
+            installed: i.installed,
+            version: i.version,
+            error: i.error,
+            logged_in: i.logged_in,
+            method: i.method,
+            subscription: i.subscription,
+            model: i.model,
+            effort: i.effort,
+            active: i.active,
+            aliases: learnbro_core::ai_setup::CLAUDE_CODE_ALIASES.to_vec(),
+            efforts: learnbro_core::llm::claude_code::EFFORTS.to_vec(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Claude Code mit Modell und Denktiefe übernehmen und als Standard-KI setzen.
+#[tauri::command]
+async fn claude_code_apply(model: Option<String>, effort: Option<String>) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        learnbro_core::ai_setup::claude_code_apply(&dir, model.as_deref(), effort.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Standard-KI wählen.
 #[tauri::command]
 fn ai_set_provider(id: String) -> CmdResult<()> {
@@ -1363,6 +1417,8 @@ pub fn run() {
             ollama_pull,
             claude_connect,
             claude_has_key,
+            claude_code_info,
+            claude_code_apply,
             claude_forget,
             settings_get_goal,
             settings_set_goal,
