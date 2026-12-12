@@ -201,3 +201,5 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Lernsitzung (Issue #133): `study_answer` liefert den Zustand vor der Bewertung, `study_undo` nimmt die letzte Bewertung zurück (ReviewLog-Eintrag gelöscht, Zustand wiederhergestellt, `Db::undo_review`). `card_edit` korrigiert Vorder-/Rückseite (Quellen bleiben). Sitzungsziel 10/20/alle, Eingabe-Modus (Antwort tippen, Vergleich im Code), Tastaturhilfe (`?`), Zähler „Heute gelernt“ im Menü.
