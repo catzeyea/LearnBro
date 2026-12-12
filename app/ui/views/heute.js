@@ -44,12 +44,12 @@ function startCard(home, nav, ai, redraw) {
 
 function hero(home, nav) {
   const subj = home.next_subject;
-  let title, text, label, target;
+  let title, text, label, target, arg = null;
   switch (home.next_action) {
     case "study":
       title = `${plural(home.next_count, "Karte ist", "Karten sind")} heute fällig`;
       text = subj ? `Am meisten in „${subj}“. Kurz und regelmäßig lernen merkt man sich am besten.` : "";
-      label = "Jetzt lernen"; target = "lernen";
+      label = "Weiter lernen"; target = "lernen"; arg = home.next_subject_id ?? null;
       break;
     case "make_cards":
       title = `„${subj}“ hat Material, aber noch keine Karten`;
@@ -68,7 +68,7 @@ function hero(home, nav) {
   }
   return h("section", { class: "card hero" },
     h("div", {}, h("h2", {}, title), h("p", {}, text)),
-    h("button", { class: "primary big", onclick: () => nav.go(target) }, label));
+    h("button", { class: "primary big", id: "hero-go", onclick: () => nav.go(target, arg) }, label));
 }
 
 function goalBar(home) {

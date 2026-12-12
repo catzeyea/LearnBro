@@ -17,6 +17,7 @@ const PAGES = [
 
 const view = document.getElementById("view");
 let arg = null;
+let currentMod = null;
 let keepArg = false;
 
 const nav = {
@@ -49,6 +50,8 @@ async function show() {
     const a = document.getElementById(`nav-${p.id}`);
     if (p.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
+  try { await currentMod?.leave?.(); } catch { /* Aufräumen darf nie blockieren */ }
+  currentMod = null;
   let mod;
   try {
     mod = await import(`./views/${id}.js`);
@@ -63,6 +66,7 @@ async function show() {
       h("p", { class: "lead" }, "Dieser Bereich kommt in einer der nächsten Versionen."));
     return;
   }
+  currentMod = mod;
   try {
     await mod.render(view, nav);
   } catch (e) {
@@ -75,6 +79,11 @@ async function show() {
 async function init() {
   enhanceAll(document);
   buildMenu();
+  // Klick auf den aktiven Menüpunkt setzt die Ansicht auf ihre Startansicht zurück.
+  document.getElementById("navlist").addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (a && a.getAttribute("href") === location.hash) { e.preventDefault(); arg = null; keepArg = false; show(); }
+  });
   addEventListener("hashchange", () => {
     if (!keepArg) arg = null;
     keepArg = false;
