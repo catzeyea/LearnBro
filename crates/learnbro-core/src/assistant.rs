@@ -57,6 +57,7 @@ pub fn ask_subject(
     subject_id: &str,
     question: &str,
     history: &History,
+    ai: Option<ProviderChoice>,
 ) -> Result<ChatAnswer> {
     let question = question.trim();
     if question.is_empty() {
@@ -71,7 +72,7 @@ pub fn ask_subject(
     let cfg = AiConfig::load(data_dir)?;
     let embedder = cfg.embedder()?;
     let log = UsageLog::new();
-    let choice = cfg.choice_for(Purpose::Chat, None);
+    let choice = cfg.choice_for(Purpose::Chat, ai);
     let model = Metered::new(cfg.build(choice, &KeyringStore)?, choice.id(), "chat", &log);
 
     rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
@@ -906,10 +907,10 @@ mod tests {
     #[test]
     fn chat_without_question_or_setup_fails_friendly() {
         let dir = temp_dir();
-        assert!(ask_subject(&dir, "x", "  ", &[]).is_err());
+        assert!(ask_subject(&dir, "x", "  ", &[], None).is_err());
         let db = Db::open(&paths::db_path(&dir)).unwrap();
         let s = db.create_subject("Testfach").unwrap();
-        let e = ask_subject(&dir, &s.id, "Was ist X?", &[]).unwrap_err();
+        let e = ask_subject(&dir, &s.id, "Was ist X?", &[], None).unwrap_err();
         assert!(e.to_string().contains("Embedding"), "{e}");
         let _ = std::fs::remove_dir_all(&dir);
     }

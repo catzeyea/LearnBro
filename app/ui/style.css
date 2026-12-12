@@ -189,3 +189,6 @@ figure.chart { margin: 8px 0 16px; padding: 0; display: grid; gap: 6px; }
 .bar-row { display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; align-items: center; font-size: .9rem; }
 .bar { display: block; height: 14px; border-radius: 7px; background: linear-gradient(to right, var(--accent) var(--w), var(--line) var(--w)); }
 .bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; } .seg button small { font-size: .75rem; opacity: .8; }
+.kiwahl { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; } .kiwahl .lbl { font-weight: 600; }
+button.aichip { width: 100%; text-align: left; background: none; } .aipop { margin: 6px 0; padding: 10px; display: grid; gap: 6px; } .aipop p { margin: 0; }
