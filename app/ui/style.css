@@ -195,6 +195,12 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 .wbar { align-self: end; width: 70%; min-height: 3px; height: var(--h); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 6px 6px 0 0; } .wbar.today { background: var(--accent); }
 .wval { font-variant-numeric: tabular-nums; }
 #stats { margin-top: 16px; }
+dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; } dl.keys dd { margin: 0; }
+kbd { font: inherit; font-size: .85em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; background: var(--bg); }
+dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+label.check.inline { display: inline-block; margin: 0 0 0 auto; }
+.card.report.edit .form label { display: grid; gap: 4px; }
 
 /* Eigene Auswahlliste (components/select.js) */
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }

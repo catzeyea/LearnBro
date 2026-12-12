@@ -143,11 +143,59 @@ fn queue_of(db: &Db, subject_id: &str, now: i64, limit: usize) -> CmdResult<Vec<
 
 /// Bewertung 1–4 speichern (Nochmal, Schwer, Gut, Einfach).
 #[tauri::command]
-fn study_answer(card_id: String, button: u8) -> CmdResult<()> {
+fn study_answer(card_id: String, button: u8) -> CmdResult<UndoDto> {
     let (mut db, _) = open_db()?;
-    study::answer(&mut db, &card_id, button, now_secs())
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let (_, prev) =
+        study::answer_undoable(&mut db, &card_id, button, now_secs()).map_err(|e| e.to_string())?;
+    Ok(match prev {
+        Some((algo, st)) => UndoDto {
+            algo: Some(algo),
+            due: st.due,
+            last_review: st.last_review,
+            algo_state: st.algo_state,
+        },
+        None => UndoDto {
+            algo: None,
+            due: 0,
+            last_review: None,
+            algo_state: String::new(),
+        },
+    })
+}
+
+/// Rückgabe von `study_answer`: Zustand vor der Bewertung, nötig für `study_undo`.
+#[derive(Serialize, serde::Deserialize, Clone)]
+struct UndoDto {
+    algo: Option<String>,
+    due: i64,
+    last_review: Option<i64>,
+    algo_state: String,
+}
+
+/// Nimmt die letzte Bewertung einer Karte zurück (Taste Z in der Lernsitzung).
+#[tauri::command]
+fn study_undo(card_id: String, undo: Option<UndoDto>) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    let prev = undo.and_then(|u| {
+        u.algo.map(|algo| {
+            (
+                algo,
+                learnbro_core::scheduler::ReviewState {
+                    due: u.due,
+                    last_review: u.last_review,
+                    algo_state: u.algo_state,
+                },
+            )
+        })
+    });
+    study::undo_answer(&mut db, &card_id, prev).map_err(|e| e.to_string())
+}
+
+/// Tippfehler in einer Karte korrigieren.
+#[tauri::command]
+fn card_edit(card_id: String, front: String, back: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    study::edit_card(&mut db, &card_id, &front, &back).map_err(|e| e.to_string())
 }
 
 /// Karte als fehlerhaft melden; sie wird nicht mehr abgefragt.
@@ -1634,6 +1682,8 @@ pub fn run() {
             study_queue,
             study_answer,
             study_report,
+            study_undo,
+            card_edit,
             pick_path,
             import_preview,
             import_run,
