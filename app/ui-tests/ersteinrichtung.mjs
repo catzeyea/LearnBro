@@ -26,12 +26,12 @@ await page.waitForSelector("section[aria-label='Erste Schritte']");
 // Rundgang: Weiter, Zurück, Esc
 await page.click("button:has-text('Rundgang starten')");
 await page.waitForSelector("#tour");
-assert.match(await page.textContent("#tour"), /Schritt 1 von 8/);
+assert.match(await page.textContent("#tour"), /Schritt 1 von 9/);
 assert.equal(await page.locator("#nav-heute.tour-on").count(), 1);
 await page.keyboard.press("Enter");
-assert.match(await page.textContent("#tour"), /Schritt 2 von 8/);
+assert.match(await page.textContent("#tour"), /Schritt 2 von 9/);
 await page.click("#tour-back");
-assert.match(await page.textContent("#tour"), /Schritt 1 von 8/);
+assert.match(await page.textContent("#tour"), /Schritt 1 von 9/);
 await page.screenshot({ path: `${out}/rundgang.png` });
 await page.keyboard.press("Escape");
 assert.equal(await page.locator("#tour").count(), 0);
