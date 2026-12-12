@@ -201,3 +201,5 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Einheitliche Auswahlliste und Formularelemente (Issue #124): `app/ui/components/select.js` erweitert jedes `<select>` automatisch (`enhanceAll`, einmal in `app.js`). Das echte Element bleibt unsichtbar als Quelle der Wahrheit (gleiche API: `value`, `change`, `selectedOptions`), sichtbar sind Auslöser und Liste nach WAI-ARIA (Select-Only-Combobox: Pfeile, Tippen, Home/End, Esc, Fokus zurück). Optionen mit `data-sub` (Untertitel) und `data-icon`, Suche ab 8 Einträgen, `multiple` als Mehrfachauswahl, Liste klappt nach oben, wenn unten kein Platz ist. Eingabefelder, Zahlenfelder, Checkboxen, Radios und Schalter (`input[role=switch]`) teilen ein Styling in `style.css`.

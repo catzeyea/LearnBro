@@ -2,6 +2,7 @@
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
+import { enhanceAll } from "./components/select.js";
 
 const PAGES = [
   { id: "heute", icon: "🏠", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
@@ -72,6 +73,7 @@ async function show() {
 }
 
 async function init() {
+  enhanceAll(document);
   buildMenu();
   addEventListener("hashchange", () => {
     if (!keepArg) arg = null;
