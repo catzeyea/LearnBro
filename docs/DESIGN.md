@@ -122,7 +122,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 ## Schwachstellen-Analyse (#27, Stand Dez. 2026)
 - `learnbro weak FACH`: wertet das ReviewLog je Material-Eintrag aus (über die Quell-Chunks der Karten) und zeigt „Das solltest du vor der Prüfung nochmal machen“ mit fertigen Befehlen für Lernzettel (`sheet new --item`) und Aufgaben (`task new --item`). Code: `weakness/`, `db/weakness.rs`.
 - Regel (Annahme): schwach ab 5 Antworten und mindestens 40 % verfehlt (Qualität < 3); weniger Antworten ergeben keine Aussage. Sortiert nach Fehlerquote.
-- Nicht enthalten: Prüfungsergebnisse (werden noch nicht gespeichert) und das automatische Nachgenerieren (die Befehle werden vorgeschlagen, nicht ausgeführt). Braucht Karten (#25) und den Planer (#26) für Daten.
+- Nicht enthalten: das automatische Nachgenerieren (die Befehle werden vorgeschlagen, nicht ausgeführt). Braucht Karten (#25) und den Planer (#26) für Daten.
 
 ## Fach-Chat (Stand Dez. 2026)
 - Trait `Embedder`, Implementierung über Ollama `POST /api/embed`. Modell frei wählbar (`ai.json` → `ollama.embed_model`), Vorschlag `qwen3-embedding`; Vergleich an deutschem Material offen (#16).
@@ -192,7 +192,7 @@ Erzeugen (#84): `assistant::make_cards` und `make_sheet` (Fach, Material oder Th
 
 Material-Übersicht und Abgleich: `Db::material_rows/material_preview` zeigen je Fach, was gelesen wurde (Status, Grund, Textstücke, Textanfang zum Prüfen der Qualität). `moodle::session::check_subject_updates` vergleicht nur die Auflistung (kein Download), `update_subject` übernimmt Neues. Startseite: `weak_topics` aus der Schwachstellen-Analyse (#27) mit „Lernzettel dazu“ (Cheat-Sheet zum betroffenen Material).
 
-Prüfung üben (#87): `examgen::session` liefert Aufgaben ohne Lösung (`load`), danach je Aufgabe Lösung, Quelle und bei Multiple Choice die Punkte (`solution`), am Ende Prozent und Note (`result`, üblicher IHK-Schlüssel, eine Annahme). Freitext bewertet man selbst (falsch, teilweise, richtig). Zeitlimit wie in der Vorlage, nach Ablauf endet die Prüfung. Das Ergebnis wird nicht gespeichert. Das Erzeugen von Übungsblättern und Prüfungen aus der Vorlage (`exam new`, `task new`) bleibt vorerst im Terminal.
+Prüfung üben (#87): `examgen::session` liefert Aufgaben ohne Lösung (`load`), danach je Aufgabe Lösung, Quelle und bei Multiple Choice die Punkte (`solution`), am Ende Prozent und Note (`result`, üblicher IHK-Schlüssel, eine Annahme). Freitext bewertet man selbst (falsch, teilweise, richtig). Zeitlimit wie in der Vorlage, nach Ablauf endet die Prüfung. Das Ergebnis wird auf Wunsch gespeichert (#132, siehe unten). Das Erzeugen von Übungsblättern und Prüfungen aus der Vorlage (`exam new`, `task new`) bleibt vorerst im Terminal.
 
 KI einrichten in der Oberfläche: `ai_setup` (Ollama: Hardware, Modelle, empfohlenes Modell, Download mit Fortschritt als Ereignis `pull-progress`, Chat- und Suchmodell wählen; Claude: Key bei Anthropic prüfen, dann nur in den Schlüsselbund). Modellnamen für den Download werden auf erlaubte Zeichen geprüft. Claude Code (Abo, #101) und OpenAI-kompatible Anbieter (#102) lassen sich ebenfalls dort einrichten.
 
@@ -201,6 +201,8 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Prüfungsergebnisse (Issue #132): Migration 0008 (`exam_attempts`, `exam_attempt_answers`), `examgen::session::save_result` (Höchstpunkte aus der DB, Punkte begrenzt), Verlauf je Fach (`exam_history`), „Falsche Aufgaben zu Karten“ (`cards_from_questions`, nur mit Quelle), „Fehlerhaft“ für Aufgaben (`exam_flag`). Antworten unter 50 % der Punkte zählen in `weak` wie verfehlte Karten (`review_stats_by_item`). In der Prüfung: Pause (Zeit steht), Abbrechen mit Bestätigung, Aufgabenübersicht, Markieren, Zeitwarnung bei 5 und 1 Minute. Das Erzeugen (`task new`, `exam new`) bleibt vorerst im Terminal.
 
 Fachzentrierte Navigation (Issue #131): Menü = Heute, Fächer (mit Fachliste), „Alle Fächer“ (einklappbar: Lernen, Material, Lernzettel, Prüfung üben, Fragen), Hilfe, Einstellungen. Routen `#fach/<id>/<tab>` (Tabs Übersicht, Material, Lernzettel, Karten, Fragen, Üben), Zurück-Taste und Direktlinks funktionieren. `views/fach.js` bettet die bestehenden Ansichten ein; `nav.subject` gibt das Fach vor, `fixSubject` (dom.js) blendet deren Fach-Auswahl aus. `views/faecher.js`: anlegen, umbenennen, löschen (`subject_create|rename|delete`, Core `rename_subject`, `delete_subject`; Löschen nur bei leeren Fächern).
 

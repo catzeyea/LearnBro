@@ -48,7 +48,18 @@ impl Db {
                 failures: r.get(5)?,
             })
         })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let mut out: Vec<ItemReviews> = rows.collect::<rusqlite::Result<_>>()?;
+        // Prüfungsantworten zählen wie Karten-Bewertungen (#132): unter 50 % der Punkte = verfehlt.
+        for e in self.exam_stats_by_item(subject_id)? {
+            if let Some(row) = out.iter_mut().find(|r| r.item_id == e.item_id) {
+                row.reviews += e.reviews;
+                row.failures += e.failures;
+            } else {
+                out.push(e);
+            }
+        }
+        out.sort_by(|a, b| a.title.cmp(&b.title));
+        Ok(out)
     }
 }
 
