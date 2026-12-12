@@ -2,6 +2,7 @@ import { call, tzOffsetSecs, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
+import { skeleton } from "../components/ui.js";
 
 const BUTTONS = [
   { n: 1, label: "Nochmal", hint: "nicht gewusst", help: "Die Karte kommt bald wieder." },
@@ -82,7 +83,7 @@ function browser(subjects) {
   const select = h("select", { "aria-label": "Fach", hidden: subjects.length === 1 }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   const list = h("div", {});
   const load = async () => {
-    list.replaceChildren(h("p", { class: "hint" }, "Lade …"));
+    list.replaceChildren(skeleton(2));
     let cards;
     try { cards = await call("cards_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(h("p", { class: "error" }, friendly(e))); return; }
     list.replaceChildren(h("p", { class: "hint" }, `${plural(cards.length, "Karte", "Karten")}, ${cards.filter((c) => c.flagged).length} als fehlerhaft gemeldet.`),

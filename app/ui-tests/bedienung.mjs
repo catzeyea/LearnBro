@@ -6,7 +6,7 @@ import { start } from "./harness.mjs";
 
 const out = process.argv[2] ?? "/tmp/shots";
 // 1. Kontrast WCAG 2.1 AA (>= 4.5) der Token-Paare, aus style.css gelesen
-const css = await readFile(fileURLToPath(new URL("../ui/style.css", import.meta.url)), "utf8");
+const css = await readFile(fileURLToPath(new URL("../ui/css/tokens.css", import.meta.url)), "utf8");
 const vars = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map((m) => [m[1], "#" + (m[2].length === 3 ? [...m[2]].map((c) => c + c).join("") : m[2])]));
 const light = vars(css.match(/:root \{([^}]*)\}/)[1]);
 const dark = vars(css.match(/:root\[data-theme="dark"\] \{([^}]*)\}/)[1]);

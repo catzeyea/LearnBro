@@ -2,20 +2,21 @@
 import { call, tzOffsetSecs } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
+import { icon } from "./icons.js";
 import { enhanceAll } from "./components/select.js";
 import { openPalette } from "./palette.js";
 
 const PAGES = [
-  { id: "heute", icon: "🏠", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
-  { id: "faecher", icon: "📚", label: "Fächer", desc: "Deine Fächer: anlegen, umbenennen und je Fach arbeiten", group: "top" },
-  { id: "lernen", icon: "🧠", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
-  { id: "material", icon: "📥", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
-  { id: "lernzettel", icon: "📝", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
-  { id: "arbeiten", icon: "🗓️", label: "Arbeiten", desc: "Klassenarbeiten, Tests und Prüfungen mit Datum und Themen vorbereiten" },
-  { id: "pruefung", icon: "🎯", label: "Üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
-  { id: "fragen", icon: "💬", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
-  { id: "hilfe", icon: "❓", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
-  { id: "einstellungen", icon: "⚙️", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
+  { id: "heute", icon: "home", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
+  { id: "faecher", icon: "books", label: "Fächer", desc: "Deine Fächer: anlegen, umbenennen und je Fach arbeiten", group: "top" },
+  { id: "lernen", icon: "cards", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
+  { id: "material", icon: "inbox", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
+  { id: "lernzettel", icon: "note", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
+  { id: "arbeiten", icon: "target", label: "Arbeiten", desc: "Klassenarbeiten, Tests und Prüfungen mit Datum und Themen vorbereiten" },
+  { id: "pruefung", icon: "target", label: "Üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
+  { id: "fragen", icon: "chat", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
+  { id: "hilfe", icon: "help", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
+  { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
 // Ansichten, die über alle Fächer gehen (Untermenü „Alle Fächer“); alles andere steht oben bzw. unten.
@@ -64,13 +65,14 @@ const nav = {
 function parseHash() {
   const [first, sub, tab] = location.hash.slice(1).split("/").map(decodeURIComponent);
   if (first === "fach" && sub) return { id: "fach", subject: sub, tab: tab || "uebersicht" };
+  if (first === "styleguide") return { id: "styleguide", subject: null, tab: null };
   return { id: (PAGES.find((p) => p.id === first) ?? PAGES[0]).id, subject: null, tab: null };
 }
 const currentId = () => parseHash().id;
 let subjectsCache = [];
 
 const item = (p) => h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, title: p.desc },
-  h("span", { class: "ico", "aria-hidden": "true" }, p.icon), p.label,
+  h("span", { class: "ico", "aria-hidden": "true" }, icon(p.icon)), p.label,
   h("span", { class: "badge", hidden: true }, "0")));
 
 /** Einklappbare Menügruppe, Zustand bleibt gemerkt. */
@@ -121,7 +123,7 @@ async function show() {
       return;
     }
     // Datei fehlt (Bereich noch nicht gebaut) oder lässt sich nicht laden.
-    view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id)?.label ?? "Fach"),
+    view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id)?.label ?? "Seite"),
       h("p", { class: "lead" }, "Dieser Bereich kommt in einer der nächsten Versionen."));
     return;
   }
