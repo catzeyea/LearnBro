@@ -201,3 +201,5 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Lernsitzung verlassen (Bug #123): „Beenden“-Knopf und Esc (mit Rückfrage, wenn schon Karten bewertet sind), kein automatisches Springen in die Sitzung mehr (Start über „Weiter lernen“ auf „Heute“ oder die Fachkarte), Klick auf den aktiven Menüpunkt setzt die Ansicht zurück, Ansichten können `export const leave` anbieten, das `app.js` beim Wechsel aufruft (Tastenkürzel und Uhr der Prüfung werden aufgeräumt), „Prüfung abbrechen“ mit Rückfrage.
