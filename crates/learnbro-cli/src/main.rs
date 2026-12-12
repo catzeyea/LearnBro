@@ -5,6 +5,7 @@
 //! oder `-v`/`-vv`.
 
 mod ai_cmd;
+mod arbeit_cmd;
 mod card_cmd;
 mod chat_cmd;
 mod flag_cmd;
@@ -115,6 +116,9 @@ enum Command {
     /// „Fehlerhaft“-Meldungen für Aufgaben, Karten und Lernzettel-Abschnitte
     #[command(subcommand)]
     Flag(flag_cmd::FlagCommand),
+    /// Arbeiten (Klassenarbeit, Test, Klausur, Prüfung) mit Themen und Datum vorbereiten
+    #[command(subcommand)]
+    Arbeit(arbeit_cmd::ArbeitCommand),
     /// Zeigt Fächer bzw. die Einträge eines Fachs mit Status
     Items {
         /// Fach, z.B. LF7 (ohne Angabe: alle Fächer)
@@ -211,6 +215,7 @@ fn run() -> Result<()> {
         Some(Command::Weak { subject }) => weak_cmd::run(&data_dir()?, &subject)?,
         Some(Command::Sheet(cmd)) => sheet_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Task(cmd)) => task_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Arbeit(cmd)) => arbeit_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Card(cmd)) => card_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Flag(cmd)) => flag_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Items { subject }) => import_cmd::items(&data_dir()?, subject)?,

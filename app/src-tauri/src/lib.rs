@@ -1524,6 +1524,111 @@ fn app_info() -> CmdResult<AppInfo> {
     })
 }
 
+#[derive(Serialize)]
+struct AssessmentDto {
+    id: String,
+    subject_id: String,
+    subject: String,
+    title: String,
+    kind: String,
+    kind_label: String,
+    due_date: Option<String>,
+    /// Tage bis zum Termin (negativ = vorbei), `None` ohne Datum.
+    days_left: Option<i64>,
+    topics: Vec<String>,
+    notes: String,
+    status: String,
+}
+
+#[derive(serde::Deserialize)]
+struct AssessmentInputDto {
+    subject_id: String,
+    title: String,
+    kind: String,
+    due_date: Option<String>,
+    topics: Vec<String>,
+    notes: String,
+    status: Option<String>,
+}
+
+fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64) -> AssessmentDto {
+    let subject = db
+        .list_subjects()
+        .ok()
+        .and_then(|l| l.into_iter().find(|s| s.id == a.subject_id))
+        .map(|s| s.name)
+        .unwrap_or_default();
+    AssessmentDto {
+        days_left: a
+            .due_date
+            .as_deref()
+            .and_then(|d| learnbro_core::assessment::days_until(d, today).ok()),
+        kind_label: learnbro_core::assessment::kind_label(&a.kind).to_string(),
+        id: a.id,
+        subject_id: a.subject_id,
+        subject,
+        title: a.title,
+        kind: a.kind,
+        due_date: a.due_date,
+        topics: a.topics,
+        notes: a.notes,
+        status: a.status,
+    }
+}
+
+fn input_of(i: AssessmentInputDto) -> learnbro_core::assessment::AssessmentInput {
+    learnbro_core::assessment::AssessmentInput {
+        subject_id: i.subject_id,
+        title: i.title,
+        kind: i.kind,
+        due_date: i.due_date,
+        topics: i.topics,
+        notes: i.notes,
+        status: i.status,
+    }
+}
+
+/// Arbeiten, nach Datum sortiert, optional eines Fachs.
+#[tauri::command]
+fn assessment_list(
+    subject_id: Option<String>,
+    tz_offset_secs: i64,
+) -> CmdResult<Vec<AssessmentDto>> {
+    let (db, _) = open_db()?;
+    let today = (now_secs() + tz_offset_secs).div_euclid(86_400);
+    Ok(db
+        .assessment_list(subject_id.as_deref())
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|a| assessment_dto(&db, a, today))
+        .collect())
+}
+
+/// Arbeit anlegen.
+#[tauri::command]
+fn assessment_create(input: AssessmentInputDto) -> CmdResult<String> {
+    let (mut db, _) = open_db()?;
+    db.assessment_create(&input_of(input))
+        .map(|a| a.id)
+        .map_err(|e| e.to_string())
+}
+
+/// Arbeit ändern.
+#[tauri::command]
+fn assessment_update(id: String, input: AssessmentInputDto) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.assessment_update(&id, &input_of(input))
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Arbeit löschen.
+#[tauri::command]
+fn assessment_delete(id: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.assessment_delete(&id).map_err(|e| e.to_string())
+}
+
 /// Alle Fächer aus der Datenbank.
 #[tauri::command]
 fn list_subjects() -> CmdResult<Vec<SubjectDto>> {
@@ -1548,6 +1653,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_subjects,
+            assessment_list,
+            assessment_create,
+            assessment_update,
+            assessment_delete,
             home,
             study_queue,
             study_answer,

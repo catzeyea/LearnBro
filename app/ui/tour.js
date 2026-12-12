@@ -6,7 +6,8 @@ const STOPS = [
   ["material", "Material", "Zuerst kommt dein Lernstoff hinein: Dateien, Ordner oder ein Moodle-Kurs."],
   ["lernen", "Lernen", "Hier erzeugst du Karten aus dem Material und wiederholst sie jeden Tag kurz."],
   ["lernzettel", "Lernzettel", "Zusammenfassungen zum Durchlesen, jeder Abschnitt nennt seine Quelle."],
-  ["pruefung", "Prüfung üben", "Eine Prüfung wie im Ernstfall durchspielen und auswerten lassen."],
+  ["arbeiten", "Arbeiten", "Klassenarbeit, Test oder Prüfung anlegen: mit Datum, Themen und Countdown."],
+  ["pruefung", "Üben", "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen und auswerten lassen."],
   ["fragen", "Fragen stellen", "Frag dein Material, die Antwort zeigt, woher sie stammt."],
   ["einstellungen", "Einstellungen", "Hier wählst du die KI (lokal oder Cloud) und legst den Datenschutz fest."],
 ];
