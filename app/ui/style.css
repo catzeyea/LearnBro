@@ -174,3 +174,22 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 .faq summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .tour { left: 16px; } }
 .taskmap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .taskmap button { padding: 4px 10px; min-width: 2.4rem; } .taskmap button.marked { border-color: var(--warn); }
+
+.state { font-size: .75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--accent-soft); vertical-align: middle; }
+.state.ready { color: var(--good); } .state.off { color: var(--muted); } .state.error { color: var(--bad); }
+fieldset.choices { border: 0; padding: 0; margin: 10px 0; } fieldset.choices legend { font-weight: 600; margin-bottom: 6px; }
+.switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+.switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.switch .slider { position: absolute; inset: 0; background: var(--line); border-radius: 999px; transition: background .15s; pointer-events: none; }
+.switch .slider::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); transition: transform .15s; }
+.switch input:checked + .slider { background: var(--accent); } .switch input:checked + .slider::after { transform: translateX(20px); }
+.switch input:focus-visible + .slider { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch .slider, .switch .slider::after { transition: none; } }
+.dirty { font-size: .85rem; color: var(--warn); } .dirty.saved { color: var(--good); }
+figure.chart { margin: 8px 0 16px; padding: 0; display: grid; gap: 6px; }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; align-items: center; font-size: .9rem; }
+.bar { display: block; height: 14px; border-radius: 7px; background: linear-gradient(to right, var(--accent) var(--w), var(--line) var(--w)); }
+.bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; } .seg button small { font-size: .75rem; opacity: .8; }
+.kiwahl { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; } .kiwahl .lbl { font-weight: 600; }
+button.aichip { width: 100%; text-align: left; background: none; } .aipop { margin: 6px 0; padding: 10px; display: grid; gap: 6px; } .aipop p { margin: 0; }

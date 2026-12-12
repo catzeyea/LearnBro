@@ -4,6 +4,8 @@ import { h, plural } from "../dom.js";
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
+/** Beim Verlassen der Ansicht die Uhr anhalten. */
+export const leave = stopTimer;
 
 export async function render(root, nav) {
   stopTimer();
