@@ -105,7 +105,7 @@
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture.", sources: ["LA1 Blind-Doku.pdf, S. 3"], flagged: null },
       { id: "c2", front: "Was ist ein Lastenheft?", back: "Falsch beantwortet im Test.", sources: ["Skript.pdf, S. 7"], flagged: "Antwort falsch" }],
     cards_restore: () => null,
-    study_answer: () => null,
+    study_answer: () => ({ algo: null, due: 0, last_review: null, algo_state: "" }), study_undo: () => null, card_edit: (a) => { if (!a.front.trim()) throw "Frage und Antwort dürfen nicht leer sein"; return null; },
     study_report: () => null,
     ...(window.__HANDLERS || {}),
   };

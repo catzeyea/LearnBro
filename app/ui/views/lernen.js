@@ -46,6 +46,7 @@ export async function render(root, nav) {
       : empty("Heute ist nichts fällig. 🎉", "Komm morgen wieder, oder lies einen Lernzettel.", "Lernzettel öffnen", () => nav.go("lernzettel")));
     return;
   }
+  root.append(goalPicker());
   root.append(h("div", { class: "picker" }, withDue.map((s) =>
     h("button", { class: "card pick", onclick: () => nav.go("lernen", s.id) },
       h("b", {}, s.name), h("span", { class: "hint" }, plural(s.due, "Karte fällig", "Karten fällig"))))));
@@ -102,48 +103,95 @@ function empty(title, text, label, onclick) {
     label && h("button", { class: "primary", onclick }, label));
 }
 
+const GOALS = [["10", "10 Karten"], ["20", "20 Karten"], ["alle", "alle fälligen"]];
+const SAVE_KEY = "learnbro.lernen.session";
+const goalLimit = () => (sessionStorage.getItem("learnbro.lernen.goal") === "alle" ? 200 : Number(sessionStorage.getItem("learnbro.lernen.goal") || 20));
+
+/** Auswahl des Sitzungsziels (10 / 20 / alle fälligen), gemerkt für die Sitzung. */
+function goalPicker() {
+  const cur = sessionStorage.getItem("learnbro.lernen.goal") || "20";
+  const box = h("div", { class: "row", role: "group", "aria-label": "Sitzungsziel" }, h("span", { class: "hint" }, "Ziel pro Sitzung:"));
+  for (const [v, label] of GOALS) {
+    box.append(h("button", { type: "button", class: v === cur ? "primary" : "", "aria-pressed": String(v === cur), "data-goal": v, onclick: () => {
+      sessionStorage.setItem("learnbro.lernen.goal", v);
+      for (const b of box.querySelectorAll("button")) { const on = b.dataset.goal === v; b.className = on ? "primary" : ""; b.setAttribute("aria-pressed", String(on)); }
+    } }, label));
+  }
+  return box;
+}
+
+const SHORTCUTS = [["Leertaste / Enter", "Antwort zeigen"], ["1 2 3 4", "Nochmal, Schwer, Gut, Einfach"], ["Z", "Letzte Bewertung rückgängig machen"], ["E", "Karte bearbeiten"], ["?", "Diese Hilfe"]];
+
+function helpDialog() {
+  const d = h("dialog", { id: "keyhelp", "aria-label": "Tastaturkürzel" }, h("h2", {}, "Tastaturkürzel"),
+    h("dl", { class: "keys" }, SHORTCUTS.map(([k, v]) => [h("dt", {}, h("kbd", {}, k)), h("dd", {}, v)])),
+    h("button", { class: "primary", onclick: () => d.close() }, "Schließen"));
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  d.showModal?.() ?? d.setAttribute("open", "");
+}
+
+const norm = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 async function session(root, nav, home, subjectId) {
   const subject = home.subjects.find((s) => s.id === subjectId);
   let cards;
   try {
-    cards = await call("study_queue", { subjectId, limit: 20 });
+    cards = await call("study_queue", { subjectId, limit: goalLimit() });
   } catch (e) {
     root.append(errorBox(e, nav));
     return;
   }
-  let i = 0, shown = false, done = 0, again = 0;
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(SAVE_KEY)); } catch { /* egal */ }
+  const resumed = saved?.subjectId === subjectId ? saved : null;
+  let i = 0, shown = false, done = resumed?.done ?? 0, again = resumed?.again ?? 0, lastRated = null, typed = "", typeMode = sessionStorage.getItem("learnbro.lernen.type") === "1";
+  const total = () => cards.length + (resumed?.done ?? 0);
+  const persist = () => sessionStorage.setItem(SAVE_KEY, JSON.stringify({ subjectId, done, again }));
 
   const draw = () => {
     stopKeys();
     root.replaceChildren(h("h1", {}, "Lernen"), h("p", { class: "lead" }, subject?.name ?? ""));
     if (i >= cards.length) return finish();
     const c = cards[i];
+    const answerBox = typeMode && !shown ? h("textarea", { id: "typed", rows: "2", "aria-label": "Deine Antwort", placeholder: "Deine Antwort (optional) …" }) : null;
     root.append(
-      h("div", { class: "row" }, h("button", { class: "link", id: "end", onclick: end, title: "Sitzung verlassen (Esc)" }, "← Beenden")),
+      h("div", { class: "row" }, h("button", { class: "link", id: "end", onclick: end, title: "Sitzung verlassen (Esc)" }, "← Beenden"),
+        h("span", { class: "hint" }, "Tastenkürzel: "), h("button", { class: "link", onclick: helpDialog, "aria-keyshortcuts": "?" }, "? Hilfe")),
       h("div", { id: "endbar", class: "row", role: "alert" }),
       h("div", { class: "progress-row" },
-        h("progress", { max: cards.length, value: i, "aria-label": "Fortschritt" }),
-        h("span", { class: "hint" }, `Karte ${i + 1} von ${cards.length}`)),
+        h("progress", { max: total(), value: done, "aria-label": "Fortschritt" }),
+        h("span", { class: "hint" }, `Karte ${Math.min(done + 1, total())} von ${total()}`)),
       h("section", { class: "card flash" },
-        h("div", { class: "side" }, "Frage"), h("p", { class: "text" }, c.front),
-        shown && [h("hr"), h("div", { class: "side" }, "Antwort"), h("p", { class: "text" }, c.back),
-          c.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", c.sources.join(" · "))]),
+        h("div", { class: "side" }, "Frage"), h("p", { class: "text" }, c.front), answerBox,
+        shown && [h("hr"), typed && h("div", {}, h("div", { class: "side" }, "Deine Antwort"), h("p", { class: "text", id: "typed-out" }, typed),
+            h("p", { class: norm(typed) === norm(c.back) ? "ok" : "hint", id: "typed-cmp" }, norm(typed) === norm(c.back) ? "✓ stimmt wörtlich überein" : "Weicht vom Kartentext ab, vergleiche selbst.")),
+          h("div", { class: "side" }, "Antwort"), h("p", { class: "text" }, c.back),
+          c.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", c.sources.join(" · "),
+            h("button", { class: "link", id: "open-src", onclick: () => nav.go("material", subjectId) }, " Quelle öffnen"))]),
       shown
         ? h("div", { class: "rate" }, BUTTONS.map((b) =>
             h("button", { class: b.n === 3 ? "primary" : "", onclick: () => rate(b.n), "aria-keyshortcuts": String(b.n), title: b.help },
               h("b", {}, b.label), h("small", {}, `${b.hint} · Taste ${b.n}`))))
         : h("div", { class: "rate" }, h("button", { class: "primary big", id: "reveal", onclick: reveal }, "Antwort zeigen ", h("small", {}, "(Leertaste)"))),
+      h("div", { class: "row" },
+        lastRated && h("button", { id: "undo", onclick: undo, "aria-keyshortcuts": "z" }, "↶ Rückgängig (Z)"),
+        h("button", { id: "edit", onclick: edit, "aria-keyshortcuts": "e" }, "Karte bearbeiten (E)"),
+        h("label", { class: "check inline" }, h("input", { type: "checkbox", id: "typemode", checked: typeMode, onchange: (e) => { typeMode = e.target.checked; sessionStorage.setItem("learnbro.lernen.type", typeMode ? "1" : "0"); draw(); } }), " Antwort selbst eintippen")),
       h("p", { class: "hint" }, h("button", { class: "link", onclick: report, title: "Die Karte wird nicht mehr abgefragt, bis du sie unter „Alle Karten ansehen“ wieder aufnimmst." }, "Diese Karte ist fehlerhaft")));
     keyHandler = (e) => {
-      if (e.target.closest?.("input,textarea")) return;
-      if (e.key === "Escape") end();
+      if (e.target.closest?.("input,textarea,dialog")) return;
+      if (e.key === "?") { e.preventDefault(); helpDialog(); }
+      else if (e.key === "Escape") end();
+      else if ((e.key === "z" || e.key === "Z") && lastRated) undo();
+      else if (e.key === "e" || e.key === "E") { e.preventDefault(); edit(); }
       else if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); }
       else if (shown && ["1", "2", "3", "4"].includes(e.key)) rate(Number(e.key));
     };
     addEventListener("keydown", keyHandler);
-    (shown ? root.querySelector(".rate .primary") : root.querySelector("#reveal"))?.focus();
+    (shown ? root.querySelector(".rate .primary") : answerBox ?? root.querySelector("#reveal"))?.focus();
   };
-  const reveal = () => { shown = true; draw(); };
+  const reveal = () => { typed = root.querySelector("#typed")?.value ?? ""; shown = true; draw(); };
   // Beenden: ohne bewertete Karten sofort, sonst nach kurzer Rückfrage.
   const end = () => {
     if (done === 0) { stopKeys(); nav.go("lernen"); return; }
@@ -156,11 +204,37 @@ async function session(root, nav, home, subjectId) {
     bar.querySelector("#end-no").focus();
   };
   const rate = async (n) => {
+    let token = null;
     try {
-      await call("study_answer", { cardId: cards[i].id, button: n });
+      token = await call("study_answer", { cardId: cards[i].id, button: n });
     } catch (e) { toast(friendly(e)); return; }
+    lastRated = { index: i, token, n };
     done++; if (n === 1) again++;
-    i++; shown = false; draw();
+    persist();
+    i++; shown = false; typed = ""; draw();
+  };
+  const undo = async () => {
+    if (!lastRated) return;
+    try { await call("study_undo", { cardId: cards[lastRated.index].id, undo: lastRated.token ?? null }); }
+    catch (e) { toast(friendly(e)); return; }
+    done--; if (lastRated.n === 1) again--;
+    i = lastRated.index; lastRated = null; shown = false; typed = ""; persist();
+    toast("Bewertung zurückgenommen.");
+    draw();
+  };
+  const edit = () => {
+    stopKeys();
+    const c = cards[i];
+    const front = h("textarea", { id: "edit-front", rows: "2", "aria-label": "Frage" }); front.value = c.front;
+    const back = h("textarea", { id: "edit-back", rows: "3", "aria-label": "Antwort" }); back.value = c.back;
+    const save = async () => {
+      try { await call("card_edit", { cardId: c.id, front: front.value, back: back.value }); }
+      catch (e) { toast(friendly(e)); return; }
+      c.front = front.value.trim(); c.back = back.value.trim(); toast("Karte gespeichert."); draw();
+    };
+    root.querySelector(".flash").after(h("div", { class: "card report edit" }, h("div", { class: "form" }, h("label", {}, "Frage", front), h("label", {}, "Antwort", back)),
+      h("div", { class: "row" }, h("button", { class: "primary", id: "edit-save", onclick: save }, "Speichern"), h("button", { onclick: draw }, "Abbrechen"))));
+    front.focus();
   };
   const report = () => {
     stopKeys();
@@ -170,6 +244,7 @@ async function session(root, nav, home, subjectId) {
         await call("study_report", { cardId: cards[i].id, reason: input.value });
       } catch (e) { toast(friendly(e)); return; }
       toast("Danke, die Karte wird nicht mehr abgefragt.");
+      lastRated = null;
       i++; shown = false; draw();
     };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
@@ -178,10 +253,18 @@ async function session(root, nav, home, subjectId) {
     input.focus();
   };
   const finish = async () => {
+    sessionStorage.removeItem(SAVE_KEY);
+    let weak = [];
+    try { weak = (await call("weak_topics", {})).filter((w) => w.subject_id === subjectId).slice(0, 3); } catch { /* ohne Liste */ }
+    const rest = (subject?.due ?? 0) - done;
     root.append(h("div", { class: "card empty" },
       h("h2", {}, done === 0 ? "Keine Karte fällig" : "Geschafft! 🎉"),
       h("p", {}, done === 0 ? "Hier ist gerade nichts zu tun." : `${plural(done, "Karte", "Karten")} gelernt, davon ${again}× „Nochmal“. Die kommen bald wieder.`),
-      h("button", { class: "primary", onclick: () => nav.go("heute") }, "Zur Startseite")));
+      done > 0 && rest > 0 && h("p", { class: "hint" }, `Noch ${plural(rest, "Karte", "Karten")} fällig.`),
+      weak.length > 0 && h("div", { id: "weak" }, h("p", {}, "Hier wackelt es noch:"), h("ul", { class: "plain" }, weak.map((w) => h("li", {}, `${w.title} (${w.percent} % richtig)`)))),
+      h("div", { class: "row" },
+        h("button", { class: "primary", id: "again", onclick: () => nav.go("lernen", subjectId) }, "Noch eine Runde"),
+        h("button", { onclick: () => nav.go("heute") }, "Zur Startseite"))));
   };
   draw();
 }

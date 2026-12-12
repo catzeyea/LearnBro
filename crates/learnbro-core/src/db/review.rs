@@ -69,6 +69,39 @@ impl Db {
         Ok(next)
     }
 
+    /// Nimmt die letzte Bewertung einer Karte zurück (#133): löscht den jüngsten
+    /// ReviewLog-Eintrag und stellt den Planungszustand `prev` wieder her
+    /// (`None` = Karte war neu, der Zustand wird entfernt). Eine Transaktion.
+    pub fn undo_review(
+        &mut self,
+        card_id: &str,
+        prev: Option<(String, ReviewState)>,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        let removed = tx.execute(
+            "DELETE FROM review_logs WHERE id = (SELECT MAX(id) FROM review_logs WHERE card_id = ?1)",
+            [card_id],
+        )?;
+        if removed == 0 {
+            return Err(Error::NotFound(format!("Bewertung für Karte {card_id}")));
+        }
+        match prev {
+            Some((algo, st)) => {
+                tx.execute(
+                    "INSERT INTO review_states (card_id, due, algo, algo_state, last_review)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(card_id) DO UPDATE SET due = ?2, algo = ?3, algo_state = ?4, last_review = ?5",
+                    params![card_id, st.due, algo, st.algo_state, st.last_review],
+                )?;
+            }
+            None => {
+                tx.execute("DELETE FROM review_states WHERE card_id = ?1", [card_id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Fällige Karten eines Fachs (neue Karten ohne Zustand zählen als fällig),
     /// älteste Fälligkeit zuerst. Veraltete (`stale`) und als fehlerhaft gemeldete Karten sind ausgenommen.
     pub fn due_card_ids(&self, subject_id: &str, now: i64, limit: usize) -> Result<Vec<String>> {

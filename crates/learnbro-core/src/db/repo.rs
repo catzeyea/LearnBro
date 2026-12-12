@@ -701,6 +701,18 @@ impl Db {
             > 0)
     }
 
+    /// Ändert Vorder- und Rückseite einer Karte (Tippfehler korrigieren). Quellen bleiben.
+    pub fn update_card_text(&mut self, id: &str, front: &str, back: &str) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE cards SET front = ?2, back = ?3 WHERE id = ?1",
+            rusqlite::params![id, front, back],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound(format!("Karte {id}")));
+        }
+        Ok(())
+    }
+
     /// Lädt eine Karte samt Quellen.
     pub fn get_card(&self, id: &str) -> Result<Option<Card>> {
         let c = self
