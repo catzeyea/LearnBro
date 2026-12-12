@@ -1,7 +1,7 @@
 import { call, friendly } from "../api.js";
 import { fixSubject, h } from "../dom.js";
 import { progress } from "../progress.js";
-import { aiLine } from "../ai-info.js";
+import { kiWahl } from "../ki-wahl.js";
 import { errorBox } from "../errors.js";
 
 export async function render(root, nav) {
@@ -22,8 +22,9 @@ export async function render(root, nav) {
   let history = [];
   let busy = false;
 
-  const ai = aiLine("chat", nav);
+  const ai = kiWahl({ purpose: "chat", nav });
   let aiName = "";
+  ai.onChange(() => refreshAi());
   const refreshAi = async () => { const r = await ai.refresh(select.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
   select.addEventListener("change", () => { history = []; log.replaceChildren(); refreshAi(); });
   refreshAi();
@@ -41,7 +42,7 @@ export async function render(root, nav) {
     log.append(wait);
     wait.scrollIntoView?.({ block: "nearest" });
     try {
-      const a = await call("chat_ask", { subjectId: select.value, question: q, history });
+      const a = await call("chat_ask", { subjectId: select.value, question: q, history, ai: ai.value });
       history.push([true, q], [false, a.text]);
       p.stop(); wait.replaceWith(answer(a));
     } catch (e) {

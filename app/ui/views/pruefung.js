@@ -4,6 +4,8 @@ import { fixSubject, h, plural } from "../dom.js";
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
+/** Beim Verlassen der Ansicht die Uhr anhalten. */
+export const leave = stopTimer;
 
 export async function render(root, nav) {
   stopTimer();
@@ -72,7 +74,14 @@ export async function render(root, nav) {
         field.value = answers[i];
         field.addEventListener("input", () => { answers[i] = field.value; });
       }
-      root.replaceChildren(h("div", { class: "row" }, h("h1", {}, exam.title), clock),
+      const cancelBar = h("div", { class: "row", id: "cancelbar", role: "alert" });
+      const cancel = () => {
+        cancelBar.replaceChildren(h("span", {}, "Prüfung wirklich abbrechen? Deine Antworten gehen verloren."),
+          h("button", { class: "primary", id: "cancel-yes", onclick: () => { stopTimer(); render(root, nav); } }, "Ja, abbrechen"),
+          h("button", { id: "cancel-no", onclick: () => cancelBar.replaceChildren() }, "Weiter üben"));
+        cancelBar.querySelector("#cancel-no").focus();
+      };
+      root.replaceChildren(h("div", { class: "row" }, h("h1", {}, exam.title), clock, h("button", { class: "link", id: "cancel", onclick: cancel }, "Abbrechen")), cancelBar,
         h("progress", { max: exam.tasks.length, value: i, "aria-label": "Fortschritt" }),
         h("section", { class: "card" },
           h("p", { class: "hint" }, `Aufgabe ${i + 1} von ${exam.tasks.length} · ${t.points} Punkte`),

@@ -16,6 +16,9 @@ function stopKeys() {
   keyHandler = null;
 }
 
+/** Beim Verlassen der Ansicht (Menüwechsel) Tastenkürzel abräumen. */
+export const leave = stopKeys;
+
 export async function render(root, nav) {
   stopKeys();
   root.replaceChildren(h("h1", {}, "Lernen"));
@@ -28,7 +31,7 @@ export async function render(root, nav) {
   }
   const withDue = home.subjects.filter((s) => s.due > 0);
   if (nav.subject && !nav.arg) return subjectStart(root, nav, home);
-  const preset = nav.arg ?? (withDue.length === 1 ? withDue[0].id : null);
+  const preset = nav.arg;
   if (preset) return session(root, nav, home, preset);
   root.append(h("p", { class: "lead" }, "Karten wiederholen: Du siehst die Frage, erinnerst dich, deckst die Antwort auf und sagst, wie gut du sie wusstest. So plant LearnBro, wann jede Karte wiederkommt. Wähle ein Fach, fällige Karten kommen zuerst."));
   if (home.subjects.length === 0) {
@@ -116,6 +119,8 @@ async function session(root, nav, home, subjectId) {
     if (i >= cards.length) return finish();
     const c = cards[i];
     root.append(
+      h("div", { class: "row" }, h("button", { class: "link", id: "end", onclick: end, title: "Sitzung verlassen (Esc)" }, "← Beenden")),
+      h("div", { id: "endbar", class: "row", role: "alert" }),
       h("div", { class: "progress-row" },
         h("progress", { max: cards.length, value: i, "aria-label": "Fortschritt" }),
         h("span", { class: "hint" }, `Karte ${i + 1} von ${cards.length}`)),
@@ -131,13 +136,25 @@ async function session(root, nav, home, subjectId) {
       h("p", { class: "hint" }, h("button", { class: "link", onclick: report, title: "Die Karte wird nicht mehr abgefragt, bis du sie unter „Alle Karten ansehen“ wieder aufnimmst." }, "Diese Karte ist fehlerhaft")));
     keyHandler = (e) => {
       if (e.target.closest?.("input,textarea")) return;
-      if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); }
+      if (e.key === "Escape") end();
+      else if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); reveal(); }
       else if (shown && ["1", "2", "3", "4"].includes(e.key)) rate(Number(e.key));
     };
     addEventListener("keydown", keyHandler);
     (shown ? root.querySelector(".rate .primary") : root.querySelector("#reveal"))?.focus();
   };
   const reveal = () => { shown = true; draw(); };
+  // Beenden: ohne bewertete Karten sofort, sonst nach kurzer Rückfrage.
+  const end = () => {
+    if (done === 0) { stopKeys(); nav.go("lernen"); return; }
+    const bar = root.querySelector("#endbar");
+    if (!bar) { nav.go("lernen"); return; }
+    if (bar.children.length) { bar.replaceChildren(); return; }
+    bar.replaceChildren(h("span", {}, `Sitzung beenden? ${plural(done, "Karte ist", "Karten sind")} schon bewertet und gespeichert.`),
+      h("button", { class: "primary", id: "end-yes", onclick: () => { stopKeys(); nav.go("lernen"); } }, "Beenden"),
+      h("button", { id: "end-no", onclick: () => bar.replaceChildren() }, "Weiterlernen"));
+    bar.querySelector("#end-no").focus();
+  };
   const rate = async (n) => {
     try {
       await call("study_answer", { cardId: cards[i].id, button: n });
