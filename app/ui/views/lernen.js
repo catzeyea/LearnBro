@@ -148,6 +148,16 @@ async function session(root, nav, home, subjectId) {
   let i = 0, shown = false, done = resumed?.done ?? 0, again = resumed?.again ?? 0, lastRated = null, typed = "", typeMode = sessionStorage.getItem("learnbro.lernen.type") === "1";
   const total = () => cards.length + (resumed?.done ?? 0);
   const persist = () => sessionStorage.setItem(SAVE_KEY, JSON.stringify({ subjectId, done, again }));
+  // Aktive Lernzeit: Abstände zwischen Aktionen zählen höchstens zwei Minuten, Pausen nicht.
+  const startedAt = Math.floor(Date.now() / 1000);
+  let lastTick = Date.now(), active = 0, timeSaved = false;
+  const tick = () => { const n = Date.now(); active += Math.min(n - lastTick, 120000); lastTick = n; };
+  const saveTime = async () => {
+    if (timeSaved || done === 0) return;
+    timeSaved = true; tick();
+    try { await call("study_session_save", { subjectId, startedAt, durationSecs: Math.round(active / 1000), cards: done }); } catch { /* Statistik ist optional */ }
+  };
+  addEventListener("hashchange", saveTime, { once: true });
 
   const draw = () => {
     stopKeys();
@@ -208,6 +218,7 @@ async function session(root, nav, home, subjectId) {
     try {
       token = await call("study_answer", { cardId: cards[i].id, button: n });
     } catch (e) { toast(friendly(e)); return; }
+    tick();
     lastRated = { index: i, token, n };
     done++; if (n === 1) again++;
     persist();
@@ -253,6 +264,7 @@ async function session(root, nav, home, subjectId) {
     input.focus();
   };
   const finish = async () => {
+    saveTime();
     sessionStorage.removeItem(SAVE_KEY);
     let weak = [];
     try { weak = (await call("weak_topics", {})).filter((w) => w.subject_id === subjectId).slice(0, 3); } catch { /* ohne Liste */ }

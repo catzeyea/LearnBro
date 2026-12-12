@@ -16,6 +16,7 @@ mod flags;
 mod overview;
 mod repo;
 mod review;
+mod stats;
 mod usage;
 mod vec;
 mod vectors;
@@ -25,6 +26,7 @@ pub use attempts::{AnswerRecord, AttemptSummary};
 pub use flags::{FlagKind, FlagRow, FlagStat};
 pub use overview::{suggest_next, NextAction, StudyStreak, SubjectOverview, Suggestion};
 pub use repo::{NewChunk, NewItem};
+pub use stats::{DayStat, LearningStats};
 pub use usage::UsageRow;
 pub use vectors::{EmbeddingSpace, Hit};
 pub use weakness::ItemReviews;
@@ -46,6 +48,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0007_flags.sql"),
     include_str!("migrations/0008_exam_attempts.sql"),
     include_str!("migrations/0009_assessments.sql"),
+    include_str!("migrations/0010_study_time.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

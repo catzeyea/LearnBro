@@ -190,6 +190,11 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 #navlist a.tour-on { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .faq summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .tour { left: 16px; } }
+.weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 120px; margin: 8px 0 14px; }
+.wcol { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; height: 100%; gap: 4px; font-size: .8rem; color: var(--muted); }
+.wbar { align-self: end; width: 70%; min-height: 3px; height: var(--h); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 6px 6px 0 0; } .wbar.today { background: var(--accent); }
+.wval { font-variant-numeric: tabular-nums; }
+#stats { margin-top: 16px; }
 .taskmap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .taskmap button { padding: 4px 10px; min-width: 2.4rem; } .taskmap button.marked { border-color: var(--warn); }
 nav .group { margin-top: 6px; } nav button.grouphead { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 6px 12px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
 nav button.grouphead::after { content: " ▾"; } nav button.grouphead[aria-expanded="false"]::after { content: " ▸"; }

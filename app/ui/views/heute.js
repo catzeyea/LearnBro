@@ -2,6 +2,7 @@ import { call, tzOffsetSecs, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { startTour } from "../tour.js";
+import { statsCard } from "../stats.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -30,6 +31,7 @@ export async function render(root, nav) {
     else if (ai && !ai.ready) root.append(aiHint(nav));
     if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak));
     root.append(h("h2", {}, "Deine Fächer"), subjectTable(home, nav));
+    root.append(await statsCard());
   }
 }
 
@@ -85,7 +87,7 @@ function stats(home) {
   const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, n), h("span", {}, label));
   return h("div", { class: "stats" },
     stat(home.today, "heute gelernt"),
-    stat(home.streak_days, home.streak_days === 1 ? "Tag in Folge" : "Tage in Folge"),
+    ...(home.show_streak === false ? [] : [stat(home.streak_days, home.streak_days === 1 ? "Tag in Folge" : "Tage in Folge")]),
     stat(total("due"), "Karten fällig"),
     stat(total("items"), "Materialien"));
 }

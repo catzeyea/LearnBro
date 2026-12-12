@@ -26,6 +26,8 @@
     assessment_create: (a) => { if (!a.input.title.trim()) throw "Bitte einen Titel eingeben"; (window.__ASM = window.__ASM || []).push({ id: `a${window.__ASM.length + 1}`, status: "entwurf", ...a.input, title: a.input.title.trim(), due_date: a.input.due_date }); return `a${window.__ASM.length}`; },
     assessment_update: (a) => { Object.assign(window.__ASM.find((x) => x.id === a.id), a.input); return null; },
     assessment_delete: (a) => { window.__ASM = window.__ASM.filter((x) => x.id !== a.id); return null; },
+    stats_overview: () => ({ days: Array.from({ length: 30 }, (_, i) => ({ day: 20800 + i, cards: i >= 23 ? [5, 0, 12, 8, 20, 3, 14][i - 23] : 0, secs: i >= 23 ? [300, 0, 900, 600, 1500, 200, 1000][i - 23] : 0 })), streak_days: window.__STREAK_ON === false ? 0 : 3, show_streak: window.__SHOWSTREAK !== false, due_now: 15, learned_cards: 22, total_cards: 50 }),
+    study_session_save: () => null, settings_get_streak: () => window.__SHOWSTREAK !== false, settings_set_streak: (a) => { window.__SHOWSTREAK = a.show; return a.show; },
     subject_create: (a) => { if (!a.name.trim()) throw "Fachname ist leer"; const s = { id: "s9", name: a.name.trim(), items: 0, chunks: 0, cards: 0, due: 0, sheets: 0 }; subjects.push(s); return { id: s.id, name: s.name }; },
     subject_rename: (a) => { subjects.find((s) => s.id === a.subjectId).name = a.name; return null; },
     subject_delete: (a) => { const s = subjects.find((x) => x.id === a.subjectId); if (s.items) throw "Das Fach hat noch Material"; subjects.splice(subjects.indexOf(s), 1); return null; },
