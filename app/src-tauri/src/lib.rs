@@ -408,10 +408,12 @@ async fn chat_ask(
     subject_id: String,
     question: String,
     history: Vec<(bool, String)>,
+    ai: Option<String>,
 ) -> CmdResult<ChatAnswerDto> {
+    let ai = provider_of(ai)?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
-        let a = assistant::ask_subject(&dir, &subject_id, &question, &history)
+        let a = assistant::ask_subject(&dir, &subject_id, &question, &history, ai)
             .map_err(|e| e.to_string())?;
         Ok(ChatAnswerDto {
             text: a.text,

@@ -4,7 +4,8 @@ import { fmtElapsed, progress } from "../progress.js";
 import { help } from "../help.js";
 import { claudeCodePanel, claudePanel, ollamaPanel, openaiPanel } from "../ki-panels.js";
 
-const TABS = [["ki", "KI"], ["privacy", "Fächer & Datenschutz"], ["lernen", "Lernen"], ["daten", "Daten & Konten"]];
+const TABS = [["ki", "KI"], ["daten", "Konten"], ["lernen", "Lernen"], ["privacy", "Datenschutz"], ["usage", "Verbrauch & Kosten"], ["about", "Über"]];
+const failed = new Set(); // Anbieter, deren letzter Test fehlschlug (Zustand „Fehler“)
 let lastTab = "ki";
 
 // Beschreibung der Anbieter für den Vergleich: wofür er gut ist, was er kostet, was er braucht.
@@ -23,7 +24,7 @@ export async function render(root, nav) {
   try { st = await call("ai_status"); } catch (e) { root.append(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
 
   const reload = () => { nav?.refreshAi(); return render(root, nav); };
-  const panels = { ki: () => kiTab(st, reload, nav), privacy: () => privacyTab(st), lernen: lernenTab, daten: () => datenTab(st, nav, reload) };
+  const panels = { ki: () => kiTab(st, reload, nav), privacy: () => privacyTab(st), lernen: lernenTab, daten: () => datenTab(st, nav, reload), usage: () => usageTab(), about: () => aboutTab(st) };
   const body = h("div", { class: "tabbody", role: "tabpanel" });
   const bar = h("div", { class: "tabs", role: "tablist", "aria-label": "Bereiche der Einstellungen" });
   const buttons = TABS.map(([id, label]) => h("button", { type: "button", role: "tab", id: `tab-${id}`, "aria-selected": "false", tabindex: "-1", onclick: () => show(id) }, label));
@@ -62,8 +63,9 @@ function kiTab(st, reload, nav) {
     const status = p.active && st.ready ? h("p", { class: "ok" }, `✓ Wird verwendet: ${st.model}`)
       : p.ready ? h("p", { class: "hint" }, "Eingerichtet.")
         : h("p", { class: "hint warn" }, `Noch nicht eingerichtet: ${p.problem ?? "bitte einrichten"}`);
-    return h("div", { class: `prov${p.active ? " active" : ""}`, "data-provider": p.id },
-      h("h3", {}, m.title),
+    const state = failed.has(p.id) ? ["error", "Fehler"] : p.ready ? ["ready", "bereit"] : ["off", "nicht eingerichtet"];
+    return h("div", { class: `prov${p.active ? " active" : ""}`, "data-provider": p.id, "data-state": state[0] },
+      h("h3", {}, m.title, " ", h("span", { class: `state ${state[0]}` }, state[0] === "ready" ? "✓ " : state[0] === "error" ? "⚠ " : "○ ", state[1])),
       h("div", { class: "row" }, m.pills.map((t) => h("span", { class: "chip" }, t))),
       h("ul", {}, m.points.map((t) => h("li", {}, t))), status,
       h("div", { class: "row" },
@@ -77,8 +79,8 @@ function kiTab(st, reload, nav) {
     test.disabled = true;
     const p = progress({ title: "Teste die KI …", note: "Bei lokalen Modellen kann der erste Start etwas dauern (Modell wird geladen)." });
     result.replaceChildren(p.el);
-    try { const a = await call("ai_test"); result.replaceChildren(`Antwort: ${a} (${fmtElapsed(p.stop())})`); }
-    catch (e) { p.stop(); result.replaceChildren(`Hat nicht geklappt: ${friendly(e)}`); }
+    try { const a = await call("ai_test"); failed.delete(active); result.replaceChildren(`Antwort: ${a} (${fmtElapsed(p.stop())})`); }
+    catch (e) { p.stop(); if (active) failed.add(active); result.replaceChildren(`Hat nicht geklappt: ${friendly(e)}`); }
     test.disabled = false;
   } }, "Standard-KI testen");
 
@@ -87,6 +89,7 @@ function kiTab(st, reload, nav) {
     : h("p", { class: "warn" }, `Standard-KI noch nicht eingerichtet: ${st.problem}`);
 
   box.append(
+    wizard(st, reload),
     h("section", { class: "card" }, h("h2", {}, "Welche KI soll arbeiten?"),
       h("p", { class: "hint" }, "Die KI schreibt Karten, Lernzettel und Antworten. Du kannst mehrere einrichten und pro Aufgabe wechseln."),
       h("details", { class: "more" }, h("summary", {}, "Welche passt zu mir?"),
@@ -98,10 +101,50 @@ function kiTab(st, reload, nav) {
       h("div", { class: "row" }, test), result,
       !st.embedder_ready && h("p", { class: "hint warn" }, "Für „Fragen stellen“ fehlt noch ein Such-Modell.", help("embedding", "Was ist ein Such-Modell?"), " Es wird bei der lokalen Einrichtung (Ollama) mit eingerichtet.")),
     h("section", { class: "card" }, h("h2", {}, "Einrichtung: ", PROVIDER[editing]?.title ?? ""), setup),
-    purposeCard(st, reload),
-    usageCard());
+    purposeCard(st, reload));
   drawSetup();
   return box;
+}
+
+// ---------- Assistent ----------
+
+const CHOICES = [["ollama", "Lokal (Ollama)", "kostenlos, bleibt auf deinem Rechner"], ["claude-code", "Claude mit Abo", "über Claude Code, ohne API-Key"], ["claude", "Claude mit API-Key", "bezahlt pro Anfrage"]];
+
+function wizard(st, reload) {
+  const sec = h("section", { class: "card wizard", id: "wizard" });
+  let choice = null;
+  const draw = () => {
+    const step1 = h("fieldset", { class: "choices" }, h("legend", {}, "1. Was möchtest du verwenden?"),
+      CHOICES.map(([id, label, note]) => h("label", { class: "choice" },
+        h("input", { type: "radio", name: "wiz", value: id, checked: choice === id, onchange: () => { choice = id; draw(); } }), ` ${label} `, h("span", { class: "hint" }, note))));
+    sec.replaceChildren(h("h2", {}, "KI einrichten (Assistent)"), step1);
+    if (!choice) return;
+    const setupBox = h("div", { class: "setup" });
+    PROVIDER[choice].setup(setupBox, reload);
+    const check = h("p", { class: "hint", id: "wiz-check", "aria-live": "polite" }, "Noch nicht geprüft.");
+    const test = h("p", { class: "hint", id: "wiz-test", "aria-live": "polite" });
+    const testBtn = h("button", { class: "primary", id: "wiz-test-btn", disabled: true, onclick: async () => {
+      testBtn.disabled = true;
+      test.textContent = "Teste …";
+      try { await call("ai_set_provider", { id: choice }); const a = await call("ai_test"); failed.delete(choice); test.textContent = `✓ ${a}`; }
+      catch (e) { failed.add(choice); test.textContent = `Hat nicht geklappt: ${friendly(e)}`; }
+      testBtn.disabled = false;
+    } }, "KI testen");
+    
+    const recheck = h("button", { id: "wiz-recheck", onclick: async () => {
+      try {
+        const fresh = await call("ai_status");
+        const p = fresh.providers.find((x) => x.id === choice);
+        check.className = p?.ready ? "ok" : "hint warn";
+        check.textContent = p?.ready ? "✓ Bereit." : `○ Noch nicht bereit: ${p?.problem ?? "bitte die Schritte oben erledigen"}`;
+        testBtn.disabled = !p?.ready;
+      } catch (e) { check.textContent = friendly(e); }
+    } }, "Neu prüfen");
+    sec.append(h("h3", {}, "2. Einrichten und prüfen"), setupBox, h("div", { class: "row" }, recheck, check),
+      h("h3", {}, "3. Testen"), h("div", { class: "row" }, testBtn, test));
+  };
+  draw();
+  return sec;
 }
 
 function purposeCard(st, reload) {
@@ -128,6 +171,10 @@ function purposeCard(st, reload) {
 const num = new Intl.NumberFormat("de-DE");
 const money = (v, cur) => `${v.toLocaleString("de-DE", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${cur}`;
 
+function usageTab() { return usageCard(); }
+
+const THRESHOLD_KEY = "learnbro.usage.threshold";
+
 function usageCard() {
   const out = h("div", {});
   const period = h("select", { id: "usage-period", "aria-label": "Zeitraum" }, h("option", { value: "month" }, "laufender Monat"), h("option", { value: "all" }, "gesamt"));
@@ -145,7 +192,17 @@ function usageCard() {
       } }, "Speichern");
       return h("div", { class: "row" }, "Preis je 1 Mio. Token:", inp, outp, cur, save);
     };
+    const byProv = new Map();
+    for (const l of r.lines) byProv.set(l.provider, (byProv.get(l.provider) ?? 0) + l.input_tokens + l.output_tokens);
+    const max = Math.max(1, ...byProv.values());
+    const limit = Number(localStorage.getItem(THRESHOLD_KEY));
+    const total = r.totals.reduce((a, [, v]) => a + v, 0);
     out.replaceChildren(
+      limit > 0 && total > limit && h("p", { class: "hint warn", role: "alert", id: "usage-warn" }, `Achtung: Die geschätzten Kosten (${money(total, r.totals[0][0])}) liegen über deiner Warnschwelle von ${limit}.`),
+      h("figure", { class: "chart", "aria-label": "Token je Anbieter" },
+        h("figcaption", { class: "hint" }, `Token je Anbieter (${period.value === "month" ? "laufender Monat" : "gesamt"}). Die genauen Werte stehen in der Tabelle darunter.`),
+        [...byProv].map(([name, n]) => h("div", { class: "bar-row" }, h("span", { class: "bar-name" }, name),
+          bar(Math.round((n / max) * 100), `${name}: ${num.format(n)} Token`), h("span", { class: "bar-val" }, num.format(n))))),
       h("table", { class: "usage" }, h("thead", {}, h("tr", {}, ["KI", "Modell", "Aufrufe", "Token ein", "Token aus", "Kosten"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", {}, r.lines.map((l) => h("tr", {},
           h("td", {}, `${l.provider} ${l.cloud ? "(Cloud)" : "(lokal)"}`), h("td", {}, l.model), h("td", { class: "n" }, num.format(l.calls)),
@@ -161,7 +218,26 @@ function usageCard() {
   draw();
   return h("section", { class: "card" }, h("h2", {}, "Verbrauch und Kosten", help("token", "Was sind Token?")),
     h("p", { class: "hint" }, "Lokale KI kostet nichts. Bei Cloud-KI rechnet LearnBro mit Preisen, die du einträgst. Das sind Schätzungen, maßgeblich ist die Rechnung deines Anbieters."),
-    h("div", { class: "row" }, h("label", { for: "usage-period" }, "Zeitraum: "), period), out);
+    h("div", { class: "row" }, h("label", { for: "usage-period" }, "Zeitraum: "), period, thresholdField(draw)), out);
+}
+
+// Breite per CSSOM setzen: Die CSP der App (style-src 'self') verbietet style-Attribute.
+function bar(pct, label) {
+  const el = h("span", { class: "bar", role: "img", "aria-label": label });
+  el.style.setProperty("--w", `${pct}%`);
+  return el;
+}
+
+function thresholdField(draw) {
+  const input = h("input", { type: "number", min: "0", step: "any", id: "usage-threshold", class: "num-in", "aria-label": "Warnschwelle für Kosten", placeholder: "keine", value: localStorage.getItem(THRESHOLD_KEY) || "" });
+  input.addEventListener("change", () => { if (Number(input.value) > 0) localStorage.setItem(THRESHOLD_KEY, input.value); else localStorage.removeItem(THRESHOLD_KEY); toast("Warnschwelle gespeichert."); draw(); });
+  return h("span", { class: "row" }, h("label", { for: "usage-threshold" }, "Warnen ab Kosten (optional): "), input);
+}
+
+function aboutTab(st) {
+  return h("section", { class: "card" }, h("h2", {}, "Über LearnBro"),
+    h("p", {}, "LearnBro holt dein Schulmaterial, erzeugt daraus Lernzettel, Karten und Übungen und merkt sich, was du schon kannst."),
+    h("p", { class: "hint" }, "Alle Daten liegen auf deinem Rechner:"), h("p", {}, h("code", {}, st.data_dir)));
 }
 
 // ---------- Fächer und Datenschutz ----------
@@ -170,11 +246,17 @@ function privacyTab(st) {
   return h("section", { class: "card" }, h("h2", {}, "Datenschutz je Fach"),
     h("p", { class: "hint" }, "Lokale KI", help("lokal", "Was heißt lokal?"), " darf immer alles lesen. Eine Cloud-KI", help("cloud", "Was ist Cloud-KI?"), " bekommt nur Textausschnitte aus Fächern, die du hier erlaubst."),
     st.subjects.length === 0 ? h("p", { class: "hint" }, "Noch kein Fach angelegt. Importiere zuerst Material.") :
-      h("ul", { class: "plain" }, st.subjects.map((s) => h("li", {}, h("label", { class: "check" },
-        h("input", { type: "checkbox", checked: s.cloud_allowed, onchange: async (e) => {
-          try { await call("ai_set_cloud", { subjectId: s.id, allowed: e.target.checked }); toast(e.target.checked ? "Cloud-KI erlaubt." : "Nur noch lokal."); }
-          catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); }
-        } }), ` ${s.name}: Cloud-KI erlauben`)))));
+      h("table", { class: "privacy" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Fach"), h("th", { scope: "col" }, "Cloud-KI erlaubt"), h("th", { scope: "col" }, "Was dann übertragen wird"))),
+        h("tbody", {}, st.subjects.map((s) => {
+          const what = h("td", { class: "hint" });
+          const set = (on) => what.replaceChildren(on ? "Textausschnitte (Abschnitte) aus dem Material dieses Fachs und deine Fragen gehen an den Cloud-Anbieter." : "Nichts. Nur die lokale KI liest dieses Fach.");
+          set(s.cloud_allowed);
+          return h("tr", {}, h("th", { scope: "row" }, s.name), h("td", {}, h("label", { class: "switch" },
+            h("input", { type: "checkbox", role: "switch", "aria-label": `${s.name}: Cloud-KI erlauben`, checked: s.cloud_allowed, onchange: async (e) => {
+              try { await call("ai_set_cloud", { subjectId: s.id, allowed: e.target.checked }); set(e.target.checked); toast(e.target.checked ? "Cloud-KI erlaubt." : "Nur noch lokal."); }
+              catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); }
+            } }), h("span", { class: "slider", "aria-hidden": "true" }))), what);
+        }))));
 }
 
 // ---------- Lernen ----------
@@ -216,8 +298,13 @@ function goalRow() {
     try { const g = await call("settings_set_goal", { goal: Number(input.value) }); input.value = g; toast(g ? `Tagesziel: ${g} Karten.` : "Kein Tagesziel."); }
     catch (e) { toast(friendly(e)); }
   };
-  input.addEventListener("change", save);
-  return h("div", { class: "row" }, h("label", { for: "goal" }, "Tagesziel in Karten (0 = keins): "), input, h("button", { onclick: save }, "Speichern"));
+  const mark = h("span", { class: "dirty", id: "goal-state", role: "status", "aria-live": "polite" });
+  let saved = null;
+  call("settings_get_goal").then((g) => { saved = String(g); }).catch(() => {});
+  input.addEventListener("input", () => { mark.className = "dirty"; mark.textContent = saved !== null && input.value !== saved ? "● Nicht gespeichert" : ""; });
+  const doSave = async () => { await save(); saved = input.value; mark.className = "dirty saved"; mark.textContent = "✓ Gespeichert"; };
+  input.addEventListener("change", doSave);
+  return h("div", { class: "row" }, h("label", { for: "goal" }, "Tagesziel in Karten (0 = keins): "), input, h("button", { onclick: doSave }, "Speichern"), mark);
 }
 
 function streakRow() {
