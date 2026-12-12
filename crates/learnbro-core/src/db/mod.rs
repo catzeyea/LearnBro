@@ -10,6 +10,7 @@
 //! alte Dateien nie ändern.
 
 mod assessments;
+mod attempts;
 mod export;
 mod flags;
 mod overview;
@@ -20,6 +21,7 @@ mod vec;
 mod vectors;
 mod weakness;
 
+pub use attempts::{AnswerRecord, AttemptSummary};
 pub use flags::{FlagKind, FlagRow, FlagStat};
 pub use overview::{suggest_next, NextAction, StudyStreak, SubjectOverview, Suggestion};
 pub use repo::{NewChunk, NewItem};
@@ -42,6 +44,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0005_question_details.sql"),
     include_str!("migrations/0006_ai_usage.sql"),
     include_str!("migrations/0007_flags.sql"),
+    include_str!("migrations/0008_exam_attempts.sql"),
     include_str!("migrations/0009_assessments.sql"),
 ];
 
