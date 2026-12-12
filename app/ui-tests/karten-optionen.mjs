@@ -26,8 +26,7 @@ await page.check(".itemsbox label:has-text('Skript.pdf') input");
 await page.check(".itemsbox label:has-text('LA1 Blind-Doku.pdf') input");
 // Anzahl außerhalb des Bereichs wird begrenzt, KI nur für diesen Lauf
 await page.fill("#gen-count", "99");
-await page.click("summary:has-text('Erweitert')");
-await page.selectOption("#gen-ai", "claude");
+await page.click("button[data-group=claude]");
 await page.waitForSelector("text=nur für diesen Lauf gewählt");
 await page.screenshot({ path: `${out}/karten-optionen.png` });
 await page.click("button.primary:has-text('Karten erzeugen')");

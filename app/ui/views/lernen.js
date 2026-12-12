@@ -16,6 +16,9 @@ function stopKeys() {
   keyHandler = null;
 }
 
+/** Beim Verlassen der Ansicht (Menüwechsel) Tastenkürzel abräumen. */
+export const leave = stopKeys;
+
 export async function render(root, nav) {
   stopKeys();
   root.replaceChildren(h("h1", {}, "Lernen"));
@@ -27,7 +30,7 @@ export async function render(root, nav) {
     return;
   }
   const withDue = home.subjects.filter((s) => s.due > 0);
-  const preset = nav.arg ?? (withDue.length === 1 ? withDue[0].id : null);
+  const preset = nav.arg;
   if (preset) return session(root, nav, home, preset);
   root.append(h("p", { class: "lead" }, "Karten wiederholen: Du siehst die Frage, erinnerst dich, deckst die Antwort auf und sagst, wie gut du sie wusstest. So plant LearnBro, wann jede Karte wiederkommt. Wähle ein Fach, fällige Karten kommen zuerst."));
   if (home.subjects.length === 0) {
@@ -133,6 +136,7 @@ async function session(root, nav, home, subjectId) {
     root.append(
       h("div", { class: "row" }, h("button", { class: "link", id: "end", onclick: end, title: "Sitzung verlassen (Esc)" }, "← Beenden"),
         h("span", { class: "hint" }, "Tastenkürzel: "), h("button", { class: "link", onclick: helpDialog, "aria-keyshortcuts": "?" }, "? Hilfe")),
+      h("div", { id: "endbar", class: "row", role: "alert" }),
       h("div", { class: "progress-row" },
         h("progress", { max: total(), value: done, "aria-label": "Fortschritt" }),
         h("span", { class: "hint" }, `Karte ${Math.min(done + 1, total())} von ${total()}`)),
@@ -165,12 +169,18 @@ async function session(root, nav, home, subjectId) {
     addEventListener("keydown", keyHandler);
     (shown ? root.querySelector(".rate .primary") : answerBox ?? root.querySelector("#reveal"))?.focus();
   };
-  const end = () => {
-    stopKeys();
-    sessionStorage.removeItem(SAVE_KEY);
-    nav.go("lernen");
-  };
   const reveal = () => { typed = root.querySelector("#typed")?.value ?? ""; shown = true; draw(); };
+  // Beenden: ohne bewertete Karten sofort, sonst nach kurzer Rückfrage.
+  const end = () => {
+    if (done === 0) { stopKeys(); nav.go("lernen"); return; }
+    const bar = root.querySelector("#endbar");
+    if (!bar) { nav.go("lernen"); return; }
+    if (bar.children.length) { bar.replaceChildren(); return; }
+    bar.replaceChildren(h("span", {}, `Sitzung beenden? ${plural(done, "Karte ist", "Karten sind")} schon bewertet und gespeichert.`),
+      h("button", { class: "primary", id: "end-yes", onclick: () => { stopKeys(); nav.go("lernen"); } }, "Beenden"),
+      h("button", { id: "end-no", onclick: () => bar.replaceChildren() }, "Weiterlernen"));
+    bar.querySelector("#end-no").focus();
+  };
   const rate = async (n) => {
     let token = null;
     try {
