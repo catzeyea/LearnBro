@@ -1,6 +1,6 @@
 import { call, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
-import { h, plural } from "../dom.js";
+import { fixSubject, h, plural } from "../dom.js";
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -19,6 +19,7 @@ export async function render(root, nav) {
     return;
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+  fixSubject(nav, select);
   const list = h("div", {});
   const history = h("div", { id: "history" });
   root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), list, history);

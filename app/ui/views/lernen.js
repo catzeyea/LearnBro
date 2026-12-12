@@ -30,6 +30,7 @@ export async function render(root, nav) {
     return;
   }
   const withDue = home.subjects.filter((s) => s.due > 0);
+  if (nav.subject && !nav.arg) return subjectStart(root, nav, home);
   const preset = nav.arg;
   if (preset) return session(root, nav, home, preset);
   root.append(h("p", { class: "lead" }, "Karten wiederholen: Du siehst die Frage, erinnerst dich, deckst die Antwort auf und sagst, wie gut du sie wusstest. So plant LearnBro, wann jede Karte wiederkommt. Wähle ein Fach, fällige Karten kommen zuerst."));
@@ -54,10 +55,31 @@ export async function render(root, nav) {
     panel({ kind: "cards", subjects: home.subjects.filter((s) => s.chunks > 0), nav, onDone: () => {} })));
 }
 
+/** Karten-Tab auf der Fachseite: fällige Karten, Erzeugen, alle Karten. */
+function subjectStart(root, nav, home) {
+  const s = home.subjects.find((x) => x.id === nav.subject);
+  if (!s) { root.append(h("p", { class: "error", role: "alert" }, "Fach nicht gefunden.")); return; }
+  root.replaceChildren(h("h1", {}, "Karten"));
+  if (s.due > 0) {
+    root.append(h("div", { class: "card hero" }, h("div", {}, h("h2", {}, plural(s.due, "Karte fällig", "Karten fällig")), h("p", {}, "Kurz und regelmäßig schlägt lang und selten.")),
+      h("button", { class: "primary big", id: "startstudy", onclick: () => nav.go("lernen", s.id) }, "Lernen starten")));
+  } else if (s.cards > 0) {
+    root.append(empty("Heute ist nichts fällig. 🎉", "Komm morgen wieder.", null));
+  } else if (s.chunks > 0) {
+    root.append(empty(`„${s.name}“ hat noch keine Karten.`, "Lass dir aus deinem Material Lernkarten erzeugen. Jede Karte nennt ihre Quelle.", null));
+  } else {
+    root.append(empty("Noch kein Material.", "Importiere zuerst Material, dann entstehen daraus Karten.", "Material hinzufügen", () => nav.go("material")));
+    return;
+  }
+  root.append(browser(s.cards > 0 ? [s] : []));
+  if (s.chunks > 0) root.append(h("details", { class: "more", open: s.cards === 0 }, h("summary", {}, "Karten aus deinem Material erzeugen (KI)"),
+    panel({ kind: "cards", subjects: [s], subjectId: s.id, nav, onDone: () => {} })));
+}
+
 function browser(subjects) {
   if (subjects.length === 0) return null;
   const box = h("details", { class: "more" }, h("summary", {}, "Alle Karten ansehen und gemeldete wieder aufnehmen"));
-  const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+  const select = h("select", { "aria-label": "Fach", hidden: subjects.length === 1 }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   const list = h("div", {});
   const load = async () => {
     list.replaceChildren(h("p", { class: "hint" }, "Lade …"));
