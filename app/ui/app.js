@@ -1,5 +1,5 @@
 // Rahmen: Menü, Seitenwechsel, Fehleranzeige. Die Inhalte stehen in views/*.js.
-import { call } from "./api.js";
+import { call, tzOffsetSecs } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
 import { icon } from "./icons.js";
@@ -8,6 +8,7 @@ import { openPalette } from "./palette.js";
 
 const PAGES = [
   { id: "heute", icon: "home", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
+  { id: "faecher", icon: "books", label: "Fächer", desc: "Deine Fächer: anlegen, umbenennen und je Fach arbeiten", group: "top" },
   { id: "lernen", icon: "cards", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
   { id: "material", icon: "inbox", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
   { id: "lernzettel", icon: "note", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
@@ -16,6 +17,10 @@ const PAGES = [
   { id: "hilfe", icon: "help", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
   { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
+
+// Ansichten, die über alle Fächer gehen (Untermenü „Alle Fächer“); alles andere steht oben bzw. unten.
+const OVERVIEWS = ["lernen", "material", "lernzettel", "pruefung", "fragen"];
+const BOTTOM = ["hilfe", "einstellungen"];
 
 const view = document.getElementById("view");
 let arg = null;
@@ -26,8 +31,20 @@ const nav = {
   go(id, a = null) {
     arg = a;
     keepArg = true;
-    if (currentId() === id) show(); else location.hash = `#${id}`;
+    if (currentId() === id && !parseHash().subject) show(); else location.hash = `#${id}`;
   },
+  /** Fachseite öffnen, optional mit Tab. */
+  goSubject(subjectId, tab = "uebersicht") {
+    arg = null;
+    keepArg = true;
+    const hash = `#fach/${encodeURIComponent(subjectId)}/${tab}`;
+    if (location.hash === hash) show(); else location.hash = hash;
+  },
+  /** Aktuelles Fach (Fachseite) oder null. */
+  get subject() { return parseHash().subject; },
+  get tab() { return parseHash().tab; },
+  /** Fächerliste im Menü neu laden (nach Anlegen, Umbenennen, Löschen, Import). */
+  async refreshSubjects() { await loadSubjects(); buildMenu(); markCurrent(); },
   setBadge(id, n) {
     const el = document.querySelector(`#nav-${id} .badge`);
     if (el) { el.textContent = n; el.hidden = !n; }
@@ -35,23 +52,64 @@ const nav = {
   get arg() { return arg; },
   /** KI-Anzeige im Menü neu laden (nach Änderungen in den Einstellungen). */
   refreshAi() { return renderChip(document.getElementById("aichip"), nav); },
+  /** Zähler „Heute gelernt“ im Menü. */
+  async refreshToday() {
+    const el = document.getElementById("today");
+    try { const home = await call("home", { tzOffsetSecs: tzOffsetSecs() }); el.textContent = `Heute gelernt: ${home.today}`; }
+    catch { el.textContent = ""; }
+  },
 };
 
-const currentId = () => (location.hash === "#styleguide" ? "styleguide" : (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id);
+/** Hash lesen: `#fach/<id>/<tab>` (Fachseite) oder `#<seite>`. */
+function parseHash() {
+  const [first, sub, tab] = location.hash.slice(1).split("/").map(decodeURIComponent);
+  if (first === "fach" && sub) return { id: "fach", subject: sub, tab: tab || "uebersicht" };
+  if (first === "styleguide") return { id: "styleguide", subject: null, tab: null };
+  return { id: (PAGES.find((p) => p.id === first) ?? PAGES[0]).id, subject: null, tab: null };
+}
+const currentId = () => parseHash().id;
+let subjectsCache = [];
+
+const item = (p) => h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, title: p.desc },
+  h("span", { class: "ico", "aria-hidden": "true" }, icon(p.icon)), p.label,
+  h("span", { class: "badge", hidden: true }, "0")));
+
+/** Einklappbare Menügruppe, Zustand bleibt gemerkt. */
+function group(id, title, children) {
+  const key = `learnbro.nav.${id}`;
+  const open = localStorage.getItem(key) !== "0";
+  const list = h("ul", { id: `group-${id}`, hidden: !open }, children);
+  const btn = h("button", { type: "button", class: "grouphead", "aria-expanded": String(open), "aria-controls": `group-${id}`, onclick: () => {
+    const now = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(now)); list.hidden = !now; localStorage.setItem(key, now ? "1" : "0");
+  } }, title);
+  return h("li", { class: "group" }, btn, list);
+}
 
 function buildMenu() {
-  document.getElementById("navlist").replaceChildren(...PAGES.map((p) =>
-    h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, title: p.desc },
-      h("span", { class: "ico", "aria-hidden": "true" }, icon(p.icon)), p.label,
-      h("span", { class: "badge", hidden: true }, "0")))));
+  const by = (id) => PAGES.find((p) => p.id === id);
+  const subjectLinks = subjectsCache.map((s) => h("li", {}, h("a", { id: `nav-fach-${s.id}`, href: `#fach/${encodeURIComponent(s.id)}/uebersicht`, class: "subj" }, s.name)));
+  document.getElementById("navlist").replaceChildren(
+    item(by("heute")),
+    item(by("faecher")), ...subjectLinks.length ? [h("li", {}, h("ul", { class: "sublist", "aria-label": "Deine Fächer" }, subjectLinks))] : [],
+    group("alle", "Alle Fächer", OVERVIEWS.map((id) => item(by(id)))),
+    ...BOTTOM.map((id) => item(by(id))));
+}
+
+async function loadSubjects() {
+  try { subjectsCache = await call("list_subjects"); } catch { subjectsCache = []; }
+}
+
+function markCurrent() {
+  const { id, subject } = parseHash();
+  for (const a of document.querySelectorAll("#navlist a")) a.removeAttribute("aria-current");
+  const el = subject ? document.getElementById(`nav-fach-${subject}`) : document.getElementById(`nav-${id}`);
+  el?.setAttribute("aria-current", "page");
 }
 
 async function show() {
   const id = currentId();
-  for (const p of PAGES) {
-    const a = document.getElementById(`nav-${p.id}`);
-    if (p.id === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  }
+  markCurrent();
   try { await currentMod?.leave?.(); } catch { /* Aufräumen darf nie blockieren */ }
   currentMod = null;
   let mod;
@@ -76,6 +134,7 @@ async function show() {
   }
   view.focus({ preventScroll: true });
   nav.refreshAi();
+  nav.refreshToday();
 }
 
 const THEMES = [["auto", "Darstellung: automatisch"], ["light", "Darstellung: hell"], ["dark", "Darstellung: dunkel"]];
@@ -102,6 +161,7 @@ function initChrome() {
 }
 
 async function init() {
+  await loadSubjects();
   enhanceAll(document);
   initChrome();
   buildMenu();

@@ -22,6 +22,9 @@
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
       { id: "c2", front: "Was beschreibt ein Lastenheft?", back: "Die Anforderungen des Auftraggebers.", sources: ["Skript.pdf, S. 7–8"] },
     ],
+    subject_create: (a) => { if (!a.name.trim()) throw "Fachname ist leer"; const s = { id: "s9", name: a.name.trim(), items: 0, chunks: 0, cards: 0, due: 0, sheets: 0 }; subjects.push(s); return { id: s.id, name: s.name }; },
+    subject_rename: (a) => { subjects.find((s) => s.id === a.subjectId).name = a.name; return null; },
+    subject_delete: (a) => { const s = subjects.find((x) => x.id === a.subjectId); if (s.items) throw "Das Fach hat noch Material"; subjects.splice(subjects.indexOf(s), 1); return null; },
     list_subjects: () => subjects.map((s) => ({ id: s.id, name: s.name })),
     pick_path: () => "/home/test/Berufsschule/LF7",
     import_preview: () => ({ importable: [{ title: "Folien Woche 1.pdf", size: 2500000 }, { title: "Mitschrift.txt", size: 4000 }],
@@ -102,7 +105,7 @@
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture.", sources: ["LA1 Blind-Doku.pdf, S. 3"], flagged: null },
       { id: "c2", front: "Was ist ein Lastenheft?", back: "Falsch beantwortet im Test.", sources: ["Skript.pdf, S. 7"], flagged: "Antwort falsch" }],
     cards_restore: () => null,
-    study_answer: () => null,
+    study_answer: () => ({ algo: null, due: 0, last_review: null, algo_state: "" }), study_undo: () => null, card_edit: (a) => { if (!a.front.trim()) throw "Frage und Antwort dürfen nicht leer sein"; return null; },
     study_report: () => null,
     ...(window.__HANDLERS || {}),
   };

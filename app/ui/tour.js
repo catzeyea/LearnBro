@@ -3,8 +3,9 @@ import { h } from "./dom.js";
 
 const STOPS = [
   ["heute", "Heute", "Hier siehst du, was heute fällig ist, und den nächsten sinnvollen Schritt."],
+  ["faecher", "Fächer", "Jedes Fach hat eine eigene Seite mit Tabs für Material, Lernzettel, Karten, Fragen und Prüfungen. Das Fach bleibt beim Wechsel erhalten."],
   ["material", "Material", "Zuerst kommt dein Lernstoff hinein: Dateien, Ordner oder ein Moodle-Kurs."],
-  ["lernen", "Lernen", "Hier erzeugst du Karten aus dem Material und wiederholst sie jeden Tag kurz."],
+  ["lernen", "Lernen", "Alle Fächer auf einen Blick: Karten wiederholen. Für ein einzelnes Fach geht das auch auf der Fachseite."],
   ["lernzettel", "Lernzettel", "Zusammenfassungen zum Durchlesen, jeder Abschnitt nennt seine Quelle."],
   ["pruefung", "Prüfung üben", "Eine Prüfung wie im Ernstfall durchspielen und auswerten lassen."],
   ["fragen", "Fragen stellen", "Frag dein Material, die Antwort zeigt, woher sie stammt."],

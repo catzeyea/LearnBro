@@ -101,3 +101,21 @@ figure.chart { margin: 8px 0 16px; padding: 0; display: grid; gap: 6px; }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 6px; } .seg button small { font-size: .75rem; opacity: .8; }
 .kiwahl { margin: 10px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; } .kiwahl .lbl { font-weight: 600; }
 button.aichip { width: 100%; text-align: left; background: none; } .aipop { margin: 6px 0; padding: 10px; display: grid; gap: 6px; } .aipop p { margin: 0; }
+
+/* Fachnavigation, Dialoge (aus main) */
+nav .group { margin-top: 6px; } nav button.grouphead { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 6px 12px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+nav button.grouphead::after { content: " ▾"; } nav button.grouphead[aria-expanded="false"]::after { content: " ▸"; }
+nav button.grouphead:focus-visible { outline: 3px solid var(--accent); }
+nav ul.sublist { margin: 0 0 4px 22px; } nav a.subj { padding: 6px 12px; font-size: .92rem; }
+.fachhead { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 12px; } .fachhead h1 { margin: 0; } .fachmeta { display: grid; gap: 4px; align-content: start; }
+.tabpane { margin-top: 16px; } .tabpane h1 { font-size: 1.25rem; }
+a.stat { text-decoration: none; color: inherit; } a.stat:hover { border-color: var(--accent); }
+.fachrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } .fachrow .fachlink { flex: 1; min-width: 10ch; color: var(--text); text-decoration: none; }
+.tabs a[role=tab] { text-decoration: none; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; padding: 10px 14px; color: var(--muted); }
+.tabs a[role=tab][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; } dl.keys dd { margin: 0; }
+kbd { font: inherit; font-size: .85em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; background: var(--bg); }
+dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); padding: 20px; }
+dialog::backdrop { background: var(--overlay); }
+label.check.inline { display: inline-block; margin: 0 0 0 auto; }
+.card.report.edit .form label { display: grid; gap: 4px; }

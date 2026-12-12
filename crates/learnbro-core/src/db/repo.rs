@@ -183,6 +183,51 @@ impl Db {
         Ok(s)
     }
 
+    /// Benennt ein Fach um. Der neue Name muss eindeutig und nicht leer sein.
+    pub fn rename_subject(&self, id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::InvalidInput("Fachname ist leer".into()));
+        }
+        let n = match self.conn.execute(
+            "UPDATE subjects SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        ) {
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                return Err(Error::InvalidInput(format!(
+                    "Ein Fach „{name}“ gibt es schon"
+                )));
+            }
+            other => other?,
+        };
+        if n == 0 {
+            return Err(Error::NotFound(format!("Fach {id}")));
+        }
+        Ok(())
+    }
+
+    /// Löscht ein Fach, aber nur ein leeres (ohne Material, Karten, Aufgaben, Lernzettel).
+    /// Sonst Fehler mit Erklärung; Daten werden nie stillschweigend mitgelöscht.
+    pub fn delete_subject(&self, id: &str) -> Result<()> {
+        match self
+            .conn
+            .execute("DELETE FROM subjects WHERE id = ?1", [id])
+        {
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if e.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                Err(Error::InvalidInput(
+                    "Das Fach hat noch Material, Karten, Aufgaben oder Lernzettel und kann nicht gelöscht werden".into(),
+                ))
+            }
+            Err(e) => Err(e.into()),
+            Ok(0) => Err(Error::NotFound(format!("Fach {id}"))),
+            Ok(_) => Ok(()),
+        }
+    }
+
     /// Sucht ein Fach nach Namen.
     pub fn subject_by_name(&self, name: &str) -> Result<Option<Subject>> {
         Ok(self
@@ -654,6 +699,18 @@ impl Db {
             .conn
             .execute("DELETE FROM study_sheets WHERE id = ?1", [id])?
             > 0)
+    }
+
+    /// Ändert Vorder- und Rückseite einer Karte (Tippfehler korrigieren). Quellen bleiben.
+    pub fn update_card_text(&mut self, id: &str, front: &str, back: &str) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE cards SET front = ?2, back = ?3 WHERE id = ?1",
+            rusqlite::params![id, front, back],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound(format!("Karte {id}")));
+        }
+        Ok(())
     }
 
     /// Lädt eine Karte samt Quellen.
