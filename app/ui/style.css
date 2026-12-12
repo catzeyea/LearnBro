@@ -191,6 +191,12 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 .faq summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .tour { left: 16px; } }
 .taskmap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .taskmap button { padding: 4px 10px; min-width: 2.4rem; } .taskmap button.marked { border-color: var(--warn); }
+dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; } dl.keys dd { margin: 0; }
+kbd { font: inherit; font-size: .85em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; background: var(--bg); }
+dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); padding: 20px; }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+label.check.inline { display: inline-block; margin: 0 0 0 auto; }
+.card.report.edit .form label { display: grid; gap: 4px; }
 
 /* Eigene Auswahlliste (components/select.js) */
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }

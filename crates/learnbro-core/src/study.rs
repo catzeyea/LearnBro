@@ -5,7 +5,7 @@
 use crate::db::{Db, FlagKind};
 use crate::error::{Error, Result};
 use crate::model::Chunk;
-use crate::scheduler::{Rating, Sm2};
+use crate::scheduler::{Rating, ReviewState, Sm2};
 
 /// Eine Karte zum Lernen, mit lesbaren Quellenangaben.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +148,36 @@ pub fn answer(db: &mut Db, card_id: &str, button: u8, now: i64) -> Result<i64> {
     Ok(db.review_card(&Sm2, card_id, rating, None, now)?.due)
 }
 
+/// Wie [`answer`], gibt zusätzlich den Zustand vor der Bewertung zurück, damit
+/// [`undo_answer`] ihn wiederherstellen kann.
+pub fn answer_undoable(
+    db: &mut Db,
+    card_id: &str,
+    button: u8,
+    now: i64,
+) -> Result<(i64, Option<(String, ReviewState)>)> {
+    let rating = rating_from_button(button)?;
+    let prev = db.get_review_state(card_id)?;
+    let due = db.review_card(&Sm2, card_id, rating, None, now)?.due;
+    Ok((due, prev))
+}
+
+/// Nimmt die letzte Bewertung zurück (Fehlklick), `prev` stammt aus [`answer_undoable`].
+pub fn undo_answer(db: &mut Db, card_id: &str, prev: Option<(String, ReviewState)>) -> Result<()> {
+    db.undo_review(card_id, prev)
+}
+
+/// Korrigiert den Text einer Karte. Beide Seiten müssen Text haben.
+pub fn edit_card(db: &mut Db, card_id: &str, front: &str, back: &str) -> Result<()> {
+    let (front, back) = (front.trim(), back.trim());
+    if front.is_empty() || back.is_empty() {
+        return Err(Error::InvalidInput(
+            "Frage und Antwort dürfen nicht leer sein".into(),
+        ));
+    }
+    db.update_card_text(card_id, front, back)
+}
+
 /// Meldet eine Karte als fehlerhaft; sie kommt nicht mehr dran.
 pub fn report_card(db: &mut Db, card_id: &str, reason: &str) -> Result<()> {
     db.flag(FlagKind::Card, card_id, reason)?;
@@ -216,6 +246,39 @@ mod tests {
         assert!(due > 1000);
         assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
         assert!(answer(&mut db, &card, 9, 1000).is_err());
+    }
+
+    #[test]
+    fn undo_restores_state_and_log() {
+        let (mut db, subject, card) = setup();
+        let (_, prev) = answer_undoable(&mut db, &card, 3, 1000).unwrap();
+        assert!(prev.is_none());
+        assert!(queue(&db, &subject, 1000, 10).unwrap().is_empty());
+        undo_answer(&mut db, &card, prev).unwrap();
+        assert_eq!(db.review_log_count(&card).unwrap(), 0);
+        assert_eq!(queue(&db, &subject, 1000, 10).unwrap().len(), 1);
+        // Zweite Bewertung zurücknehmen stellt den Zustand der ersten wieder her.
+        answer(&mut db, &card, 3, 1000).unwrap();
+        let first = db.get_review_state(&card).unwrap();
+        let (_, prev) = answer_undoable(&mut db, &card, 1, 2000).unwrap();
+        undo_answer(&mut db, &card, prev).unwrap();
+        assert_eq!(db.get_review_state(&card).unwrap(), first);
+        assert_eq!(db.review_log_count(&card).unwrap(), 1);
+        assert!(undo_answer(&mut db, "gibt-es-nicht", None).is_err());
+    }
+
+    #[test]
+    fn edit_card_changes_text_and_rejects_empty() {
+        let (mut db, _, card) = setup();
+        edit_card(&mut db, &card, " Neue Frage? ", "Neue Antwort.").unwrap();
+        let c = db.get_card(&card).unwrap().unwrap();
+        assert_eq!(
+            (c.front.as_str(), c.back.as_str()),
+            ("Neue Frage?", "Neue Antwort.")
+        );
+        assert_eq!(c.source_chunk_ids.len(), 1);
+        assert!(edit_card(&mut db, &card, " ", "x").is_err());
+        assert!(edit_card(&mut db, "nope", "a", "b").is_err());
     }
 
     #[test]
