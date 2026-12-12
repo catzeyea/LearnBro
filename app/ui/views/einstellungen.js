@@ -202,7 +202,7 @@ function usageCard() {
       h("figure", { class: "chart", "aria-label": "Token je Anbieter" },
         h("figcaption", { class: "hint" }, `Token je Anbieter (${period.value === "month" ? "laufender Monat" : "gesamt"}). Die genauen Werte stehen in der Tabelle darunter.`),
         [...byProv].map(([name, n]) => h("div", { class: "bar-row" }, h("span", { class: "bar-name" }, name),
-          h("span", { class: "bar", style: `--w:${Math.round((n / max) * 100)}%`, role: "img", "aria-label": `${name}: ${num.format(n)} Token` }), h("span", { class: "bar-val" }, num.format(n))))),
+          bar(Math.round((n / max) * 100), `${name}: ${num.format(n)} Token`), h("span", { class: "bar-val" }, num.format(n))))),
       h("table", { class: "usage" }, h("thead", {}, h("tr", {}, ["KI", "Modell", "Aufrufe", "Token ein", "Token aus", "Kosten"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", {}, r.lines.map((l) => h("tr", {},
           h("td", {}, `${l.provider} ${l.cloud ? "(Cloud)" : "(lokal)"}`), h("td", {}, l.model), h("td", { class: "n" }, num.format(l.calls)),
@@ -219,6 +219,13 @@ function usageCard() {
   return h("section", { class: "card" }, h("h2", {}, "Verbrauch und Kosten", help("token", "Was sind Token?")),
     h("p", { class: "hint" }, "Lokale KI kostet nichts. Bei Cloud-KI rechnet LearnBro mit Preisen, die du einträgst. Das sind Schätzungen, maßgeblich ist die Rechnung deines Anbieters."),
     h("div", { class: "row" }, h("label", { for: "usage-period" }, "Zeitraum: "), period, thresholdField(draw)), out);
+}
+
+// Breite per CSSOM setzen: Die CSP der App (style-src 'self') verbietet style-Attribute.
+function bar(pct, label) {
+  const el = h("span", { class: "bar", role: "img", "aria-label": label });
+  el.style.setProperty("--w", `${pct}%`);
+  return el;
 }
 
 function thresholdField(draw) {
