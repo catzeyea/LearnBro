@@ -191,6 +191,31 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 .faq summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .tour { left: 16px; } }
 
+/* Eigene Auswahlliste (components/select.js) */
+.sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }
+.dd { position: relative; display: inline-block; max-width: 100%; } .field .dd, .form .dd { display: block; }
+.dd-btn { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 180px; text-align: left; padding: 9px 12px; background: var(--bg); border-radius: 10px; }
+.dd-btn[aria-expanded="true"] { border-color: var(--accent); }
+.dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dd-caret { color: var(--muted); font-size: .8rem; }
+.dd-pop { position: fixed; z-index: 60; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgb(0 0 0 / .18); padding: 4px; }
+.dd-pop ul { list-style: none; margin: 0; padding: 0; }
+.dd-opt { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.dd-opt.active, .dd-opt:hover { background: var(--accent-soft); } .dd-opt[aria-selected="true"] { font-weight: 600; } .dd-opt[aria-selected="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
+.dd-opt[aria-disabled="true"] { opacity: .5; cursor: default; } .dd-txt small { display: block; color: var(--muted); font-weight: 400; font-size: .8rem; } .dd-empty { padding: 8px 10px; color: var(--muted); }
+.dd-search { width: 100%; margin-bottom: 4px; }
+
+/* Einheitliche Formularelemente */
+input[type="text"], input[type="search"], input[type="number"], input[type="password"], input[type="url"], input:not([type]), textarea {
+  font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+input[type="text"]:hover, input[type="search"]:hover, input[type="number"]:hover, textarea:hover { border-color: var(--muted); }
+input[type="text"]:focus, input[type="search"]:focus, input[type="number"]:focus, input[type="password"]:focus, textarea:focus { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+input[type="checkbox"], input[type="radio"] { width: 1.15em; height: 1.15em; accent-color: var(--accent); vertical-align: -.2em; margin-right: .3em; }
+input[type="checkbox"][role="switch"] { appearance: none; width: 2.6em; height: 1.45em; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background .15s; vertical-align: middle; }
+input[type="checkbox"][role="switch"]::after { content: ""; position: absolute; top: .2em; left: .2em; width: 1.05em; height: 1.05em; border-radius: 50%; background: var(--panel); transition: transform .15s; }
+input[type="checkbox"][role="switch"]:checked { background: var(--accent); } input[type="checkbox"][role="switch"]:checked::after { transform: translateX(1.15em); }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"][role="switch"], input[type="checkbox"][role="switch"]::after { transition: none; } }
+.dd-pop ul[aria-multiselectable] .dd-opt::after { content: none; }
+
 .state { font-size: .75rem; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--accent-soft); vertical-align: middle; }
 .state.ready { color: var(--good); } .state.off { color: var(--muted); } .state.error { color: var(--bad); }
 fieldset.choices { border: 0; padding: 0; margin: 10px 0; } fieldset.choices legend { font-weight: 600; margin-bottom: 6px; }

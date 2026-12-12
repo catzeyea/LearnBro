@@ -2,6 +2,7 @@
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
+import { enhanceAll } from "./components/select.js";
 import { openPalette } from "./palette.js";
 
 const PAGES = [
@@ -100,6 +101,7 @@ function initChrome() {
 }
 
 async function init() {
+  enhanceAll(document);
   initChrome();
   buildMenu();
   // Klick auf den aktiven Menüpunkt setzt die Ansicht auf ihre Startansicht zurück.
