@@ -521,3 +521,19 @@ fn only_unreviewed_cards_can_be_deleted_and_sheets_go_with_sections() {
     assert!(f.db.get_study_sheet(&sheet.id).unwrap().is_none());
     assert!(!f.db.delete_study_sheet(&sheet.id).unwrap());
 }
+
+#[test]
+fn subjects_can_be_renamed_and_empty_ones_deleted() {
+    // SYNTHETISCHE Daten.
+    let db = Db::open_in_memory().unwrap();
+    let a = db.create_subject("Mathe").unwrap();
+    let b = db.create_subject("Deutsch").unwrap();
+    db.rename_subject(&a.id, " Analysis ").unwrap();
+    assert_eq!(db.subject_by_name("Analysis").unwrap().unwrap().id, a.id);
+    assert!(db.rename_subject(&a.id, "Deutsch").is_err());
+    assert!(db.rename_subject(&a.id, "  ").is_err());
+    assert!(db.rename_subject("nope", "X").is_err());
+    db.delete_subject(&b.id).unwrap();
+    assert_eq!(db.list_subjects().unwrap().len(), 1);
+    assert!(db.delete_subject(&b.id).is_err());
+}

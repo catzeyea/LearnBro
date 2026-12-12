@@ -1,6 +1,6 @@
 import { call, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
-import { h, plural, toast } from "../dom.js";
+import { fixSubject, h, plural, toast } from "../dom.js";
 import { progress } from "../progress.js";
 
 const OUTCOME = {
@@ -53,6 +53,7 @@ export async function render(root, nav) {
   async function renderLibrary() {
     if (subjects.length === 0) return;
     const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+    fixSubject(nav, select);
     const body = h("div", {});
     const sync = h("div", { "aria-live": "polite" });
     library.replaceChildren(h("h2", {}, "Was LearnBro gelesen hat"),
@@ -173,6 +174,8 @@ export async function render(root, nav) {
     const toggle = () => { newName.hidden = select.value !== ""; };
     select.addEventListener("change", toggle);
     if (names.length === 0) select.value = "";
+    const fixedName = subjects.find((s) => s.id === nav.subject)?.name;
+    if (fixedName) { select.value = fixedName; select.hidden = true; }
     toggle();
     const go = h("button", { class: "primary big", disabled: p.importable.length === 0, onclick: () => run() }, `${plural(p.importable.length, "Datei", "Dateien")} importieren`);
     async function run() {

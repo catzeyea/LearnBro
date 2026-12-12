@@ -1679,6 +1679,32 @@ fn assessment_delete(id: String) -> CmdResult<()> {
     db.assessment_delete(&id).map_err(|e| e.to_string())
 }
 
+/// Neues Fach anlegen.
+#[tauri::command]
+fn subject_create(name: String) -> CmdResult<SubjectDto> {
+    let (db, _) = open_db()?;
+    let s = db.create_subject(&name).map_err(|e| e.to_string())?;
+    Ok(SubjectDto {
+        id: s.id,
+        name: s.name,
+    })
+}
+
+/// Fach umbenennen.
+#[tauri::command]
+fn subject_rename(subject_id: String, name: String) -> CmdResult<()> {
+    let (db, _) = open_db()?;
+    db.rename_subject(&subject_id, &name)
+        .map_err(|e| e.to_string())
+}
+
+/// Leeres Fach löschen (mit Material nicht möglich).
+#[tauri::command]
+fn subject_delete(subject_id: String) -> CmdResult<()> {
+    let (db, _) = open_db()?;
+    db.delete_subject(&subject_id).map_err(|e| e.to_string())
+}
+
 /// Alle Fächer aus der Datenbank.
 #[tauri::command]
 fn list_subjects() -> CmdResult<Vec<SubjectDto>> {
@@ -1707,6 +1733,9 @@ pub fn run() {
             assessment_create,
             assessment_update,
             assessment_delete,
+            subject_create,
+            subject_rename,
+            subject_delete,
             home,
             study_queue,
             study_answer,

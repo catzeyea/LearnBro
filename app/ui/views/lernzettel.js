@@ -1,5 +1,5 @@
 import { call, friendly } from "../api.js";
-import { h, toast } from "../dom.js";
+import { fixSubject, h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { errorBox } from "../errors.js";
 
@@ -17,6 +17,7 @@ export async function render(root, nav) {
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   if (nav.arg && subjects.some((s) => s.id === nav.arg)) select.value = nav.arg;
+  fixSubject(nav, select);
   const list = h("div", {});
   const reader = h("div", {});
   root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), list, reader);

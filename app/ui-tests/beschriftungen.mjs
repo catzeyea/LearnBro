@@ -7,8 +7,8 @@ const t = await start();
 const page = await t.page();
 // Menü: jeder Eintrag hat eine Beschreibung als Tooltip
 await page.goto(`${t.base}/#heute`);
-await page.waitForSelector("#navlist a");
-const titles = await page.locator("#navlist a").evaluateAll((as) => as.map((a) => a.title));
+await page.waitForSelector("#navlist a:not(.subj)");
+const titles = await page.locator("#navlist a:not(.subj)").evaluateAll((as) => as.map((a) => a.title));
 assert.equal(titles.length, 9);
 for (const x of titles) assert.ok(x.length > 20, `Tooltip fehlt: ${x}`);
 // Jede Seite hat eine Einleitung „wofür ist das“
