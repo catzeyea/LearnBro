@@ -9,6 +9,7 @@
 //! Nur vorwärts. Neue Migration = neue Datei hinten an [`MIGRATIONS`] anhängen,
 //! alte Dateien nie ändern.
 
+mod assessments;
 mod attempts;
 mod export;
 mod flags;
@@ -46,6 +47,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0006_ai_usage.sql"),
     include_str!("migrations/0007_flags.sql"),
     include_str!("migrations/0008_exam_attempts.sql"),
+    include_str!("migrations/0009_assessments.sql"),
     include_str!("migrations/0010_study_time.sql"),
 ];
 
