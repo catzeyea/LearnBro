@@ -26,7 +26,7 @@ await page.click("button:has-text('Antwort zeigen')");
 const tips = await page.locator(".rate button").evaluateAll((bs) => bs.map((b) => b.title));
 assert.equal(tips.length, 4);
 for (const x of tips) assert.ok(x.length > 10);
-assert.match(await page.getAttribute("button.link", "title"), /nicht mehr abgefragt/);
+assert.match(await page.getAttribute("button.link:has-text('fehlerhaft')", "title"), /nicht mehr abgefragt/);
 await page.screenshot({ path: `${out}/beschriftungen-lernen.png` });
 
 // Fehler: Erklärung und Knopf zur passenden Stelle
