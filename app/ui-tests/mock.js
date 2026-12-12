@@ -22,6 +22,8 @@
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
       { id: "c2", front: "Was beschreibt ein Lastenheft?", back: "Die Anforderungen des Auftraggebers.", sources: ["Skript.pdf, S. 7–8"] },
     ],
+    stats_overview: () => ({ days: Array.from({ length: 30 }, (_, i) => ({ day: 20800 + i, cards: i >= 23 ? [5, 0, 12, 8, 20, 3, 14][i - 23] : 0, secs: i >= 23 ? [300, 0, 900, 600, 1500, 200, 1000][i - 23] : 0 })), streak_days: window.__STREAK_ON === false ? 0 : 3, show_streak: window.__SHOWSTREAK !== false, due_now: 15, learned_cards: 22, total_cards: 50 }),
+    study_session_save: () => null, settings_get_streak: () => window.__SHOWSTREAK !== false, settings_set_streak: (a) => { window.__SHOWSTREAK = a.show; return a.show; },
     subject_create: (a) => { if (!a.name.trim()) throw "Fachname ist leer"; const s = { id: "s9", name: a.name.trim(), items: 0, chunks: 0, cards: 0, due: 0, sheets: 0 }; subjects.push(s); return { id: s.id, name: s.name }; },
     subject_rename: (a) => { subjects.find((s) => s.id === a.subjectId).name = a.name; return null; },
     subject_delete: (a) => { const s = subjects.find((x) => x.id === a.subjectId); if (s.items) throw "Das Fach hat noch Material"; subjects.splice(subjects.indexOf(s), 1); return null; },
@@ -86,6 +88,7 @@
     exam_solution: (a) => (a.questionId === "q1"
       ? { solution: "OPC UA", note: null, sources: ["Skript.pdf, S. 3"], max_points: 4, auto_points: a.answer === "b" ? 4 : 0, correct_choice: 1 }
       : { solution: "Das Lastenheft nennt die Wünsche des Auftraggebers, das Pflichtenheft die Umsetzung.", note: null, sources: ["Skript.pdf, S. 7"], max_points: 4, auto_points: null, correct_choice: null }),
+    exam_save_result: (a) => { window.__SAVED = a; return { attempt_id: "att1", got: 4, total: 8, percent: 50, grade: 4 }; }, exam_history: () => (window.__SAVED ? [{ id: "att1", exam_id: "e1", exam_title: "Übung", finished_at: 1760000000, duration_secs: 600, timed_out: false, got: 4, total: 8, grade: 4 }] : []), exam_to_cards: () => 1, exam_flag: () => null,
     exam_grade: (a) => ({ percent: a.total ? (100 * a.got) / a.total : 0, grade: a.got / a.total >= 0.92 ? 1 : a.got / a.total >= 0.5 ? 4 : 5 }),
     ollama_info: () => ({ url: "http://127.0.0.1:11434", reachable: !window.__NO_OLLAMA, error: null, models: [{ name: "gpt-oss:20b", size_bytes: 13000000000, embedding: false }, { name: "qwen3:8b", size_bytes: 5200000000, embedding: false }],
       chat_model: null, embed_model: null, suggested_chat: "gpt-oss:20b", ram_gb: 32, vram_gb: 16, gpu: "Testkarte (synthetisch)", recommended: "gpt-oss:20b",

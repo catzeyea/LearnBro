@@ -119,3 +119,11 @@ dialog { border: 1px solid var(--line); border-radius: var(--radius); background
 dialog::backdrop { background: var(--overlay); }
 label.check.inline { display: inline-block; margin: 0 0 0 auto; }
 .card.report.edit .form label { display: grid; gap: 4px; }
+
+/* Statistik, Prüfung (aus main) */
+.weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 120px; margin: 8px 0 14px; }
+.wcol { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; height: 100%; gap: 4px; font-size: .8rem; color: var(--muted); }
+.wbar { align-self: end; width: 70%; min-height: 3px; height: var(--h); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 6px 6px 0 0; } .wbar.today { background: var(--accent); }
+.wval { font-variant-numeric: tabular-nums; }
+#stats { margin-top: 16px; }
+.taskmap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .taskmap button { padding: 4px 10px; min-width: 2.4rem; } .taskmap button.marked { border-color: var(--warn); }

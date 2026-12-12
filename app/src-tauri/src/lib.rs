@@ -49,6 +49,8 @@ struct HomeDto {
     daily_goal: u32,
     today: i64,
     streak_days: i64,
+    /// Lernserie anzeigen (Einstellung)
+    show_streak: bool,
     /// `import`, `make_cards`, `study` oder `done`
     next_action: &'static str,
     next_subject: Option<String>,
@@ -85,6 +87,7 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
         daily_goal,
         today: streak.today,
         streak_days: streak.streak_days,
+        show_streak: true,
         next_action: match sug.action {
             NextAction::Import => "import",
             NextAction::MakeCards => "make_cards",
@@ -103,10 +106,10 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
 #[tauri::command]
 fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
     let (db, dir) = open_db()?;
-    let goal = settings::AppSettings::load(&dir)
-        .map_err(|e| e.to_string())?
-        .daily_goal;
-    home_of(&db, now_secs(), tz_offset_secs, goal)
+    let cfg = settings::AppSettings::load(&dir).map_err(|e| e.to_string())?;
+    let mut h = home_of(&db, now_secs(), tz_offset_secs, cfg.daily_goal)?;
+    h.show_streak = cfg.show_streak;
+    Ok(h)
 }
 
 #[derive(Serialize)]
@@ -1264,6 +1267,101 @@ fn exam_solution(question_id: String, answer: String) -> CmdResult<SolutionDto> 
     })
 }
 
+#[derive(serde::Deserialize)]
+struct GivenAnswerDto {
+    question_id: String,
+    answer: String,
+    points: f64,
+}
+
+#[derive(Serialize)]
+struct SavedResultDto {
+    attempt_id: String,
+    got: f64,
+    total: f64,
+    percent: f64,
+    grade: u8,
+}
+
+/// Ergebnis eines Durchlaufs speichern (Verlauf, Schwachstellen).
+#[tauri::command]
+fn exam_save_result(
+    exam_id: String,
+    duration_secs: i64,
+    timed_out: bool,
+    answers: Vec<GivenAnswerDto>,
+) -> CmdResult<SavedResultDto> {
+    let (mut db, _) = open_db()?;
+    let given: Vec<examgen::session::GivenAnswer> = answers
+        .into_iter()
+        .map(|a| examgen::session::GivenAnswer {
+            question_id: a.question_id,
+            answer: a.answer,
+            points: a.points,
+        })
+        .collect();
+    let r = examgen::session::save_result(&mut db, &exam_id, duration_secs, timed_out, &given)
+        .map_err(|e| e.to_string())?;
+    Ok(SavedResultDto {
+        attempt_id: r.attempt_id,
+        got: r.got,
+        total: r.total,
+        percent: r.percent,
+        grade: r.grade,
+    })
+}
+
+#[derive(Serialize)]
+struct AttemptDto {
+    id: String,
+    exam_id: String,
+    exam_title: String,
+    finished_at: i64,
+    duration_secs: i64,
+    timed_out: bool,
+    got: f64,
+    total: f64,
+    grade: i64,
+}
+
+/// Verlauf gespeicherter Durchläufe eines Fachs, neueste zuerst.
+#[tauri::command]
+fn exam_history(subject_id: String) -> CmdResult<Vec<AttemptDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_attempts(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|a| AttemptDto {
+            id: a.id,
+            exam_id: a.exam_id,
+            exam_title: a.exam_title,
+            finished_at: a.finished_at,
+            duration_secs: a.duration_secs,
+            timed_out: a.timed_out,
+            got: a.got,
+            total: a.total,
+            grade: a.grade,
+        })
+        .collect())
+}
+
+/// Aus falsch beantworteten Aufgaben Karten machen; gibt die Zahl neuer Karten zurück.
+#[tauri::command]
+fn exam_to_cards(question_ids: Vec<String>) -> CmdResult<usize> {
+    let (mut db, _) = open_db()?;
+    examgen::session::cards_from_questions(&mut db, &question_ids).map_err(|e| e.to_string())
+}
+
+/// Aufgabe als fehlerhaft melden (wie bei Karten).
+#[tauri::command]
+fn exam_flag(question_id: String, reason: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.flag(learnbro_core::db::FlagKind::Question, &question_id, &reason)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Serialize)]
 struct GradeDto {
     percent: f64,
@@ -1494,6 +1592,83 @@ fn settings_set_goal(goal: u32) -> CmdResult<u32> {
 }
 
 #[derive(Serialize)]
+struct DayStatDto {
+    /// Tage seit 1970 in Ortszeit.
+    day: i64,
+    cards: i64,
+    secs: i64,
+}
+
+#[derive(Serialize)]
+struct StatsDto {
+    days: Vec<DayStatDto>,
+    streak_days: i64,
+    show_streak: bool,
+    due_now: i64,
+    learned_cards: i64,
+    total_cards: i64,
+}
+
+/// Lernstatistik der letzten 30 Tage (alles lokal).
+#[tauri::command]
+fn stats_overview(tz_offset_secs: i64) -> CmdResult<StatsDto> {
+    let (db, dir) = open_db()?;
+    let s = db
+        .learning_stats(now_secs(), tz_offset_secs)
+        .map_err(|e| e.to_string())?;
+    let show_streak = settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .show_streak;
+    Ok(StatsDto {
+        days: s
+            .days
+            .into_iter()
+            .map(|d| DayStatDto {
+                day: d.day,
+                cards: d.cards,
+                secs: d.secs,
+            })
+            .collect(),
+        streak_days: s.streak_days,
+        show_streak,
+        due_now: s.due_now,
+        learned_cards: s.learned_cards,
+        total_cards: s.total_cards,
+    })
+}
+
+/// Lernzeit einer Sitzung speichern (aktive Zeit, von der Oberfläche gemessen).
+#[tauri::command]
+fn study_session_save(
+    subject_id: Option<String>,
+    started_at: i64,
+    duration_secs: i64,
+    cards: i64,
+) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.record_study_session(subject_id.as_deref(), started_at, duration_secs, cards)
+        .map_err(|e| e.to_string())
+}
+
+/// Lernserie anzeigen?
+#[tauri::command]
+fn settings_get_streak() -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    Ok(settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .show_streak)
+}
+
+/// Lernserie ein- oder ausblenden.
+#[tauri::command]
+fn settings_set_streak(show: bool) -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    settings::set_show_streak(&dir, show)
+        .map(|s| s.show_streak)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
 struct BrowseCardDto {
     id: String,
     front: String,
@@ -1667,6 +1842,10 @@ pub fn run() {
             exam_load,
             exam_solution,
             exam_grade,
+            exam_save_result,
+            exam_history,
+            exam_to_cards,
+            exam_flag,
             ollama_info,
             ollama_apply,
             ollama_pull,
@@ -1681,6 +1860,10 @@ pub fn run() {
             claude_forget,
             settings_get_goal,
             settings_set_goal,
+            stats_overview,
+            study_session_save,
+            settings_get_streak,
+            settings_set_streak,
             cards_list,
             cards_restore,
             cards_by_ids,
