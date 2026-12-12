@@ -173,3 +173,13 @@ table.usage input { width: 6em; font: inherit; padding: 4px 6px; border: 1px sol
 #navlist a.tour-on { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .faq summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 700px) { .tour { left: 16px; } }
+nav .group { margin-top: 6px; } nav button.grouphead { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 6px 12px; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; }
+nav button.grouphead::after { content: " ▾"; } nav button.grouphead[aria-expanded="false"]::after { content: " ▸"; }
+nav button.grouphead:focus-visible { outline: 3px solid var(--accent); }
+nav ul.sublist { margin: 0 0 4px 22px; } nav a.subj { padding: 6px 12px; font-size: .92rem; }
+.fachhead { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 12px; } .fachhead h1 { margin: 0; } .fachmeta { display: grid; gap: 4px; align-content: start; }
+.tabpane { margin-top: 16px; } .tabpane h1 { font-size: 1.25rem; }
+a.stat { text-decoration: none; color: inherit; } a.stat:hover { border-color: var(--accent); }
+.fachrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; } .fachrow .fachlink { flex: 1; min-width: 10ch; color: var(--text); text-decoration: none; }
+.tabs a[role=tab] { text-decoration: none; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; padding: 10px 14px; color: var(--muted); }
+.tabs a[role=tab][aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }

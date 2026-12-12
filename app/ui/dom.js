@@ -33,3 +33,13 @@ export function toast(text) {
 }
 
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** Auf der Fachseite ist das Fach vorgegeben: Auswahl auf dieses Fach setzen und ausblenden. */
+export function fixSubject(nav, select) {
+  if (!nav?.subject) return false;
+  select.value = nav.subject;
+  select.hidden = true;
+  const label = select.previousElementSibling;
+  if (label?.tagName === "LABEL") label.hidden = true;
+  return true;
+}

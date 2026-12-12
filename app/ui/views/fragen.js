@@ -1,5 +1,5 @@
 import { call, friendly } from "../api.js";
-import { h } from "../dom.js";
+import { fixSubject, h } from "../dom.js";
 import { progress } from "../progress.js";
 import { aiLine } from "../ai-info.js";
 import { errorBox } from "../errors.js";
@@ -15,6 +15,7 @@ export async function render(root, nav) {
     return;
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
+  fixSubject(nav, select);
   const log = h("div", { class: "chatlog", "aria-live": "polite" });
   const input = h("textarea", { rows: "2", placeholder: "Deine Frage, z. B. „Was ist der Unterschied zwischen Lastenheft und Pflichtenheft?“", "aria-label": "Frage" });
   const send = h("button", { class: "primary" }, "Frage stellen");
