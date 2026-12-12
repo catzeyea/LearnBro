@@ -1,5 +1,6 @@
 // Einrichtungs-Panels für KI-Anbieter, die in den Einstellungen unter der Auswahl erscheinen.
 import { call, friendly } from "./api.js";
+import { skeleton } from "./components/ui.js";
 import { h, toast } from "./dom.js";
 
 
@@ -123,7 +124,7 @@ const PRESET_LABEL = { openai: "OpenAI", openrouter: "OpenRouter", mistral: "Mis
 
 /** OpenAI und andere OpenAI-kompatible Anbieter, auch lokale Server. */
 export async function openaiPanel(box, reload) {
-  box.replaceChildren(h("h3", {}, "OpenAI oder kompatibler Anbieter"), h("p", { class: "hint" }, "Lade Einstellungen …"));
+  box.replaceChildren(h("h3", {}, "OpenAI oder kompatibler Anbieter"), skeleton(1));
   let i;
   try { i = await call("openai_info"); } catch (e) { box.replaceChildren(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
   const CUSTOM = "__custom";

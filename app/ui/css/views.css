@@ -1,0 +1,53 @@
+/* Ansichten: Lernkarte, Chat, Prüfung, Einstellungen, … */
+.flash { min-height: 200px; }
+.flash .side { text-transform: uppercase; letter-spacing: .06em; font-size: var(--fs-xs); color: var(--muted); }
+.flash .text { font-size: var(--fs-lg); margin: var(--space-6) 0 var(--space-14); white-space: pre-wrap; }
+.flash hr { border: 0; border-top: 1px solid var(--line); margin: var(--space-16) 0; }
+.rate { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-10); margin: var(--space-16) 0 var(--space-8); }
+.rate button { display: grid; gap: var(--space-2); text-align: center; }
+.rate small { font-weight: 400; opacity: .8; font-size: var(--fs-xs); }
+.report { display: flex; gap: var(--space-8); margin-top: var(--space-12); flex-wrap: wrap; }
+.report input { flex: 1; min-width: 200px; font: inherit; padding: 9px var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); color: var(--text); }
+.dropzone { text-align: center; border-style: dashed; border-width: 2px; padding: var(--space-32) var(--space-20); }
+.dropzone.over { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone h2 { margin: var(--space-6) 0; }
+.drop-icon { font-size: var(--fs-2xl); }
+ul.sheetlist { list-style: none; padding: 0; margin: var(--space-16) 0; display: grid; gap: var(--space-10); }
+.sheet h2 { margin: 0; flex: 1; }
+.sheet h3 { margin: var(--space-22) 0 var(--space-6); font-size: var(--fs-md); }
+.sheet .body p { margin: var(--space-4) 0; }
+.sheet .body ul, .sheet .body ol { margin: var(--space-4) 0; padding-left: var(--space-22); }
+.chatlog { display: grid; gap: var(--space-12); margin: var(--space-16) 0; }
+.msg { padding: var(--space-12) var(--space-16); border-radius: var(--radius); max-width: 85%; white-space: pre-wrap; }
+.msg.me { background: var(--accent); color: var(--accent-text); justify-self: end; }
+.msg.bot { background: var(--panel); border: 1px solid var(--line); justify-self: start; }
+.msg.wait { color: var(--muted); }
+.msg p { margin: 0 0 var(--space-6); }
+.sources { list-style: none; padding: var(--space-8) 0 0; margin: var(--space-8) 0 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); color: var(--muted); }
+.composer { display: flex; gap: var(--space-10); align-items: flex-end; }
+.composer textarea { flex: 1; font: inherit; padding: var(--space-10) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); color: var(--text); resize: vertical; }
+.choices { display: grid; gap: var(--space-8); margin: var(--space-10) 0; }
+label.choice { padding: var(--space-10) var(--space-14); border: 1px solid var(--line); border-radius: var(--radius-md); display: block; cursor: pointer; }
+label.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+ol.gensteps { list-style: none; padding: 0; display: grid; gap: var(--space-4); }
+ol.gensteps li::before { content: "○ "; }
+ol.gensteps li.now::before { content: "● "; color: var(--accent); }
+ol.gensteps li.done::before { content: "✓ "; color: var(--good); }
+section.gen .row { margin: var(--space-10) 0; }
+li.course { display: flex; justify-content: space-between; gap: var(--space-12); align-items: center; padding: var(--space-8) 0; border-bottom: 1px solid var(--line); }
+ul.weak { list-style: none; padding: 0; display: grid; gap: var(--space-10); margin: 0; } ul.weak li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); padding: var(--space-14) var(--space-18); } .hint-card { margin-top: var(--space-16); }
+.preview { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-10) var(--space-12); margin-top: var(--space-8); max-height: 260px; overflow: auto; font-size: var(--fs-sm); } td button.link { color: var(--text); font: inherit; text-decoration: underline dotted; cursor: pointer; text-align: left; }
+.clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.clock.late { color: var(--bad); }
+li.right { color: var(--good); font-weight: 600; } li.wrong { color: var(--bad); }
+.total h2 { margin: 0 0 var(--space-6); }
+.result-q { margin-top: var(--space-14); }
+.setup { margin-top: var(--space-18); border-top: 1px solid var(--line); padding-top: var(--space-4); } .setup h3 { margin: var(--space-12) 0 var(--space-6); font-size: var(--fs-md); }
+ul.cardlist { list-style: none; padding: 0; display: grid; gap: var(--space-10); } ul.cardlist li { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-12) var(--space-14); } ul.cardlist li.flagged { border-color: var(--bad); }
+.itemsbox { grid-column: 1 / -1; max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-6) var(--space-12); } .itemsbox label.check { margin-top: var(--space-6); }
+ul.newcards li { display: grid; gap: var(--space-4); } .result-view > * + * { margin-top: var(--space-8); }
+.provgrid { display: grid; gap: var(--space-12); grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin: var(--space-12) 0; }
+.prov { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-14); display: grid; gap: var(--space-8); align-content: start; background: var(--panel); }
+.prov.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; } .prov h3 { margin: 0; font-size: var(--fs-md); } .prov ul { margin: 0; padding-left: var(--space-18); font-size: .86rem; color: var(--muted); } .prov .row { margin-top: var(--space-4); }
+table.usage { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); } table.usage th, table.usage td { text-align: left; padding: var(--space-6) var(--space-8); border-bottom: 1px solid var(--line); } table.usage td.n { text-align: right; font-variant-numeric: tabular-nums; }
+table.usage input { width: 6em; font: inherit; padding: var(--space-4) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--bg); color: var(--text); }

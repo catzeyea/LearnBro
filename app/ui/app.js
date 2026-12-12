@@ -2,16 +2,17 @@
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
+import { icon } from "./icons.js";
 
 const PAGES = [
-  { id: "heute", icon: "🏠", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
-  { id: "lernen", icon: "🧠", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
-  { id: "material", icon: "📥", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
-  { id: "lernzettel", icon: "📝", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
-  { id: "pruefung", icon: "🎯", label: "Prüfung üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
-  { id: "fragen", icon: "💬", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
-  { id: "hilfe", icon: "❓", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
-  { id: "einstellungen", icon: "⚙️", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
+  { id: "heute", icon: "home", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
+  { id: "lernen", icon: "cards", label: "Lernen", desc: "Karten wiederholen und neue Karten erzeugen" },
+  { id: "material", icon: "inbox", label: "Material", desc: "Dateien und Moodle-Kurse hinzufügen, prüfen was gelesen wurde" },
+  { id: "lernzettel", icon: "note", label: "Lernzettel", desc: "Zusammenfassungen deines Materials ansehen und erzeugen" },
+  { id: "pruefung", icon: "target", label: "Prüfung üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
+  { id: "fragen", icon: "chat", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
+  { id: "hilfe", icon: "help", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
+  { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
 const view = document.getElementById("view");
@@ -33,12 +34,12 @@ const nav = {
   refreshAi() { return renderChip(document.getElementById("aichip"), nav); },
 };
 
-const currentId = () => (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id;
+const currentId = () => (location.hash === "#styleguide" ? "styleguide" : (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id);
 
 function buildMenu() {
   document.getElementById("navlist").replaceChildren(...PAGES.map((p) =>
     h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, title: p.desc },
-      h("span", { class: "ico", "aria-hidden": "true" }, p.icon), p.label,
+      h("span", { class: "ico", "aria-hidden": "true" }, icon(p.icon)), p.label,
       h("span", { class: "badge", hidden: true }, "0")))));
 }
 
@@ -58,7 +59,7 @@ async function show() {
       return;
     }
     // Datei fehlt (Bereich noch nicht gebaut) oder lässt sich nicht laden.
-    view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id).label),
+    view.replaceChildren(h("h1", {}, PAGES.find((p) => p.id === id)?.label ?? "Seite"),
       h("p", { class: "lead" }, "Dieser Bereich kommt in einer der nächsten Versionen."));
     return;
   }
