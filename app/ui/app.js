@@ -1,5 +1,5 @@
 // Rahmen: Menü, Seitenwechsel, Fehleranzeige. Die Inhalte stehen in views/*.js.
-import { call } from "./api.js";
+import { call, tzOffsetSecs } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
 import { enhanceAll } from "./components/select.js";
@@ -34,6 +34,12 @@ const nav = {
   get arg() { return arg; },
   /** KI-Anzeige im Menü neu laden (nach Änderungen in den Einstellungen). */
   refreshAi() { return renderChip(document.getElementById("aichip"), nav); },
+  /** Zähler „Heute gelernt“ im Menü. */
+  async refreshToday() {
+    const el = document.getElementById("today");
+    try { const home = await call("home", { tzOffsetSecs: tzOffsetSecs() }); el.textContent = `Heute gelernt: ${home.today}`; }
+    catch { el.textContent = ""; }
+  },
 };
 
 const currentId = () => (PAGES.find((p) => `#${p.id}` === location.hash) ?? PAGES[0]).id;
@@ -75,6 +81,7 @@ async function show() {
   }
   view.focus({ preventScroll: true });
   nav.refreshAi();
+  nav.refreshToday();
 }
 
 const THEMES = [["auto", "Darstellung: automatisch"], ["light", "Darstellung: hell"], ["dark", "Darstellung: dunkel"]];
