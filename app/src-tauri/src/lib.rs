@@ -1214,6 +1214,101 @@ fn exam_solution(question_id: String, answer: String) -> CmdResult<SolutionDto> 
     })
 }
 
+#[derive(serde::Deserialize)]
+struct GivenAnswerDto {
+    question_id: String,
+    answer: String,
+    points: f64,
+}
+
+#[derive(Serialize)]
+struct SavedResultDto {
+    attempt_id: String,
+    got: f64,
+    total: f64,
+    percent: f64,
+    grade: u8,
+}
+
+/// Ergebnis eines Durchlaufs speichern (Verlauf, Schwachstellen).
+#[tauri::command]
+fn exam_save_result(
+    exam_id: String,
+    duration_secs: i64,
+    timed_out: bool,
+    answers: Vec<GivenAnswerDto>,
+) -> CmdResult<SavedResultDto> {
+    let (mut db, _) = open_db()?;
+    let given: Vec<examgen::session::GivenAnswer> = answers
+        .into_iter()
+        .map(|a| examgen::session::GivenAnswer {
+            question_id: a.question_id,
+            answer: a.answer,
+            points: a.points,
+        })
+        .collect();
+    let r = examgen::session::save_result(&mut db, &exam_id, duration_secs, timed_out, &given)
+        .map_err(|e| e.to_string())?;
+    Ok(SavedResultDto {
+        attempt_id: r.attempt_id,
+        got: r.got,
+        total: r.total,
+        percent: r.percent,
+        grade: r.grade,
+    })
+}
+
+#[derive(Serialize)]
+struct AttemptDto {
+    id: String,
+    exam_id: String,
+    exam_title: String,
+    finished_at: i64,
+    duration_secs: i64,
+    timed_out: bool,
+    got: f64,
+    total: f64,
+    grade: i64,
+}
+
+/// Verlauf gespeicherter Durchläufe eines Fachs, neueste zuerst.
+#[tauri::command]
+fn exam_history(subject_id: String) -> CmdResult<Vec<AttemptDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .list_attempts(&subject_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|a| AttemptDto {
+            id: a.id,
+            exam_id: a.exam_id,
+            exam_title: a.exam_title,
+            finished_at: a.finished_at,
+            duration_secs: a.duration_secs,
+            timed_out: a.timed_out,
+            got: a.got,
+            total: a.total,
+            grade: a.grade,
+        })
+        .collect())
+}
+
+/// Aus falsch beantworteten Aufgaben Karten machen; gibt die Zahl neuer Karten zurück.
+#[tauri::command]
+fn exam_to_cards(question_ids: Vec<String>) -> CmdResult<usize> {
+    let (mut db, _) = open_db()?;
+    examgen::session::cards_from_questions(&mut db, &question_ids).map_err(|e| e.to_string())
+}
+
+/// Aufgabe als fehlerhaft melden (wie bei Karten).
+#[tauri::command]
+fn exam_flag(question_id: String, reason: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.flag(learnbro_core::db::FlagKind::Question, &question_id, &reason)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[derive(Serialize)]
 struct GradeDto {
     percent: f64,
@@ -1586,6 +1681,10 @@ pub fn run() {
             exam_load,
             exam_solution,
             exam_grade,
+            exam_save_result,
+            exam_history,
+            exam_to_cards,
+            exam_flag,
             ollama_info,
             ollama_apply,
             ollama_pull,

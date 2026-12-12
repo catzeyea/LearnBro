@@ -100,6 +100,120 @@ pub fn solution(db: &Db, question_id: &str, answer: &str) -> Result<SolutionView
     })
 }
 
+/// Eine bewertete Antwort aus der Oberfläche.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GivenAnswer {
+    pub question_id: String,
+    pub answer: String,
+    pub points: f64,
+}
+
+/// Gespeichertes Ergebnis eines Durchlaufs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedResult {
+    pub attempt_id: String,
+    pub got: f64,
+    pub total: f64,
+    pub percent: f64,
+    pub grade: u8,
+}
+
+/// Speichert das Ergebnis eines Durchlaufs (Punkte je Aufgabe, Zeit, Note).
+/// Die Höchstpunkte kommen aus der Datenbank, nicht aus der Oberfläche.
+pub fn save_result(
+    db: &mut Db,
+    exam_id: &str,
+    duration_secs: i64,
+    timed_out: bool,
+    given: &[GivenAnswer],
+) -> Result<SavedResult> {
+    let exam = db
+        .get_exam(exam_id)?
+        .ok_or_else(|| Error::NotFound("Prüfung".into()))?;
+    let subject_id = exam
+        .subject_ids
+        .first()
+        .cloned()
+        .ok_or_else(|| Error::InvalidInput("Prüfung ohne Fach".into()))?;
+    let mut records = Vec::new();
+    for g in given {
+        if !exam.question_ids.contains(&g.question_id) {
+            return Err(Error::InvalidInput(
+                "Aufgabe gehört nicht zu dieser Prüfung".into(),
+            ));
+        }
+        let q = db
+            .get_question(&g.question_id)?
+            .ok_or_else(|| Error::NotFound("Aufgabe".into()))?;
+        records.push(crate::db::AnswerRecord {
+            question_id: g.question_id.clone(),
+            answer: g.answer.clone(),
+            points: g.points,
+            max_points: q.points.unwrap_or(0.0),
+        });
+    }
+    let got: f64 = records
+        .iter()
+        .map(|r| r.points.clamp(0.0, r.max_points))
+        .sum();
+    let total: f64 = records.iter().map(|r| r.max_points).sum();
+    let (percent, grade) = result(got, total);
+    let attempt_id = db.save_attempt(
+        exam_id,
+        &subject_id,
+        duration_secs,
+        timed_out,
+        i64::from(grade),
+        &records,
+    )?;
+    Ok(SavedResult {
+        attempt_id,
+        got,
+        total,
+        percent,
+        grade,
+    })
+}
+
+/// Macht aus Aufgaben Karten (Frage = Aufgabentext, Antwort = Musterlösung) mit den
+/// Quellen der Aufgabe. Aufgaben ohne Quelle werden übersprungen (Quellenpflicht).
+/// Gibt die Zahl neuer Karten zurück.
+pub fn cards_from_questions(db: &mut Db, question_ids: &[String]) -> Result<usize> {
+    let mut n = 0;
+    for id in question_ids {
+        let q = db
+            .get_question(id)?
+            .ok_or_else(|| Error::NotFound("Aufgabe".into()))?;
+        if q.source_chunk_ids.is_empty() {
+            continue;
+        }
+        let back = if q.question_type == QuestionType::MultipleChoice {
+            let right: Vec<String> = q
+                .choices
+                .iter()
+                .filter(|c| c.correct)
+                .map(|c| c.text.clone())
+                .collect();
+            if right.is_empty() {
+                q.solution.clone()
+            } else {
+                format!("{}\n\n{}", right.join("; "), q.solution)
+            }
+        } else {
+            q.solution.clone()
+        };
+        db.insert_card(&crate::model::Card {
+            id: crate::ids::new_id("card"),
+            subject_id: q.subject_id.clone(),
+            front: q.prompt.clone(),
+            back,
+            source_chunk_ids: q.source_chunk_ids.clone(),
+        })?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// Ergebnis in Prozent und Note (üblicher IHK-Schlüssel, eine Annahme).
 pub fn result(got: f64, total: f64) -> (f64, u8) {
     let percent = if total > 0.0 {
@@ -220,5 +334,53 @@ mod tests {
         assert_eq!(result(46.0, 50.0), (92.0, 1));
         assert_eq!(result(0.0, 0.0), (0.0, 6));
         assert_eq!(result(25.0, 50.0).1, 4);
+    }
+
+    #[test]
+    fn saved_result_has_history_feeds_weakness_and_makes_cards() {
+        let (mut db, exam_id, mc_id) = setup();
+        let v = load(&db, &exam_id).unwrap();
+        let free_id = v.tasks.iter().find(|t| t.id != mc_id).unwrap().id.clone();
+        let given = vec![
+            GivenAnswer {
+                question_id: mc_id.clone(),
+                answer: "a".into(),
+                points: 0.0,
+            },
+            GivenAnswer {
+                question_id: free_id.clone(),
+                answer: "x".into(),
+                points: 99.0,
+            },
+        ];
+        let saved = save_result(&mut db, &exam_id, 600, false, &given).unwrap();
+        // Punkte werden auf die Höchstpunkte der Aufgabe begrenzt (4 + 4 = 8).
+        assert_eq!((saved.got, saved.total), (4.0, 8.0));
+        assert_eq!(saved.grade, 4);
+        let subject = db.get_exam(&exam_id).unwrap().unwrap().subject_ids[0].clone();
+        let hist = db.list_attempts(&subject).unwrap();
+        assert_eq!(hist.len(), 1);
+        assert_eq!(hist[0].exam_title, "Übung");
+        assert!(!hist[0].timed_out);
+        // Fremde Aufgabe wird abgelehnt.
+        let bad = vec![GivenAnswer {
+            question_id: "q_x".into(),
+            answer: String::new(),
+            points: 0.0,
+        }];
+        assert!(save_result(&mut db, &exam_id, 1, false, &bad).is_err());
+        // Die verfehlte Aufgabe zählt in den Schwachstellen mit (1 Antwort, 1 verfehlt).
+        let stats = db.review_stats_by_item(&subject).unwrap();
+        assert_eq!(stats.len(), 1);
+        assert_eq!(
+            (stats[0].reviews, stats[0].failures, stats[0].cards),
+            (2, 1, 0)
+        );
+        // Aus der falschen Aufgabe wird eine Karte mit Quelle.
+        assert_eq!(cards_from_questions(&mut db, &[mc_id]).unwrap(), 1);
+        let cards = db.list_cards(&subject).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].back.starts_with("B"));
+        assert_eq!(cards[0].source_chunk_ids.len(), 1);
     }
 }

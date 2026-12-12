@@ -7,8 +7,9 @@
 //! Aussage, damit ein einzelner Fehlversuch nichts auslöst. Sortiert wird nach
 //! Fehlerquote, dann nach Zahl der Fehler.
 //!
-//! Prüfungsergebnisse (`learnbro exam run`) werden noch nicht gespeichert und
-//! fließen deshalb noch nicht ein.
+//! Gespeicherte Prüfungsergebnisse (#132) fließen ein: Eine Antwort mit weniger
+//! als der Hälfte der Punkte zählt wie eine verfehlte Karte, zugeordnet über die
+//! Quellen der Aufgabe.
 
 use crate::db::{Db, ItemReviews};
 use crate::error::Result;
