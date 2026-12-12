@@ -2,6 +2,7 @@
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { renderChip } from "./ai-info.js";
+import { openPalette } from "./palette.js";
 
 const PAGES = [
   { id: "heute", icon: "🏠", label: "Heute", desc: "Dein nächster Schritt und was heute fällig ist" },
@@ -71,7 +72,31 @@ async function show() {
   nav.refreshAi();
 }
 
+const THEMES = [["auto", "Darstellung: automatisch"], ["light", "Darstellung: hell"], ["dark", "Darstellung: dunkel"]];
+function applyTheme(t) {
+  if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme");
+  const btn = document.getElementById("themebtn");
+  if (btn) btn.textContent = THEMES.find((x) => x[0] === (t ?? "auto"))?.[1] ?? THEMES[0][1];
+}
+
+function initChrome() {
+  let theme = localStorage.getItem("learnbro.theme") ?? "auto";
+  applyTheme(theme);
+  document.getElementById("themebtn").addEventListener("click", () => {
+    theme = THEMES[(THEMES.findIndex((x) => x[0] === theme) + 1) % THEMES.length][0];
+    localStorage.setItem("learnbro.theme", theme); applyTheme(theme);
+  });
+  const navEl = document.getElementById("nav"), toggle = document.getElementById("navtoggle");
+  toggle.addEventListener("click", () => { const open = navEl.classList.toggle("open"); toggle.setAttribute("aria-expanded", String(open)); });
+  // Auf schmalen Fenstern nach einer Auswahl wieder einklappen.
+  navEl.addEventListener("click", (e) => { if (e.target.closest("a") && navEl.classList.contains("open")) { navEl.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); } });
+  addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(nav); }
+  });
+}
+
 async function init() {
+  initChrome();
   buildMenu();
   addEventListener("hashchange", () => {
     if (!keepArg) arg = null;

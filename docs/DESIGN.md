@@ -201,3 +201,9 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+## Bedienung: Responsive, Hell/Dunkel, Tastatur (#136)
+- Dunkel folgt der Systemeinstellung; der Schalter im Menü wechselt Auto → Hell → Dunkel (`localStorage` `learnbro.theme`, Attribut `data-theme` an `<html>`).
+- Unter 760 px klappt das Menü ein (Schalter „Menü“); Tabellen scrollen intern, die Seite nie waagerecht.
+- Befehlspalette mit Strg/Cmd+K (`app/ui/palette.js`): Seiten, Aktionen und „Lernen/Lernzettel: <Fach>“.
+- `ui-tests/bedienung.mjs` prüft Kontrast (WCAG AA, aus `style.css` gelesen), Screenshots aller Hauptseiten (hell/dunkel, 1000/360 px, ohne Überlauf), Skip-Link, Fokus und Palette.
