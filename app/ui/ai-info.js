@@ -41,14 +41,25 @@ export function aiLine(purpose, nav) {
   return { el, refresh };
 }
 
-/** Dauerhafte Anzeige im Menü: Standard-KI, Klick öffnet die Einstellungen. */
+/** Dauerhafte Anzeige im Menü: Standard-KI. Klick öffnet den Schnellumschalter (Lokal / Claude / …). */
 export async function renderChip(box, nav) {
   let st;
   try { st = await call("ai_status"); } catch { box.replaceChildren(); return; }
   const active = st.providers.find((p) => p.active);
   const label = st.ready ? st.model : `${active?.label ?? "KI"}: nicht bereit`;
-  box.replaceChildren(h("a", { href: "#einstellungen", class: `aichip ${st.ready ? (st.local ? "local" : "cloud") : "off"}`,
-    title: st.ready ? (st.local ? "Alles bleibt auf deinem Rechner. Klick: KI-Einstellungen." : "Cloud-KI: Textausschnitte gehen an den Anbieter. Klick: KI-Einstellungen.") : "Die KI ist noch nicht eingerichtet. Klick: KI-Einstellungen." },
+  const open = box.querySelector(".aipop") && !box.querySelector(".aipop").hidden;
+  const pop = h("div", { class: "aipop card", id: "aipop", role: "dialog", "aria-label": "Standard-KI wählen", hidden: !open },
+    h("p", { class: "hint" }, "Standard-KI:"),
+    ...st.providers.map((p) => h("button", { type: "button", class: p.active ? "primary" : "", "aria-pressed": String(p.active), disabled: !p.ready && !p.active, "data-provider": p.id,
+      title: p.ready ? "" : "Noch nicht eingerichtet", onclick: async () => {
+        try { await call("ai_set_provider", { id: p.id }); toast(`Standard-KI: ${p.label}`); await renderChip(box, nav); nav.refreshAi?.(); } catch (e) { toast(String(e)); }
+      } }, p.label, !p.ready && " (nicht eingerichtet)")),
+    h("a", { href: "#einstellungen", onclick: () => { pop.hidden = true; } }, "Alle KI-Einstellungen"));
+  const btn = h("button", { type: "button", class: `aichip ${st.ready ? (st.local ? "local" : "cloud") : "off"}`, "aria-haspopup": "dialog", "aria-expanded": String(!!open), "aria-controls": "aipop",
+    title: st.ready ? (st.local ? "Alles bleibt auf deinem Rechner. Klick: Standard-KI wechseln." : "Cloud-KI: Textausschnitte gehen an den Anbieter. Klick: Standard-KI wechseln.") : "Die KI ist noch nicht eingerichtet. Klick: Standard-KI wählen.",
+    onclick: () => { pop.hidden = !pop.hidden; btn.setAttribute("aria-expanded", String(!pop.hidden)); if (!pop.hidden) pop.querySelector("button:not([disabled])")?.focus(); } },
     h("span", { class: "chip-label" }, "KI"), h("span", { class: "chip-model" }, label),
-    h("span", { class: "chip-where" }, st.ready ? (st.local ? "lokal" : "Cloud") : "einrichten")));
+    h("span", { class: "chip-where" }, st.ready ? (st.local ? "lokal" : "Cloud") : "einrichten"));
+  pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); btn.focus(); } });
+  box.replaceChildren(btn, pop);
 }
