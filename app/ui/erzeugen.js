@@ -2,7 +2,7 @@
 import { call } from "./api.js";
 import { h } from "./dom.js";
 import { listen, progress } from "./progress.js";
-import { aiLine } from "./ai-info.js";
+import { kiWahl } from "./ki-wahl.js";
 import { estimateBox, rememberDuration } from "./estimate.js";
 import { resultView } from "./ergebnis.js";
 import { errorBox } from "./errors.js";
@@ -49,14 +49,14 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
   const cardType = h("select", { id: "gen-type" }, CARD_TYPES.map(([v, l]) => h("option", { value: v, selected: v === (mem.cardType ?? "mixed") }, l)));
   const style = h("select", { id: "gen-style" }, options(STYLES, "standard"));
   const length = h("select", { id: "gen-length" }, options(LENGTHS, "normal"));
-  const override = h("select", { id: "gen-ai" }, h("option", { value: "" }, "Standard (wie in den Einstellungen)"));
+  const wahl = kiWahl({ purpose: cards ? "task" : "sheet", nav });
+  const override = { get value() { return wahl.value ?? ""; }, addEventListener: (_, f) => wahl.onChange(f) };
   const itemField = field("Material", item);
   const topicField = field("Thema", topic, "Sucht die passendsten Textstücke zum Thema.");
   const diffHelp = h("span", { class: "hint" });
   const typeHelp = h("span", { class: "hint" });
   const out = h("div", { "aria-live": "polite" });
   const purpose = cards ? "task" : "sheet";
-  const ai = aiLine(purpose, nav);
   let aiName = "";
   let blocked = null;
   const go = h("button", { class: "primary" }, cards ? "Karten erzeugen" : "Lernzettel erzeugen");
@@ -74,7 +74,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
     };
   };
   const est = estimateBox(purpose, selection, (reason) => { blocked = reason; go.disabled = !!reason; go.title = reason ?? ""; });
-  const refreshAi = async () => { const r = await ai.refresh(subj.value, override.value || null); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
+  const refreshAi = async () => { const r = await wahl.refresh(subj.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
   const refreshAll = () => { est.refresh(); refreshAi(); };
 
   const helpTexts = () => {
@@ -100,7 +100,6 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
   let typing; topic.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => est.refresh(), 400); });
   subj.addEventListener("change", () => { loadItems(); refreshAi(); });
   difficulty.addEventListener("change", helpTexts); cardType.addEventListener("change", helpTexts);
-  call("ai_status").then((st) => override.append(...st.providers.map((p) => h("option", { value: p.id }, p.label)))).catch(() => {});
   helpTexts(); loadItems(); sync(); refreshAi();
 
   go.addEventListener("click", async () => {
@@ -145,7 +144,5 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
         field(`Anzahl Karten (1–${MAX_CARDS})`, count, "Weniger, wenn das Material nicht mehr hergibt."),
         field("Schwierigkeit", difficulty, diffHelp), field("Kartentyp", cardType, typeHelp)],
       !cards && [field("Format", style), field("Länge", length)]),
-    h("details", { class: "more" }, h("summary", {}, "Erweitert: andere KI nur für diesen Lauf"),
-      h("div", { class: "form" }, field("KI für diesen Lauf", override, "Ändert nichts an deinen Einstellungen. Cloud-KI braucht die Freigabe des Fachs."))),
-    ai.el, est.el, h("div", { class: "row" }, go), out);
+    wahl.el, est.el, h("div", { class: "row" }, go), out);
 }
