@@ -21,7 +21,16 @@ export async function render(root, nav) {
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
   fixSubject(nav, select);
   const list = h("div", {});
-  root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), list);
+  const history = h("div", { id: "history" });
+  root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), list, history);
+  const loadHistory = async () => {
+    let rows = [];
+    try { rows = await call("exam_history", { subjectId: select.value }); } catch { rows = []; }
+    history.replaceChildren(rows.length > 0 && h("section", { class: "card" }, h("h2", {}, "Bisherige Versuche"),
+      h("table", {}, h("thead", {}, h("tr", {}, ["Datum", "Prüfung", "Punkte", "Note", "Zeit"].map((t) => h("th", { scope: "col" }, t)))),
+        h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, new Date(r.finished_at * 1000).toLocaleDateString("de-DE")), h("td", {}, r.exam_title),
+          h("td", { class: "num" }, `${r.got} / ${r.total}`), h("td", {}, String(r.grade)), h("td", {}, `${Math.round(r.duration_secs / 60)} min${r.timed_out ? " (Zeit abgelaufen)" : ""}`)))))));
+  };
   const load = async () => {
     let exams;
     try { exams = await call("exam_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(err(e)); return; }
@@ -34,22 +43,38 @@ export async function render(root, nav) {
       h("li", {}, h("button", { class: "card pick", onclick: () => start(e.id) },
         h("b", {}, e.title), h("span", { class: "hint" }, plural(e.questions, "Aufgabe", "Aufgaben"), e.stale && " · Material hat sich geändert"))))));
   };
-  select.addEventListener("change", load);
-  load();
+  select.addEventListener("change", () => { load(); loadHistory(); });
+  load(); loadHistory();
 
   async function start(examId) {
     let exam;
     try { exam = await call("exam_load", { examId }); } catch (e) { list.replaceChildren(err(e)); return; }
     const answers = exam.tasks.map(() => "");
-    let i = 0;
+    const marked = new Set();
+    let i = 0, paused = false, pausedAt = 0, warned = 0;
     let deadline = exam.time_limit_minutes ? Date.now() + exam.time_limit_minutes * 60000 : null;
     const began = Date.now();
     const clock = h("span", { class: "clock", role: "timer" });
+    const warn = h("p", { class: "hint warn", role: "alert", id: "timewarn" });
+    const togglePause = () => {
+      if (!exam.time_limit_minutes) { paused = !paused; question(); return; }
+      if (!paused) { paused = true; pausedAt = Date.now(); } else { deadline += Date.now() - pausedAt; paused = false; }
+      question();
+    };
+    const cancelAsk = () => {
+      const bar = root.querySelector("#cancelbar");
+      bar.replaceChildren(h("span", {}, "Prüfung wirklich abbrechen? Deine Antworten gehen verloren."),
+        h("button", { class: "primary", id: "cancel-yes", onclick: () => { stopTimer(); render(root, nav); } }, "Ja, abbrechen"),
+        h("button", { id: "cancel-no", onclick: () => bar.replaceChildren() }, "Weiter üben"));
+      bar.querySelector("#cancel-no").focus();
+    };
     const tick = () => {
-      if (!deadline) return;
+      if (!deadline || paused) return;
       const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
       clock.textContent = `Noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} min`;
       clock.classList.toggle("late", left < 300);
+      const level = left <= 60 ? 2 : left <= 300 ? 1 : 0;
+      if (level > warned && left > 0) { warned = level; warn.textContent = level === 2 ? "Noch eine Minute." : "Noch fünf Minuten."; }
       if (left === 0) { stopTimer(); finish(true); }
     };
 
@@ -57,7 +82,7 @@ export async function render(root, nav) {
       root.replaceChildren(h("h1", {}, exam.title),
         h("div", { class: "card" },
           h("p", {}, `${plural(exam.tasks.length, "Aufgabe", "Aufgaben")}, ${exam.total_points} Punkte, Zeit: ${exam.time_limit_minutes ? exam.time_limit_minutes + " Minuten" : "unbegrenzt"}.`),
-          h("p", { class: "hint" }, "Bei Multiple Choice klickst du die Antwort an, sonst schreibst du in das Feld. Leer lassen geht. Nach Ablauf der Zeit endet die Prüfung. Das Ergebnis wird nicht gespeichert."),
+          h("p", { class: "hint" }, "Bei Multiple Choice klickst du die Antwort an, sonst schreibst du in das Feld. Leer lassen geht. Nach Ablauf der Zeit endet die Prüfung. Du kannst die Prüfung pausieren oder abbrechen. Das Ergebnis speicherst du am Ende, es erscheint im Verlauf und fließt in die Schwachstellen ein."),
           h("div", { class: "row end" }, h("button", { onclick: () => render(root, nav) }, "Zurück zur Liste"), h("button", { class: "primary big", onclick: begin }, "Prüfung starten"))));
     };
     const begin = () => { deadline = exam.time_limit_minutes ? Date.now() + exam.time_limit_minutes * 60000 : null; timer = setInterval(tick, 1000); question(); tick(); };
@@ -74,18 +99,20 @@ export async function render(root, nav) {
         field.value = answers[i];
         field.addEventListener("input", () => { answers[i] = field.value; });
       }
-      const cancelBar = h("div", { class: "row", id: "cancelbar", role: "alert" });
-      const cancel = () => {
-        cancelBar.replaceChildren(h("span", {}, "Prüfung wirklich abbrechen? Deine Antworten gehen verloren."),
-          h("button", { class: "primary", id: "cancel-yes", onclick: () => { stopTimer(); render(root, nav); } }, "Ja, abbrechen"),
-          h("button", { id: "cancel-no", onclick: () => cancelBar.replaceChildren() }, "Weiter üben"));
-        cancelBar.querySelector("#cancel-no").focus();
-      };
-      root.replaceChildren(h("div", { class: "row" }, h("h1", {}, exam.title), clock, h("button", { class: "link", id: "cancel", onclick: cancel }, "Abbrechen")), cancelBar,
-        h("progress", { max: exam.tasks.length, value: i, "aria-label": "Fortschritt" }),
+      const overview = h("nav", { class: "taskmap", "aria-label": "Aufgabenübersicht" }, exam.tasks.map((_, k) =>
+        h("button", { type: "button", class: `${k === i ? "primary" : ""}${marked.has(k) ? " marked" : ""}`, "aria-current": k === i ? "step" : null,
+          "aria-label": `Aufgabe ${k + 1}${answers[k] ? ", beantwortet" : ", offen"}${marked.has(k) ? ", markiert" : ""}`, onclick: () => { i = k; question(); } },
+          `${k + 1}${marked.has(k) ? "⚑" : answers[k] ? "✓" : ""}`)));
+      root.replaceChildren(h("div", { class: "row" }, h("h1", {}, exam.title), clock,
+          h("button", { id: "pause", onclick: togglePause }, paused ? "Weiter" : "Pause"),
+          h("button", { class: "link", id: "cancel", onclick: cancelAsk }, "Abbrechen")),
+        h("div", { id: "cancelbar", class: "row", role: "alert" }), warn,
+        h("progress", { max: exam.tasks.length, value: i, "aria-label": "Fortschritt" }), overview,
+        paused ? h("section", { class: "card empty", id: "pausecard" }, h("h2", {}, "Pause"), h("p", {}, exam.time_limit_minutes ? "Die Zeit steht. Die Aufgaben sind verborgen." : "Kein Zeitlimit, nimm dir Zeit."), h("button", { class: "primary", onclick: togglePause }, "Weitermachen")) :
         h("section", { class: "card" },
           h("p", { class: "hint" }, `Aufgabe ${i + 1} von ${exam.tasks.length} · ${t.points} Punkte`),
-          h("p", { class: "text" }, t.prompt), field),
+          h("p", { class: "text" }, t.prompt), field,
+          h("label", { class: "check" }, h("input", { type: "checkbox", id: "mark", checked: marked.has(i), onchange: (e) => { e.target.checked ? marked.add(i) : marked.delete(i); question(); } }), " Zum Wiederkommen markieren")),
         h("div", { class: "row end" },
           i > 0 && h("button", { onclick: () => { i--; question(); tick(); } }, "Zurück"),
           i < exam.tasks.length - 1
@@ -111,6 +138,31 @@ export async function render(root, nav) {
           open > 0 && h("p", { class: "hint" }, `${plural(open, "Aufgabe", "Aufgaben")} noch ohne eigene Bewertung. Bewerte dich ehrlich: Das hilft nur dir.`),
           h("p", { class: "hint" }, `Zeit: ${used} min${timeUp ? " (Zeit abgelaufen)" : ""}. Üblicher IHK-Notenschlüssel, einzelne Prüfungen können abweichen.`));
       };
+      const saveState = h("span", { class: "hint", id: "savestate", role: "status", "aria-live": "polite" }, "Noch nicht gespeichert.");
+      let saved = false;
+      const save = async () => {
+        if (saved) return;
+        try {
+          await call("exam_save_result", { examId, durationSecs: Math.round((Date.now() - began) / 1000), timedOut: !!timeUp,
+            answers: exam.tasks.map((t, k) => ({ question_id: t.id, answer: answers[k] ?? "", points: self[k] ?? 0 })) });
+          saved = true; saveState.textContent = "✓ Gespeichert. Der Versuch steht im Verlauf.";
+          root.querySelector("#save").disabled = true;
+        } catch (e) { saveState.textContent = friendly(e); }
+      };
+      const wrong = () => exam.tasks.filter((t, k) => (self[k] ?? 0) * 2 < solutions[k].max_points).map((t) => t.id);
+      const toCards = async () => {
+        const ids = wrong();
+        if (ids.length === 0) { saveState.textContent = "Keine falschen Aufgaben."; return; }
+        try { const n = await call("exam_to_cards", { questionIds: ids }); saveState.textContent = `${plural(n, "Karte", "Karten")} angelegt (Aufgaben ohne Quelle werden übersprungen).`; }
+        catch (e) { saveState.textContent = friendly(e); }
+      };
+      const flagButton = (qid) => {
+        const b = h("button", { class: "link", onclick: async () => {
+          try { await call("exam_flag", { questionId: qid, reason: "In der Prüfung als fehlerhaft gemeldet" }); b.textContent = "Gemeldet, wird nicht mehr abgefragt"; b.disabled = true; }
+          catch (e) { b.textContent = friendly(e); }
+        } }, "Diese Aufgabe ist fehlerhaft");
+        return b;
+      };
       root.replaceChildren(h("h1", {}, "Auswertung"), total,
         ...exam.tasks.map((t, k) => {
           const s = solutions[k];
@@ -129,9 +181,13 @@ export async function render(root, nav) {
               : h("p", {}, h("b", {}, "Deine Antwort: "), mine || "(keine)"),
             h("p", {}, h("b", {}, "Musterlösung: "), s.solution), s.note && h("p", { class: "hint" }, s.note),
             s.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", s.sources.join(" · ")),
-            s.auto_points !== null ? h("p", { class: "hint" }, `→ ${s.auto_points} von ${s.max_points} Punkten (automatisch)`) : rate);
+            s.auto_points !== null ? h("p", { class: "hint" }, `→ ${s.auto_points} von ${s.max_points} Punkten (automatisch)`) : rate,
+            h("div", { class: "row" }, flagButton(t.id)));
         }),
-        h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => render(root, nav) }, "Zurück zur Übersicht")));
+        h("div", { class: "row end", id: "endrow" }, saveState,
+          h("button", { id: "tocards", onclick: toCards }, "Falsche Aufgaben zu Karten machen"),
+          h("button", { class: "primary", id: "save", onclick: save }, "Ergebnis speichern"),
+          h("button", { onclick: () => render(root, nav) }, "Zur Übersicht")));
       await sum();
     };
     intro();

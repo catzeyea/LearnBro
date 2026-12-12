@@ -88,6 +88,7 @@
     exam_solution: (a) => (a.questionId === "q1"
       ? { solution: "OPC UA", note: null, sources: ["Skript.pdf, S. 3"], max_points: 4, auto_points: a.answer === "b" ? 4 : 0, correct_choice: 1 }
       : { solution: "Das Lastenheft nennt die Wünsche des Auftraggebers, das Pflichtenheft die Umsetzung.", note: null, sources: ["Skript.pdf, S. 7"], max_points: 4, auto_points: null, correct_choice: null }),
+    exam_save_result: (a) => { window.__SAVED = a; return { attempt_id: "att1", got: 4, total: 8, percent: 50, grade: 4 }; }, exam_history: () => (window.__SAVED ? [{ id: "att1", exam_id: "e1", exam_title: "Übung", finished_at: 1760000000, duration_secs: 600, timed_out: false, got: 4, total: 8, grade: 4 }] : []), exam_to_cards: () => 1, exam_flag: () => null,
     exam_grade: (a) => ({ percent: a.total ? (100 * a.got) / a.total : 0, grade: a.got / a.total >= 0.92 ? 1 : a.got / a.total >= 0.5 ? 4 : 5 }),
     ollama_info: () => ({ url: "http://127.0.0.1:11434", reachable: !window.__NO_OLLAMA, error: null, models: [{ name: "gpt-oss:20b", size_bytes: 13000000000, embedding: false }, { name: "qwen3:8b", size_bytes: 5200000000, embedding: false }],
       chat_model: null, embed_model: null, suggested_chat: "gpt-oss:20b", ram_gb: 32, vram_gb: 16, gpu: "Testkarte (synthetisch)", recommended: "gpt-oss:20b",
