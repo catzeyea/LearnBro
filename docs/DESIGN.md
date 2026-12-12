@@ -203,6 +203,15 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
 
 Lernsitzung (Issue #133): `study_answer` liefert den Zustand vor der Bewertung, `study_undo` nimmt die letzte Bewertung zurück (ReviewLog-Eintrag gelöscht, Zustand wiederhergestellt, `Db::undo_review`). `card_edit` korrigiert Vorder-/Rückseite (Quellen bleiben). Sitzungsziel 10/20/alle, Eingabe-Modus (Antwort tippen, Vergleich im Code), Tastaturhilfe (`?`), Zähler „Heute gelernt“ im Menü.
+
+Einheitliche Auswahlliste und Formularelemente (Issue #124): `app/ui/components/select.js` erweitert jedes `<select>` automatisch (`enhanceAll`, einmal in `app.js`). Das echte Element bleibt unsichtbar als Quelle der Wahrheit (gleiche API: `value`, `change`, `selectedOptions`), sichtbar sind Auslöser und Liste nach WAI-ARIA (Select-Only-Combobox: Pfeile, Tippen, Home/End, Esc, Fokus zurück). Optionen mit `data-sub` (Untertitel) und `data-icon`, Suche ab 8 Einträgen, `multiple` als Mehrfachauswahl, Liste klappt nach oben, wenn unten kein Platz ist. Eingabefelder, Zahlenfelder, Checkboxen, Radios und Schalter (`input[role=switch]`) teilen ein Styling in `style.css`.
+
+## Bedienung: Responsive, Hell/Dunkel, Tastatur (#136)
+- Dunkel folgt der Systemeinstellung; der Schalter im Menü wechselt Auto → Hell → Dunkel (`localStorage` `learnbro.theme`, Attribut `data-theme` an `<html>`).
+- Unter 760 px klappt das Menü ein (Schalter „Menü“); Tabellen scrollen intern, die Seite nie waagerecht.
+- Befehlspalette mit Strg/Cmd+K (`app/ui/palette.js`): Seiten, Aktionen und „Lernen/Lernzettel: <Fach>“.
+- `ui-tests/bedienung.mjs` prüft Kontrast (WCAG AA, aus `style.css` gelesen), Screenshots aller Hauptseiten (hell/dunkel, 1000/360 px, ohne Überlauf), Skip-Link, Fokus und Palette.
+
 Einstellungen neu gegliedert (Issue #134): Tabs KI, Konten, Lernen, Datenschutz, Verbrauch & Kosten, Über. KI-Einrichtung als Assistent (Auswahl, Neu prüfen, KI testen), Anbieterkarten mit Zustand (bereit, nicht eingerichtet, Fehler), Cloud-Erlaubnis als Tabelle mit Schaltern, Token-Balken je Anbieter und optionale Kosten-Warnschwelle (nur lokal im Browserspeicher), Markierung ungespeicherter Änderungen beim Tagesziel.
 
 KI-Wahl (Issue #126): `app/ui/ki-wahl.js` (Segment Standard | Lokal | Claude | Andere, Hinweis zu Datenschutz und Cloud-Erlaubnis über `aiLine`, „Als Standard für diese Aktion speichern“ über `ai_set_task`, letzte Wahl je Aktion im `localStorage`). Eingebaut im Fach-Chat (`chat_ask` hat jetzt `ai`, Core `assistant::ask_subject(…, ai)`), bei Karten und Lernzetteln (ersetzt „Erweitert: andere KI“). Der KI-Chip im Menü ist ein Schnellumschalter für die Standard-KI.
