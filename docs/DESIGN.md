@@ -201,3 +201,5 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Einstellungen neu gegliedert (Issue #134): Tabs KI, Konten, Lernen, Datenschutz, Verbrauch & Kosten, Über. KI-Einrichtung als Assistent (Auswahl, Neu prüfen, KI testen), Anbieterkarten mit Zustand (bereit, nicht eingerichtet, Fehler), Cloud-Erlaubnis als Tabelle mit Schaltern, Token-Balken je Anbieter und optionale Kosten-Warnschwelle (nur lokal im Browserspeicher), Markierung ungespeicherter Änderungen beim Tagesziel.
