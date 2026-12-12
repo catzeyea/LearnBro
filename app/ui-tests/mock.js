@@ -22,6 +22,8 @@
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
       { id: "c2", front: "Was beschreibt ein Lastenheft?", back: "Die Anforderungen des Auftraggebers.", sources: ["Skript.pdf, S. 7–8"] },
     ],
+    stats_overview: () => ({ days: Array.from({ length: 30 }, (_, i) => ({ day: 20800 + i, cards: i >= 23 ? [5, 0, 12, 8, 20, 3, 14][i - 23] : 0, secs: i >= 23 ? [300, 0, 900, 600, 1500, 200, 1000][i - 23] : 0 })), streak_days: window.__STREAK_ON === false ? 0 : 3, show_streak: window.__SHOWSTREAK !== false, due_now: 15, learned_cards: 22, total_cards: 50 }),
+    study_session_save: () => null, settings_get_streak: () => window.__SHOWSTREAK !== false, settings_set_streak: (a) => { window.__SHOWSTREAK = a.show; return a.show; },
     list_subjects: () => subjects.map((s) => ({ id: s.id, name: s.name })),
     pick_path: () => "/home/test/Berufsschule/LF7",
     import_preview: () => ({ importable: [{ title: "Folien Woche 1.pdf", size: 2500000 }, { title: "Mitschrift.txt", size: 4000 }],

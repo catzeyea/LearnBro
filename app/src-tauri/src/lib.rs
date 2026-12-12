@@ -49,6 +49,8 @@ struct HomeDto {
     daily_goal: u32,
     today: i64,
     streak_days: i64,
+    /// Lernserie anzeigen (Einstellung)
+    show_streak: bool,
     /// `import`, `make_cards`, `study` oder `done`
     next_action: &'static str,
     next_subject: Option<String>,
@@ -85,6 +87,7 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
         daily_goal,
         today: streak.today,
         streak_days: streak.streak_days,
+        show_streak: true,
         next_action: match sug.action {
             NextAction::Import => "import",
             NextAction::MakeCards => "make_cards",
@@ -103,10 +106,10 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
 #[tauri::command]
 fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
     let (db, dir) = open_db()?;
-    let goal = settings::AppSettings::load(&dir)
-        .map_err(|e| e.to_string())?
-        .daily_goal;
-    home_of(&db, now_secs(), tz_offset_secs, goal)
+    let cfg = settings::AppSettings::load(&dir).map_err(|e| e.to_string())?;
+    let mut h = home_of(&db, now_secs(), tz_offset_secs, cfg.daily_goal)?;
+    h.show_streak = cfg.show_streak;
+    Ok(h)
 }
 
 #[derive(Serialize)]
@@ -1444,6 +1447,83 @@ fn settings_set_goal(goal: u32) -> CmdResult<u32> {
 }
 
 #[derive(Serialize)]
+struct DayStatDto {
+    /// Tage seit 1970 in Ortszeit.
+    day: i64,
+    cards: i64,
+    secs: i64,
+}
+
+#[derive(Serialize)]
+struct StatsDto {
+    days: Vec<DayStatDto>,
+    streak_days: i64,
+    show_streak: bool,
+    due_now: i64,
+    learned_cards: i64,
+    total_cards: i64,
+}
+
+/// Lernstatistik der letzten 30 Tage (alles lokal).
+#[tauri::command]
+fn stats_overview(tz_offset_secs: i64) -> CmdResult<StatsDto> {
+    let (db, dir) = open_db()?;
+    let s = db
+        .learning_stats(now_secs(), tz_offset_secs)
+        .map_err(|e| e.to_string())?;
+    let show_streak = settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .show_streak;
+    Ok(StatsDto {
+        days: s
+            .days
+            .into_iter()
+            .map(|d| DayStatDto {
+                day: d.day,
+                cards: d.cards,
+                secs: d.secs,
+            })
+            .collect(),
+        streak_days: s.streak_days,
+        show_streak,
+        due_now: s.due_now,
+        learned_cards: s.learned_cards,
+        total_cards: s.total_cards,
+    })
+}
+
+/// Lernzeit einer Sitzung speichern (aktive Zeit, von der Oberfläche gemessen).
+#[tauri::command]
+fn study_session_save(
+    subject_id: Option<String>,
+    started_at: i64,
+    duration_secs: i64,
+    cards: i64,
+) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.record_study_session(subject_id.as_deref(), started_at, duration_secs, cards)
+        .map_err(|e| e.to_string())
+}
+
+/// Lernserie anzeigen?
+#[tauri::command]
+fn settings_get_streak() -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    Ok(settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .show_streak)
+}
+
+/// Lernserie ein- oder ausblenden.
+#[tauri::command]
+fn settings_set_streak(show: bool) -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    settings::set_show_streak(&dir, show)
+        .map(|s| s.show_streak)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
 struct BrowseCardDto {
     id: String,
     front: String,
@@ -1600,6 +1680,10 @@ pub fn run() {
             claude_forget,
             settings_get_goal,
             settings_set_goal,
+            stats_overview,
+            study_session_save,
+            settings_get_streak,
+            settings_set_streak,
             cards_list,
             cards_restore,
             cards_by_ids,

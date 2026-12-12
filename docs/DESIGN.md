@@ -201,3 +201,5 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 ## OCR und Android (Stand Dez. 2026)
 - OCR (#13): `parse/ocr.rs`, Trait `Ocr`, erste Umsetzung `TesseractCli` (externes Programm). Begründung in `docs/RECHERCHE-OCR.md`.
 - Android (#31–#33): Der Ordner `android/` liegt bewusst in diesem Repo (Entscheidung von Alek, 2026-12-11), nicht in einem eigenen Repo LearnBroAndroid. Stand: Gerüst; Import und Lernansicht sind noch nicht am echten Gerät geprüft.
+
+Lernstatistik (Issue #144): Migration 0010 `study_sessions` (Fach, Start, aktive Lernzeit, Karten; Dauer je Sitzung auf 4 h gekappt), `Db::record_study_session` und `Db::learning_stats` (30 Tage Karten und Lernzeit je Ortstag, Serie, fällige und gelernte Karten). Die Oberfläche misst die aktive Zeit (Pausen über zwei Minuten zählen nicht) und speichert sie am Ende bzw. beim Verlassen der Sitzung. Karte „Deine Woche“ auf „Heute“ mit Wochenbalken, Werten als Tabelle und dezenter Serie; die Serie lässt sich unter Einstellungen → Lernen ausblenden (`show_streak` in `app.json`). Alles bleibt lokal und steht nicht im Lernpaket.

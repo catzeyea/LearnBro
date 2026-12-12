@@ -87,6 +87,16 @@ async function session(root, nav, home, subjectId) {
     return;
   }
   let i = 0, shown = false, done = 0, again = 0;
+  // Aktive Lernzeit: Abstände zwischen Aktionen zählen höchstens zwei Minuten, Pausen nicht.
+  const startedAt = Math.floor(Date.now() / 1000);
+  let lastTick = Date.now(), active = 0, saved = false;
+  const tick = () => { const n = Date.now(); active += Math.min(n - lastTick, 120000); lastTick = n; };
+  const saveTime = async () => {
+    if (saved || done === 0) return;
+    saved = true; tick();
+    try { await call("study_session_save", { subjectId, startedAt, durationSecs: Math.round(active / 1000), cards: done }); } catch { /* Statistik ist optional */ }
+  };
+  addEventListener("hashchange", saveTime, { once: true });
 
   const draw = () => {
     stopKeys();
@@ -120,7 +130,7 @@ async function session(root, nav, home, subjectId) {
     try {
       await call("study_answer", { cardId: cards[i].id, button: n });
     } catch (e) { toast(friendly(e)); return; }
-    done++; if (n === 1) again++;
+    tick(); done++; if (n === 1) again++;
     i++; shown = false; draw();
   };
   const report = () => {
@@ -139,6 +149,7 @@ async function session(root, nav, home, subjectId) {
     input.focus();
   };
   const finish = async () => {
+    saveTime();
     root.append(h("div", { class: "card empty" },
       h("h2", {}, done === 0 ? "Keine Karte fällig" : "Geschafft! 🎉"),
       h("p", {}, done === 0 ? "Hier ist gerade nichts zu tun." : `${plural(done, "Karte", "Karten")} gelernt, davon ${again}× „Nochmal“. Die kommen bald wieder.`),

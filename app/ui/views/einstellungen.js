@@ -182,7 +182,7 @@ function privacyTab(st) {
 function lernenTab() {
   return h("section", { class: "card" }, h("h2", {}, "Lernen"),
     h("p", { class: "hint" }, "Ein kleines Ziel hilft, dranzubleiben. Kurz und regelmäßig schlägt lang und selten."),
-    goalRow(),
+    goalRow(), streakRow(),
     h("p", { class: "hint" }, "Wann eine Karte wiederkommt, bestimmt das Verfahren SM-2.", help("sm2", "Was ist SM-2?")));
 }
 
@@ -218,4 +218,14 @@ function goalRow() {
   };
   input.addEventListener("change", save);
   return h("div", { class: "row" }, h("label", { for: "goal" }, "Tagesziel in Karten (0 = keins): "), input, h("button", { onclick: save }, "Speichern"));
+}
+
+function streakRow() {
+  const box = h("input", { type: "checkbox", id: "show-streak", checked: true });
+  call("settings_get_streak").then((v) => { box.checked = v; }).catch(() => {});
+  box.addEventListener("change", async () => {
+    try { await call("settings_set_streak", { show: box.checked }); toast(box.checked ? "Lernserie wird angezeigt." : "Lernserie ist ausgeblendet."); }
+    catch (e) { box.checked = !box.checked; toast(friendly(e)); }
+  });
+  return h("label", { class: "check" }, box, " Lernserie (Tage in Folge) auf „Heute“ anzeigen. Wer keinen Druck mag, schaltet sie ab.");
 }
