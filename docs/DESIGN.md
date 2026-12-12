@@ -207,3 +207,4 @@ Weitere Oberfläche (Stand Dez. 2026): Gemeinsame Fortschrittsanzeige für lange
 - Unter 760 px klappt das Menü ein (Schalter „Menü“); Tabellen scrollen intern, die Seite nie waagerecht.
 - Befehlspalette mit Strg/Cmd+K (`app/ui/palette.js`): Seiten, Aktionen und „Lernen/Lernzettel: <Fach>“.
 - `ui-tests/bedienung.mjs` prüft Kontrast (WCAG AA, aus `style.css` gelesen), Screenshots aller Hauptseiten (hell/dunkel, 1000/360 px, ohne Überlauf), Skip-Link, Fokus und Palette.
+Lernsitzung verlassen (Bug #123): „Beenden“-Knopf und Esc (mit Rückfrage, wenn schon Karten bewertet sind), kein automatisches Springen in die Sitzung mehr (Start über „Weiter lernen“ auf „Heute“ oder die Fachkarte), Klick auf den aktiven Menüpunkt setzt die Ansicht zurück, Ansichten können `export const leave` anbieten, das `app.js` beim Wechsel aufruft (Tastenkürzel und Uhr der Prüfung werden aufgeräumt), „Prüfung abbrechen“ mit Rückfrage.
