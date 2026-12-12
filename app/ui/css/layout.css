@@ -7,16 +7,22 @@ nav a { display: flex; gap: var(--space-10); align-items: center; padding: var(-
 nav a:hover { background: var(--accent-soft); }
 nav a[aria-current="page"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 nav .ico { width: 1.4em; text-align: center; }
-.nav-foot { margin-top: auto; padding: var(--space-12); color: var(--muted); font-size: var(--fs-xs); }
+.nav-foot { margin-top: auto; padding: var(--space-12); color: var(--muted); font-size: var(--fs-xs); display: grid; gap: 6px; }
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-text); border-radius: var(--radius-pill); font-size: var(--fs-xs); padding: 0 var(--space-8); }
 nav a[aria-current="page"] .badge { background: var(--accent-text); color: var(--accent); }
-main { padding: var(--space-28) var(--space-36); max-width: 980px; width: 100%; outline: none; }
+main { min-width: 0; padding: var(--space-28) var(--space-36); max-width: 980px; width: 100%; outline: none; }
+#navtoggle { display: none; }
 @media (max-width: 760px) {
-  .layout { grid-template-columns: 1fr; }
-  nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--space-8); }
-  nav ul { display: flex; } .brand, .nav-foot { display: none; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); padding: var(--space-8) var(--space-12); flex-direction: column; position: sticky; top: 0; z-index: 20; max-height: 100vh; overflow-y: auto; }
+  nav .navhead { display: flex; align-items: center; justify-content: space-between; } .brand { padding: 4px 0; }
+  #navtoggle { display: inline-block; }
+  nav:not(.open) #navlist, nav:not(.open) .nav-foot { display: none; }
   main { padding: var(--space-20) var(--space-16); }
+  .tour { left: 16px; }
 }
+.navhead { display: block; }
+table { display: block; overflow-x: auto; max-width: 100%; }
 .row { display: flex; gap: var(--space-10); align-items: center; flex-wrap: wrap; }
 .dropzone .row { justify-content: center; }
 .row.end { justify-content: flex-end; margin-top: var(--space-16); }

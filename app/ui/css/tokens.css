@@ -18,10 +18,17 @@
   /* Zustandsfarben, weich (Hinweisboxen) */
   --info: var(--accent); --on-bad: #fff; --overlay: rgb(0 0 0 / .4);
 }
+/* Dunkel: nach Systemeinstellung (außer „Hell“ ist erzwungen) oder per Schalter (`data-theme`). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #12151b; --panel: #1b2029; --text: #e8ebf2; --muted: #a0a8b8; --line: #2b3240;
     --accent: #6d93f0; --accent-text: #0e1320; --accent-soft: #232c45;
     --good: #5fcf94; --warn: #e0a64a; --bad: #f08a82; --on-bad: #1a0a09;
   }
 }
+:root[data-theme="dark"] {
+    --bg: #12151b; --panel: #1b2029; --text: #e8ebf2; --muted: #a0a8b8; --line: #2b3240;
+    --accent: #6d93f0; --accent-text: #0e1320; --accent-soft: #232c45;
+    --good: #5fcf94; --warn: #e0a64a; --bad: #f08a82; --on-bad: #1a0a09;
+}
+:root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
