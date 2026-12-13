@@ -120,7 +120,7 @@ export async function claudeCodePanel(box, reload) {
   box.replaceChildren(...parts);
 }
 
-const PRESET_LABEL = { openai: "OpenAI", openrouter: "OpenRouter", mistral: "Mistral", groq: "Groq", gemini: "Google Gemini", lmstudio: "LM Studio (lokal)", llamacpp: "llama.cpp (lokal)" };
+const PRESET_LABEL = { openai: "OpenAI", openrouter: "OpenRouter", omniroute: "OmniRoute (Gateway, viele Gratis-Angebote)", mistral: "Mistral", groq: "Groq", gemini: "Google Gemini", lmstudio: "LM Studio (lokal)", llamacpp: "llama.cpp (lokal)" };
 
 /** OpenAI und andere OpenAI-kompatible Anbieter, auch lokale Server. */
 export async function openaiPanel(box, reload) {
@@ -147,6 +147,7 @@ export async function openaiPanel(box, reload) {
     const local = isLocal();
     keyField.hidden = local;
     hint.textContent = local ? "Lokaler Server: kein Key nötig, die Daten bleiben auf deinem Rechner."
+      : p?.name === "omniroute" ? "OmniRoute läuft auf deinem Rechner (zuerst installieren und starten: npm install -g omniroute, dann omniroute). Den Key legst du im OmniRoute-Dashboard unter „API Keys“ an. Achtung: OmniRoute leitet deine Anfragen an Cloud-Anbieter weiter, deshalb gilt es als Cloud-KI und das Fach muss freigegeben sein. Limits und Bedingungen der Gratis-Angebote legt jeder Anbieter selbst fest."
       : p ? `Key erstellen: ${p.hint}. Abgerechnet wird pro Anfrage über deinen Anbieter-Account.`
         : "Die Adresse muss mit https:// beginnen (nur lokale Server dürfen http:// nutzen) und auf /v1 o. ä. enden.";
     const samehost = (() => { try { return new URL(url.value).host === new URL(i.base_url).host; } catch { return false; } })();

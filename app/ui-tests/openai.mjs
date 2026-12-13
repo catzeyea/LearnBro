@@ -43,6 +43,12 @@ await page.waitForSelector("#oa-model");
 await page.selectOption("#oa-preset", "openrouter");
 assert.equal(await page.isVisible("#oa-key"), true);
 assert.ok(!(await page.textContent(".setup")).includes("Ein Key ist gespeichert"));
+// OmniRoute: läuft lokal, braucht aber einen Key und gilt als Cloud
+await page.selectOption("#oa-preset", "omniroute");
+assert.equal(await page.isVisible("#oa-key"), true);
+assert.equal(await page.inputValue("#oa-url"), "http://localhost:20128/v1");
+assert.match(await page.textContent(".setup"), /leitet deine Anfragen an Cloud-Anbieter weiter/);
+assert.ok(!(await page.textContent(".setup")).includes("Lokaler Server: kein Key nötig"));
 // Key löschen
 await page.selectOption("#oa-preset", "openai");
 await page.click("button:has-text('Gespeicherten Key löschen')");
