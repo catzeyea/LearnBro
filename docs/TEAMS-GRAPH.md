@@ -1,6 +1,12 @@
 # Teams-Import: Plan und offene Fragen
 
-Stand 2026-12-09. Entscheidung: Scrapling (Python-Scraper) wird nicht genutzt, siehe unten. Dieser Plan ist **nur eine Prüfung**, es ist noch nichts gebaut.
+Stand 2026-12-13. Entscheidung: Scrapling (Python-Scraper) wird nicht genutzt, siehe unten.
+
+## Stand der Umsetzung (2026-12-13)
+- Test im Graph Explorer mit dem Schulaccount: `GET /me/joinedTeams` gibt 200 mit 3 Teams, nachdem Alek `Team.ReadBasic.All` selbst zugestimmt hat. Nutzer-Zustimmung geht also im Tenant (zumindest für den Graph Explorer).
+- Gebaut: `learnbro-core::teams` (`GraphClient`, nur GET, Whitelist `GraphRead`, `TeamsSource`), Quellenart `teams` (Migration 0011), CLI `learnbro teams list` und `learnbro import teams <team-id> --subject X`.
+- Anmeldung vorerst über einen Zugriffstoken aus dem Graph Explorer in `LEARNBRO_GRAPH_TOKEN` (fish: `set -x LEARNBRO_GRAPH_TOKEN '<token>'`), gilt etwa eine Stunde, wird nicht gespeichert. Eigene Anmeldung (Device-Code) braucht eine App-Registrierung, das ist ungetestet.
+- Nur gegen Mock-Server getestet. **Offen am echten Team:** ob `/groups/{team}/drive/items/root/children` funktioniert und ob dafür `Files.Read.All` im Graph Explorer zugestimmt werden kann.
 
 ## Warum kein Scrapling
 - Python-Bibliothek, LearnBro ist reines Rust und lokal. Eine Python-Laufzeit plus Browser-Download wäre eine große Zusatzabhängigkeit.

@@ -129,7 +129,7 @@ pub struct Download {
     pub content_type: Option<String>,
 }
 
-fn agent(opts: &ClientOptions) -> ureq::Agent {
+pub(crate) fn agent(opts: &ClientOptions) -> ureq::Agent {
     let mut b = ureq::Agent::config_builder()
         .user_agent(USER_AGENT)
         .timeout_global(Some(opts.timeout))
@@ -141,7 +141,7 @@ fn agent(opts: &ClientOptions) -> ureq::Agent {
     b.build().into()
 }
 
-fn http_err(e: ureq::Error) -> Error {
+pub(crate) fn http_err(e: ureq::Error) -> Error {
     // Fehlertexte von ureq können URLs enthalten → schwärzen.
     Error::Http(redact(&e.to_string()))
 }

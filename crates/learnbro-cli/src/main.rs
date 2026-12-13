@@ -17,6 +17,7 @@ mod send_cmd;
 mod sheet_cmd;
 mod sync_cmd;
 mod task_cmd;
+mod teams_cmd;
 mod weak_cmd;
 
 use std::path::PathBuf;
@@ -72,6 +73,9 @@ enum Command {
     /// Moodle (nur lesender Zugriff)
     #[command(subcommand)]
     Moodle(moodle_cmd::MoodleCommand),
+    /// Microsoft Teams (nur lesend, über Microsoft Graph)
+    #[command(subcommand)]
+    Teams(teams_cmd::TeamsCommand),
     /// Material importieren (Dateien holen und Text auslesen)
     #[command(subcommand)]
     Import(import_cmd::ImportCommand),
@@ -201,6 +205,7 @@ fn run() -> Result<()> {
         Some(Command::Devices { adb }) => send_cmd::devices(adb.as_deref())?,
         Some(Command::Send { file, adb }) => send_cmd::send(&file, adb.as_deref())?,
         Some(Command::Moodle(cmd)) => moodle_cmd::run(cmd, &data_dir()?)?,
+        Some(Command::Teams(cmd)) => teams_cmd::run(cmd)?,
         Some(Command::Import(cmd)) => import_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Ai(cmd)) => ai_cmd::run(cmd, &data_dir()?)?,
         Some(Command::Index { subject, rebuild }) => {

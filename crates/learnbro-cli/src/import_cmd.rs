@@ -30,6 +30,21 @@ pub enum ImportCommand {
         #[arg(long)]
         force: bool,
     },
+    /// Holt alle Dateien eines Teams (Microsoft Teams, über Microsoft Graph).
+    /// Braucht einen Token in `LEARNBRO_GRAPH_TOKEN` (siehe `learnbro teams --help`).
+    Teams {
+        /// Team-ID (siehe `learnbro teams list`)
+        team_id: String,
+        /// Fach, in das importiert wird (wird angelegt, falls neu)
+        #[arg(long)]
+        subject: String,
+        /// Größenlimit pro Datei in MB
+        #[arg(long, default_value_t = 50)]
+        max_mb: u64,
+        /// Alles neu herunterladen und auslesen
+        #[arg(long)]
+        force: bool,
+    },
     /// Importiert eine Datei oder einen ganzen Ordner vom Rechner (z.B.
     /// Teams-Exporte, Mitschriften, IHK-Prüfungen). Mehrfach ausführbar.
     File {
@@ -67,6 +82,12 @@ pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
             max_mb,
             force,
         } => import_moodle(data_dir, course_id, subject, max_mb, force),
+        ImportCommand::Teams {
+            team_id,
+            subject,
+            max_mb,
+            force,
+        } => import_teams(data_dir, &team_id, &subject, max_mb, force),
         ImportCommand::File {
             path,
             subject,
@@ -133,6 +154,37 @@ fn import_moodle(
         "Dateien: {}",
         paths::files_dir(data_dir).join(&subject.id).display()
     );
+    Ok(())
+}
+
+fn import_teams(
+    data_dir: &Path,
+    team_id: &str,
+    subject_name: &str,
+    max_mb: u64,
+    force: bool,
+) -> Result<()> {
+    let client = crate::teams_cmd::connect()?;
+    let mut db = open_db(data_dir)?;
+    let subject = match db.subject_by_name(subject_name)? {
+        Some(s) => s,
+        None => db.create_subject(subject_name)?,
+    };
+    let source = learnbro_core::teams::source::teams_source(&client);
+    db.upsert_source(&source)?;
+    db.add_subject_ref(&subject.id, &source.id, team_id)?;
+    println!(
+        "Importiere Team {team_id} in Fach „{}“ (lädt Dateien, kann etwas dauern) …\n",
+        subject.name
+    );
+    let opts = ImportOptions {
+        max_bytes: max_mb * 1024 * 1024,
+        force,
+        ..ImportOptions::default()
+    };
+    let src = learnbro_core::import::TeamsSource::new(&client, team_id);
+    let report = import::import(&mut db, &src, &subject, &paths::files_dir(data_dir), &opts)?;
+    print_report(&report);
     Ok(())
 }
 
