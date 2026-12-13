@@ -965,6 +965,42 @@ mod openai_compat {
         assert!(normalize_base("ftp://example.com").is_err());
     }
 
+    /// OmniRoute (synthetische Adresse/Keys): läuft lokal, leitet aber an die Cloud weiter.
+    #[test]
+    fn omniroute_gateway_counts_as_cloud_and_needs_key() {
+        use crate::llm::openai::{is_gateway_url, preset_url, OMNIROUTE_URL};
+        assert_eq!(preset_url("omniroute"), Some(OMNIROUTE_URL));
+        assert!(is_gateway_url(&normalize_base(OMNIROUTE_URL).unwrap()));
+        assert!(!is_gateway_url(
+            &normalize_base("http://localhost:1234/v1").unwrap()
+        ));
+        // Ohne Key kein Gateway, mit Key gilt es als Cloud (trotz Loopback).
+        let no_key =
+            OpenAiCompatProvider::new(OMNIROUTE_URL, None, "auto", JsonMode::Schema, T).unwrap();
+        assert!(no_key.into_gateway().is_err());
+        let gw = provider(OMNIROUTE_URL, JsonMode::Schema)
+            .into_gateway()
+            .unwrap();
+        assert_eq!(gw.locality(), Locality::Cloud);
+        // über die Einstellungen
+        let store = MemoryTokenStore::default();
+        let mut cfg = AiConfig {
+            provider: ProviderChoice::OpenAi,
+            ..Default::default()
+        };
+        cfg.openai.base_url = OMNIROUTE_URL.into();
+        cfg.openai.model = Some("auto".into());
+        cfg.openai.gateway = true;
+        assert!(cfg.openai(&store).is_err());
+        store
+            .set(
+                crate::llm::openai::KEYRING_KEY,
+                &Secret::new(OKEY.to_string()),
+            )
+            .unwrap();
+        assert_eq!(cfg.openai(&store).unwrap().locality(), Locality::Cloud);
+    }
+
     #[test]
     fn config_builds_provider_and_needs_model_and_key() {
         let store = MemoryTokenStore::default();

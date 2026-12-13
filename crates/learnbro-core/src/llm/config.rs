@@ -76,6 +76,8 @@ pub struct OpenAiSettings {
     /// Noch nicht gewählt: `None`.
     pub model: Option<String>,
     pub json_mode: JsonMode,
+    /// OmniRoute o. Ä.: lokales Gateway, das an die Cloud weiterleitet (Key nötig, gilt als Cloud).
+    pub gateway: bool,
 }
 
 impl Default for OpenAiSettings {
@@ -84,6 +86,7 @@ impl Default for OpenAiSettings {
             base_url: openai::PRESETS[0].1.into(),
             model: None,
             json_mode: JsonMode::Schema,
+            gateway: false,
         }
     }
 }
@@ -269,13 +272,18 @@ impl AiConfig {
             )
         })?;
         let key = keys::get_key(store, KeyProvider::OpenAi)?;
-        OpenAiCompatProvider::new(
+        let p = OpenAiCompatProvider::new(
             &self.openai.base_url,
             key,
             model,
             self.openai.json_mode,
             DEFAULT_TIMEOUT,
-        )
+        )?;
+        if self.openai.gateway {
+            p.into_gateway()
+        } else {
+            Ok(p)
+        }
     }
 
     /// Claude Code (Abo) nach diesen Einstellungen.

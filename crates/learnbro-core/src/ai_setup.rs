@@ -229,8 +229,9 @@ pub fn openai_presets() -> Vec<OpenAiPreset> {
             name,
             base_url: url,
             hint,
+            // „local“ = ohne Key und ohne Cloud: ein Gateway (OmniRoute) zählt nicht dazu.
             local: openai::normalize_base(url)
-                .map(|u| crate::llm::ollama::is_loopback(&u))
+                .map(|u| crate::llm::ollama::is_loopback(&u) && !openai::is_gateway_url(&u))
                 .unwrap_or(false),
         })
         .collect()
@@ -252,7 +253,7 @@ pub fn openai_info(data_dir: &Path, store: &dyn TokenStore) -> Result<OpenAiInfo
         model: cfg.openai.model.clone(),
         json_mode: json_mode_name(cfg.openai.json_mode),
         has_key: keys::has_key(store, KeyProvider::OpenAi)?,
-        local: crate::llm::ollama::is_loopback(&url),
+        local: crate::llm::ollama::is_loopback(&url) && !cfg.openai.gateway,
         active: cfg.provider == ProviderChoice::OpenAi,
         presets: openai_presets(),
     })
@@ -271,7 +272,8 @@ pub fn openai_connect(
     json_object: bool,
 ) -> Result<Vec<String>> {
     let url = openai::normalize_base(base_url)?;
-    let local = crate::llm::ollama::is_loopback(&url);
+    let gateway = openai::is_gateway_url(&url);
+    let local = crate::llm::ollama::is_loopback(&url) && !gateway;
     let mut cfg = AiConfig::load(data_dir)?;
     let old_host = openai::normalize_base(&cfg.openai.base_url)
         .ok()
@@ -310,6 +312,7 @@ pub fn openai_connect(
     let mut models = p.list_models()?;
     models.sort();
     cfg.openai.base_url = url.to_string();
+    cfg.openai.gateway = gateway;
     if !same_host {
         cfg.openai.model = None;
     }
