@@ -52,6 +52,10 @@ const MAX_JSON_BYTES: u64 = 20 * 1024 * 1024;
 pub enum GraphRead {
     /// `GET /me/joinedTeams`
     JoinedTeams,
+    /// `GET /teams/{team}/channels`
+    Channels { team: String },
+    /// `GET /teams/{team}/channels/{channel}/filesFolder`
+    FilesFolder { team: String, channel: String },
     /// `GET /groups/{team}/drive/items/{item}/children` (`item` = `root` für die Wurzel)
     Children { team: String, item: String },
     /// `GET /groups/{team}/drive/items/{item}/content`
@@ -67,10 +71,31 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '!' | '.'))
 }
 
+/// Kanal-IDs sehen aus wie `19:abc…@thread.tacv2` (Doppelpunkt und @ erlaubt).
+fn valid_channel_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 200
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@'))
+}
+
 impl GraphRead {
     fn path(&self) -> Result<Vec<&str>> {
         match self {
             Self::JoinedTeams => Ok(vec!["me", "joinedTeams"]),
+            Self::Channels { team } => {
+                if !valid_id(team) {
+                    return Err(Error::InvalidInput("ungültige Team-ID".into()));
+                }
+                Ok(vec!["teams", team, "channels"])
+            }
+            Self::FilesFolder { team, channel } => {
+                if !valid_id(team) || !valid_channel_id(channel) {
+                    return Err(Error::InvalidInput("ungültige Team- oder Kanal-ID".into()));
+                }
+                Ok(vec!["teams", team, "channels", channel, "filesFolder"])
+            }
             Self::Children { team, item } | Self::Content { team, item } => {
                 if !valid_id(team) || !valid_id(item) {
                     return Err(Error::InvalidInput("ungültige Team- oder Datei-ID".into()));
@@ -96,6 +121,43 @@ pub struct Team {
     pub description: Option<String>,
     #[serde(default)]
     pub is_archived: Option<bool>,
+}
+
+/// Kanal eines Teams.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Channel {
+    pub id: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub membership_type: Option<String>,
+}
+
+/// Findet einen Kanal über den Namen: erst genau (ohne Groß-/Kleinschreibung),
+/// sonst eindeutig als Teilstück. Mehrdeutig oder unbekannt → Fehler mit den
+/// vorhandenen Namen.
+pub fn resolve_channel<'a>(channels: &'a [Channel], name: &str) -> Result<&'a Channel> {
+    let want = name.trim().to_lowercase();
+    if let Some(c) = channels
+        .iter()
+        .find(|c| c.display_name.to_lowercase() == want)
+    {
+        return Ok(c);
+    }
+    let part: Vec<&Channel> = channels
+        .iter()
+        .filter(|c| !want.is_empty() && c.display_name.to_lowercase().contains(&want))
+        .collect();
+    match part.as_slice() {
+        [one] => Ok(one),
+        _ => {
+            let names: Vec<&str> = channels.iter().map(|c| c.display_name.as_str()).collect();
+            Err(Error::InvalidInput(format!(
+                "Kanal „{name}“ nicht eindeutig gefunden. Vorhanden: {}",
+                names.join(", ")
+            )))
+        }
+    }
 }
 
 /// Eintrag eines Laufwerks (Datei oder Ordner).
@@ -265,6 +327,32 @@ impl GraphClient {
     /// Teams des angemeldeten Nutzers.
     pub fn joined_teams(&self) -> Result<Vec<Team>> {
         self.list_all(&GraphRead::JoinedTeams)
+    }
+
+    /// Kanäle eines Teams (auch die in Teams ausgeblendeten).
+    pub fn channels(&self, team: &str) -> Result<Vec<Channel>> {
+        self.list_all(&GraphRead::Channels { team: team.into() })
+    }
+
+    /// Dateiordner eines Kanals.
+    pub fn channel_files_folder(&self, team: &str, channel: &str) -> Result<DriveItem> {
+        let url = self.url_for(&GraphRead::FilesFolder {
+            team: team.into(),
+            channel: channel.into(),
+        })?;
+        let mut resp = self.get(&url)?;
+        let status = resp.status().as_u16();
+        let body = resp
+            .body_mut()
+            .with_config()
+            .limit(MAX_JSON_BYTES)
+            .read_to_vec()
+            .map_err(http_err)?;
+        if !(200..300).contains(&status) {
+            return Err(Self::json_error(status, &body));
+        }
+        serde_json::from_slice(&body)
+            .map_err(|e| Error::Http(format!("unerwartete Antwort von Graph: {e}")))
     }
 
     /// Einträge eines Ordners im Team-Laufwerk (`item = "root"` für die Wurzel).

@@ -262,3 +262,89 @@ fn parse_utc_known_values() {
     assert_eq!(parse_utc("2026-12-01T10:00:00.123Z"), Some(1_796_119_200));
     assert_eq!(parse_utc("kaputt"), None);
 }
+
+const CHANNEL: &str = "19:abcDEF123@thread.tacv2";
+
+#[test]
+fn channels_and_files_folder() {
+    let mut server = Server::new();
+    server
+        .mock("GET", format!("/v1.0/teams/{TEAM}/channels").as_str())
+        .match_header("authorization", auth())
+        .with_body(format!(
+            r#"{{"value":[{{"id":"{CHANNEL}","displayName":"Deutsch - Kommunikation","membershipType":"standard"}},
+            {{"id":"19:zzz@thread.tacv2","displayName":"Lernfeld 1"}}]}}"#
+        ))
+        .create();
+    server
+        .mock(
+            "GET",
+            format!("/v1.0/teams/{TEAM}/channels/{CHANNEL}/filesFolder").as_str(),
+        )
+        .with_body(r#"{"id":"FOLDER1","name":"Deutsch - Kommunikation"}"#)
+        .create();
+    let c = client(&server);
+    let chans = c.channels(TEAM).unwrap();
+    assert_eq!(chans.len(), 2);
+    let ch = resolve_channel(&chans, "deutsch - kommunikation").unwrap();
+    assert_eq!(ch.id, CHANNEL);
+    assert_eq!(c.channel_files_folder(TEAM, &ch.id).unwrap().id, "FOLDER1");
+}
+
+#[test]
+fn resolve_channel_exact_partial_and_ambiguous() {
+    let mk = |n: &str| Channel {
+        id: n.into(),
+        display_name: n.into(),
+        membership_type: None,
+    };
+    let chans = vec![
+        mk("Lernfeld 1"),
+        mk("Lernfeld 2"),
+        mk("Deutsch - Kommunikation"),
+    ];
+    assert_eq!(
+        resolve_channel(&chans, "Lernfeld 2").unwrap().id,
+        "Lernfeld 2"
+    );
+    assert_eq!(
+        resolve_channel(&chans, "deutsch").unwrap().id,
+        "Deutsch - Kommunikation"
+    );
+    assert!(resolve_channel(&chans, "Lernfeld").is_err());
+    let e = resolve_channel(&chans, "Mathe").unwrap_err().to_string();
+    assert!(e.contains("Lernfeld 1") && e.contains("Deutsch"), "{e}");
+    assert!(resolve_channel(&chans, "").is_err());
+}
+
+#[test]
+fn bad_channel_id_rejected() {
+    let server = Server::new();
+    assert!(client(&server).channel_files_folder(TEAM, "../x").is_err());
+}
+
+#[test]
+fn channel_import_starts_in_channel_folder_with_subfolders() {
+    let mut server = Server::new();
+    server
+        .mock("GET", children_path("FOLDER1").as_str())
+        .with_body(
+            r#"{"value":[{"id":"S1","name":"Kommunikationsmodelle","folder":{"childCount":1}}]}"#,
+        )
+        .create();
+    server
+        .mock("GET", children_path("S1").as_str())
+        .with_body(r#"{"value":[{"id":"P1","name":"Guide.pdf","size":3,"file":{"mimeType":"application/pdf"}}]}"#)
+        .create();
+    let c = client(&server);
+    let l = TeamsSource::with_folder(&c, TEAM, "FOLDER1")
+        .list()
+        .unwrap();
+    assert_eq!(l.entries.len(), 1);
+    match &l.entries[0] {
+        crate::import::RemoteEntry::File(f) => {
+            assert_eq!(f.section.as_deref(), Some("Kommunikationsmodelle"));
+        }
+        _ => panic!(),
+    }
+}

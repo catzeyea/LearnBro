@@ -38,6 +38,9 @@ pub enum ImportCommand {
         /// Fach, in das importiert wird (wird angelegt, falls neu)
         #[arg(long)]
         subject: String,
+        /// Nur dieser Kanal des Teams (Name, siehe `learnbro teams channels`)
+        #[arg(long)]
+        channel: Option<String>,
         /// Größenlimit pro Datei in MB
         #[arg(long, default_value_t = 50)]
         max_mb: u64,
@@ -85,9 +88,17 @@ pub fn run(cmd: ImportCommand, data_dir: &Path) -> Result<()> {
         ImportCommand::Teams {
             team_id,
             subject,
+            channel,
             max_mb,
             force,
-        } => import_teams(data_dir, &team_id, &subject, max_mb, force),
+        } => import_teams(
+            data_dir,
+            &team_id,
+            &subject,
+            channel.as_deref(),
+            max_mb,
+            force,
+        ),
         ImportCommand::File {
             path,
             subject,
@@ -161,10 +172,22 @@ fn import_teams(
     data_dir: &Path,
     team_id: &str,
     subject_name: &str,
+    channel: Option<&str>,
     max_mb: u64,
     force: bool,
 ) -> Result<()> {
     let client = crate::teams_cmd::connect()?;
+    // Kanal: Name → Dateiordner im Team-Laufwerk.
+    let (folder, remote_ref) = match channel {
+        Some(name) => {
+            let channels = client.channels(team_id)?;
+            let ch = learnbro_core::teams::resolve_channel(&channels, name)?;
+            let f = client.channel_files_folder(team_id, &ch.id)?;
+            println!("Kanal „{}“, Ordner „{}“", ch.display_name, f.name);
+            (Some(f.id), format!("{team_id}/{}", ch.id))
+        }
+        None => (None, team_id.to_string()),
+    };
     let mut db = open_db(data_dir)?;
     let subject = match db.subject_by_name(subject_name)? {
         Some(s) => s,
@@ -172,7 +195,7 @@ fn import_teams(
     };
     let source = learnbro_core::teams::source::teams_source(&client);
     db.upsert_source(&source)?;
-    db.add_subject_ref(&subject.id, &source.id, team_id)?;
+    db.add_subject_ref(&subject.id, &source.id, &remote_ref)?;
     println!(
         "Importiere Team {team_id} in Fach „{}“ (lädt Dateien, kann etwas dauern) …\n",
         subject.name
@@ -182,7 +205,10 @@ fn import_teams(
         force,
         ..ImportOptions::default()
     };
-    let src = learnbro_core::import::TeamsSource::new(&client, team_id);
+    let src = match &folder {
+        Some(f) => learnbro_core::import::TeamsSource::with_folder(&client, team_id, f),
+        None => learnbro_core::import::TeamsSource::new(&client, team_id),
+    };
     let report = import::import(&mut db, &src, &subject, &paths::files_dir(data_dir), &opts)?;
     print_report(&report);
     Ok(())

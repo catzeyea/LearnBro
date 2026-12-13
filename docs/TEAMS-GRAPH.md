@@ -38,3 +38,7 @@ Wenn der Tenant es verbietet: weiter manueller Import (`import file`), optional 
 
 ## Nächster Schritt für Alek
 Einen kurzen Test klären: Lässt sich mit dem Schulaccount eine eigene App-Registrierung anlegen bzw. einer fremden App zustimmen? Ergebnis hier eintragen, dann entscheiden wir über den Bau.
+
+## Kanäle als Fächer (2026-12-13)
+In Aleks Klassenteam sind die Fächer Kanäle (z.B. „Deutsch - Kommunikation“, Lernfeld 1–9), einige davon in Teams ausgeblendet. `learnbro teams channels <team-id>` listet sie (`GET /teams/{id}/channels`, `Channel.ReadBasic.All`), `learnbro import teams <team-id> --channel "<Name>" --subject X` importiert nur den Dateiordner dieses Kanals samt Unterordnern (`GET /teams/{id}/channels/{id}/filesFolder`, `Files.Read.All`, Doku: https://learn.microsoft.com/graph/api/channel-get-filesfolder).
+Grenze: Die Ordner werden über das Team-Laufwerk gelesen. Private oder geteilte Kanäle haben ein eigenes Laufwerk und sind damit ungetestet/vermutlich nicht abgedeckt.

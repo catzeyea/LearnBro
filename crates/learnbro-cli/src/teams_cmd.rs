@@ -19,6 +19,11 @@ pub enum TeamsCommand {
     /// Token setzen (fish): set -x LEARNBRO_GRAPH_TOKEN '<access token>'
     /// Nötige Zustimmung: Team.ReadBasic.All; für Dateien Files.Read.All.
     List,
+    /// Zeigt die Kanäle eines Teams (auch ausgeblendete); Kanäle sind meist die Fächer
+    Channels {
+        /// Team-ID (siehe `learnbro teams list`)
+        team_id: String,
+    },
 }
 
 pub fn connect() -> Result<GraphClient> {
@@ -50,6 +55,23 @@ pub fn run(cmd: TeamsCommand) -> Result<()> {
                 println!("{}  {}{archived}", t.id, t.display_name);
             }
             println!("\nImport: learnbro import teams <ID> --subject <Fach>");
+        }
+        TeamsCommand::Channels { team_id } => {
+            let client = connect()?;
+            let channels = client.channels(&team_id)?;
+            if channels.is_empty() {
+                println!("Keine Kanäle gefunden.");
+            }
+            for c in channels {
+                let kind = match c.membership_type.as_deref() {
+                    Some("standard") | None => String::new(),
+                    Some(k) => format!("  ({k})"),
+                };
+                println!("{}{kind}", c.display_name);
+            }
+            println!(
+                "\nImport eines Kanals: learnbro import teams {team_id} --channel \"<Name>\" --subject <Fach>"
+            );
         }
     }
     Ok(())
