@@ -28,3 +28,38 @@ Die Android-App liegt in einem eigenen Repo. Dieses Repo liefert nur das Lernpak
 Das Paket validiert die App streng, auch eindeutige IDs und Verweise (siehe DESIGN.md).
 
 Ideen ohne festen Zeitpunkt: Label `idee`.
+
+## UI-Refactor (Übersicht: Issue #138)
+
+Milestone „UI-Refactor“. Stand 13.12.2026, abgeglichen mit Code und `docs/DESIGN.md`, nicht mit dem Status der Issues auf GitHub. Ein Haken heißt „im Code vorhanden“, nicht „abgenommen“.
+
+**1. Fundament**
+- [x] #123 Aus der Lernsitzung herauskommen
+- [x] #125 Design-System: Tokens, Komponenten, Icons
+- [x] #124 Einheitliche Dropdowns und Formularelemente
+
+**2. KI-Wahl**
+- [x] #126 KI-Wahl bei jeder Aktion (laut `DESIGN.md` in Fach-Chat, Karten und Lernzetteln)
+- [x] #134 Einstellungen und KI-Einrichtung
+
+**3. Navigation und Arbeiten**
+- [x] #131 Fachzentrierte Navigation
+- [x] #127 Bereich „Arbeiten“
+- [ ] #128 Arbeit anlegen (ein Formular gibt es seit #127, Umfang von #128 noch prüfen)
+- [ ] #129 KI-Themensuche
+- [ ] #130 Erzeugen und Lernplan aus der Arbeit
+
+**4. Feinschliff**
+- [x] #132 Übungsaufgaben und Prüfungen in der App (Erzeugen bleibt vorerst im Terminal)
+- [x] #133 Lernsitzung polieren
+- [ ] #135 Startseite „Heute“ (Seite vorhanden, Umfang von #135 noch prüfen)
+- [x] #136 Responsive, Hell/Dunkel, Tastatur, UI-Tests
+- [ ] #137 Zweite Meinung der anderen KI
+
+**Weitere Ideen**
+- [ ] #139 Prüfungs-Countdown mit anpassendem Lernplan (nur der Countdown ist vorhanden)
+- [ ] #140 Probearbeit aus den Themen einer Arbeit
+- [ ] #141 Fortschritts-Ampel pro Thema
+- [ ] #142 KI-Kennzeichnung und Neu erzeugen mit anderer KI
+- [ ] #143 Fotos von Mitschriften per OCR (OCR-Grundlage aus #13 vorhanden)
+- [x] #144 Lernstatistik
