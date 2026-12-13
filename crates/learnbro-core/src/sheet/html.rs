@@ -12,14 +12,26 @@ use crate::db::Db;
 use crate::error::Result;
 use crate::model::StudySheet;
 
+/// Stil angelehnt an Claude-Artefakte: ruhige Serifenlosen-Schrift, Karten je
+/// Abschnitt, hervorgehobene Begriffe, responsiv; beim Drucken schlicht (A4).
 const CSS: &str = "@page{size:A4;margin:18mm}\
-body{font-family:Georgia,'Times New Roman',serif;font-size:11pt;line-height:1.4;max-width:170mm;margin:0 auto;color:#111}\
-h1{font-size:20pt;margin:0 0 6mm}h2{font-size:13pt;margin:6mm 0 2mm;break-after:avoid}\
-sup{font-size:8pt}ul,ol{margin:2mm 0 2mm 6mm;padding-left:4mm}p{margin:2mm 0}\
-code{font-family:monospace;font-size:10pt}\
-.notes{margin-top:8mm;border-top:1px solid #888;padding-top:3mm;font-size:9pt}\
-.notes li{margin:0}.model{margin-top:6mm;font-size:8.5pt;color:#555;font-style:italic}\
-section{break-inside:avoid-page}";
+*{box-sizing:border-box}\
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\
+font-size:16px;line-height:1.6;max-width:760px;margin:0 auto;padding:24px 16px;color:#1f1e1d;background:#faf9f5}\
+h1{font-size:2rem;line-height:1.2;margin:0 0 20px;padding-bottom:12px;border-bottom:3px solid #d97757}\
+section{background:#fff;border:1px solid #e8e6dc;border-radius:12px;padding:16px 20px;margin:16px 0;\
+box-shadow:0 1px 3px rgba(0,0,0,.05);break-inside:avoid-page}\
+h2{font-size:1.2rem;margin:0 0 8px;color:#b4532f;break-after:avoid}\
+sup{font-size:.7em}sup a{color:#d97757;text-decoration:none;font-weight:600}\
+ul,ol{margin:8px 0;padding-left:24px}li{margin:4px 0}p{margin:8px 0}\
+strong{background:#fdf0d5;padding:0 3px;border-radius:3px;font-weight:600}\
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;\
+background:#f0eee6;padding:1px 5px;border-radius:4px}\
+.notes{margin-top:24px;border-top:1px solid #d1cfc5;padding-top:12px;font-size:.85rem;color:#555}\
+.notes li{margin:2px 0}.model{margin-top:16px;font-size:.8rem;color:#6b6a65;font-style:italic}\
+@media(max-width:600px){body{font-size:15px;padding:12px 10px}h1{font-size:1.5rem}section{padding:12px 14px}}\
+@media print{body{background:#fff;font-size:11pt;max-width:170mm;padding:0}\
+section{box-shadow:none;border-radius:6px}h1{font-size:20pt}}";
 
 /// Maskiert HTML-Sonderzeichen.
 pub fn escape(s: &str) -> String {
@@ -150,7 +162,7 @@ pub fn to_html(db: &Db, sheet: &StudySheet) -> Result<String> {
         ));
     }
     Ok(format!(
-        "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
+        "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{body}</body>\n</html>\n",
         escape(&sheet.title)
     ))
 }

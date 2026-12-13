@@ -50,5 +50,8 @@ Vorlage für das Ergebnis je Beispiel:
 |---|---|---|---|---|---|---|---|---|---|---|
 | | | | | | | | | | | |
 
+## Darstellung (#160)
+Die HTML-Ansicht (`sheet export --format html`) ist an Claude-Artefakte angelehnt: heller Hintergrund, Karte je Abschnitt, farbige Überschriften, hervorgehobene Kernbegriffe (`**fett**`), Quellen als Fußnoten, lesbar auf Desktop und Smartphone (responsiv), beim Drucken schlicht auf A4. Der Stil gilt für alle neu exportierten Lernzettel. Lernkarten und Übungen sind **nicht** Teil dieser Änderung; sie bekommen bei Bedarf einen eigenen Stil in einem eigenen Issue.
+
 ## Offen
 - 2–3 echte LF7-Lernzettel mit dem Bewertungsbogen von Hand bewerten (braucht Aleks Material und Ollama; kann nicht automatisch erledigt werden).
