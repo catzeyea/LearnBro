@@ -142,9 +142,9 @@ pub enum SetupCommand {
         #[arg(long)]
         new_key: bool,
     },
-    /// OpenAI und kompatible Anbieter (OpenRouter, Mistral, Groq, Gemini, LM Studio, llama.cpp)
+    /// OpenAI und kompatible Anbieter (OpenRouter, OmniRoute, Mistral, Groq, Gemini, LM Studio, llama.cpp)
     Openai {
-        /// Bekannter Anbieter: openai, openrouter, mistral, groq, gemini, lmstudio, llamacpp
+        /// Bekannter Anbieter: openai, openrouter, omniroute, mistral, groq, gemini, lmstudio, llamacpp
         #[arg(long, conflicts_with = "base_url")]
         preset: Option<String>,
         /// API-Wurzel mit Versionspfad, z.B. https://api.openai.com/v1
@@ -156,6 +156,9 @@ pub enum SetupCommand {
         /// Statt json_schema nur json_object anfordern (für Anbieter ohne Schema-Unterstützung)
         #[arg(long)]
         json_object: bool,
+        /// Lokales Gateway, das an die Cloud weiterleitet (OmniRoute): Key nötig, zählt als Cloud
+        #[arg(long)]
+        gateway: bool,
         /// Gespeicherten API-Key ersetzen
         #[arg(long)]
         new_key: bool,
@@ -251,8 +254,17 @@ pub fn run(cmd: AiCommand, data_dir: &Path) -> Result<()> {
             base_url,
             model,
             json_object,
+            gateway,
             new_key,
-        }) => setup_openai(data_dir, preset, base_url, model, json_object, new_key),
+        }) => setup_openai(
+            data_dir,
+            preset,
+            base_url,
+            model,
+            json_object,
+            gateway,
+            new_key,
+        ),
         AiCommand::Models => models(data_dir),
         AiCommand::Usage { month } => show_usage(data_dir, month),
         AiCommand::Price(cmd) => price_cmd(data_dir, cmd),
@@ -426,9 +438,11 @@ fn setup_openai(
     base_url: Option<String>,
     model: Option<String>,
     json_object: bool,
+    gateway: bool,
     new_key: bool,
 ) -> Result<()> {
     let mut cfg = AiConfig::load(data_dir)?;
+    let old_base = openai::normalize_base(&cfg.openai.base_url).ok();
     let base = match (&preset, base_url) {
         (Some(p), _) => openai::preset_url(p)
             .with_context(|| {
@@ -446,9 +460,18 @@ fn setup_openai(
         (None, None) => cfg.openai.base_url.clone(),
     };
     let url = openai::normalize_base(&base)?;
-    let local = learnbro_core::llm::ollama::is_loopback(&url);
+    // OmniRoute läuft lokal, leitet aber an die Cloud weiter: Key nötig, gilt als Cloud.
+    let gateway = gateway || openai::is_gateway_url(&url);
+    let local = learnbro_core::llm::ollama::is_loopback(&url) && !gateway;
     if !local {
-        if new_key || !keys::has_key(&KeyringStore, KeyProvider::OpenAi)? {
+        // Ein gespeicherter Key gehört zu einem Host und geht nie an einen anderen.
+        let same_host = old_base.as_ref().and_then(|u| u.host_str()) == url.host_str();
+        if gateway {
+            println!(
+                "OmniRoute: starten mit `omniroute`, im Dashboard unter API Keys einen Key anlegen\nund Anbieter verbinden (Gratis-Angebote: https://github.com/diegosouzapw/OmniRoute).\n"
+            );
+        }
+        if new_key || !same_host || !keys::has_key(&KeyringStore, KeyProvider::OpenAi)? {
             println!("{}\n", KeyProvider::OpenAi.key_help());
             let key = Secret::new(
                 rpassword::prompt_password("API-Key: ")
@@ -471,6 +494,7 @@ fn setup_openai(
         }
     }
     cfg.openai.base_url = url.to_string();
+    cfg.openai.gateway = gateway;
     if model.is_some() {
         cfg.openai.model = model;
     }
@@ -507,6 +531,11 @@ fn models(data_dir: &Path) -> Result<()> {
         cfg.openai.json_mode,
         DEFAULT_TIMEOUT,
     )?;
+    let p = if cfg.openai.gateway {
+        p.into_gateway()?
+    } else {
+        p
+    };
     let mut ms = p.list_models()?;
     ms.sort();
     for m in ms {

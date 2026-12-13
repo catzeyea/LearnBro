@@ -16,6 +16,10 @@
 //! Der Key geht nur an den Host der Basis-URL (alle Adressen werden daraus
 //! gebaut), Weiterleitungen werden nie verfolgt. Loopback-Adressen gelten als
 //! lokal, alles andere als Cloud. Lokale Server brauchen keinen Key.
+//!
+//! Ausnahme **Gateway** (OmniRoute, <https://github.com/diegosouzapw/OmniRoute>): läuft auf dem
+//! eigenen Rechner (`http://localhost:20128/v1`), leitet aber an Cloud-Anbieter weiter. Es
+//! verlangt einen eigenen OmniRoute-Key und gilt deshalb als Cloud (Erlaubnis pro Fach).
 
 use std::time::Duration;
 
@@ -30,6 +34,16 @@ use crate::secret::Secret;
 
 /// Schlüssel im Schlüsselbund.
 pub const KEYRING_KEY: &str = "openai:api-key";
+
+/// Standardadresse von OmniRoute (README: `http://localhost:20128/v1`).
+pub const OMNIROUTE_URL: &str = "http://localhost:20128/v1";
+
+/// Ist das die Adresse eines Gateways (OmniRoute), das an die Cloud weiterleitet?
+pub fn is_gateway_url(base: &Url) -> bool {
+    normalize_base(OMNIROUTE_URL)
+        .map(|g| &g == base)
+        .unwrap_or(false)
+}
 
 /// Bekannte Anbieter: (Kurzname, Basis-URL, Hinweis).
 /// Die Basis-URLs stammen aus der Doku der Anbieter; Modellnamen werden bewusst
@@ -59,6 +73,11 @@ pub const PRESETS: &[(&str, &str, &str)] = &[
         "gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai",
         "https://aistudio.google.com/apikey",
+    ),
+    (
+        "omniroute",
+        OMNIROUTE_URL,
+        "lokales Gateway (npm install -g omniroute), Key im OmniRoute-Dashboard unter API Keys",
     ),
     (
         "lmstudio",
@@ -94,6 +113,8 @@ pub struct OpenAiCompatProvider {
     api_key: Option<Secret<String>>,
     model: String,
     json_mode: JsonMode,
+    /// Lokales Gateway, das an die Cloud weiterleitet: braucht Key und zählt als Cloud.
+    gateway: bool,
     agent: ureq::Agent,
 }
 
@@ -147,8 +168,21 @@ impl OpenAiCompatProvider {
             api_key,
             model: model.trim().to_string(),
             json_mode,
+            gateway: false,
             agent: agent(timeout, !local),
         })
+    }
+
+    /// Markiert den Anbieter als Gateway (OmniRoute): der Key ist Pflicht und das Material geht
+    /// über das Gateway in die Cloud, also gilt er als [`Locality::Cloud`].
+    pub fn into_gateway(mut self) -> Result<Self> {
+        if self.api_key.is_none() {
+            return Err(Error::InvalidInput(
+                "OmniRoute-Key fehlt – im OmniRoute-Dashboard unter API Keys anlegen, dann `learnbro ai key set openai`".into(),
+            ));
+        }
+        self.gateway = true;
+        Ok(self)
     }
 
     fn endpoint(&self, path: &str) -> Result<Url> {
@@ -272,7 +306,7 @@ impl LlmProvider for OpenAiCompatProvider {
     }
 
     fn locality(&self) -> Locality {
-        if is_loopback(&self.base) {
+        if is_loopback(&self.base) && !self.gateway {
             Locality::Local
         } else {
             Locality::Cloud

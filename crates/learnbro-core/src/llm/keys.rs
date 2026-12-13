@@ -66,7 +66,9 @@ impl KeyProvider {
     pub fn parse(s: &str) -> Result<Self> {
         match s.trim().to_lowercase().as_str() {
             "claude" | "anthropic" => Ok(KeyProvider::Claude),
-            "openai" | "openrouter" | "mistral" | "groq" | "gemini" => Ok(KeyProvider::OpenAi),
+            "openai" | "openrouter" | "omniroute" | "mistral" | "groq" | "gemini" => {
+                Ok(KeyProvider::OpenAi)
+            }
             other => Err(Error::InvalidInput(format!(
                 "Anbieter „{other}“ unbekannt, möglich: {}",
                 Self::ALL
