@@ -16,6 +16,8 @@ const MAX_ENTRIES: usize = 5000;
 pub struct TeamsSource<'a> {
     client: &'a GraphClient,
     team_id: String,
+    /// Startordner (Eintrags-ID im Team-Laufwerk), Standard: Wurzel.
+    start: String,
 }
 
 impl<'a> TeamsSource<'a> {
@@ -23,6 +25,16 @@ impl<'a> TeamsSource<'a> {
         Self {
             client,
             team_id: team_id.to_string(),
+            start: "root".to_string(),
+        }
+    }
+
+    /// Nur ein Ordner des Team-Laufwerks, z.B. der Dateiordner eines Kanals
+    /// ([`GraphClient::channel_files_folder`]).
+    pub fn with_folder(client: &'a GraphClient, team_id: &str, folder_id: &str) -> Self {
+        Self {
+            start: folder_id.to_string(),
+            ..Self::new(client, team_id)
         }
     }
 }
@@ -119,7 +131,7 @@ impl MaterialSource for TeamsSource<'_> {
         let mut listing = Listing::default();
         // Fehler in der Wurzel (z.B. 403) stoppen den Import, statt still als
         // „nichts gefunden“ zu enden.
-        self.walk("root", "", 0, &mut listing)?;
+        self.walk(&self.start, "", 0, &mut listing)?;
         Ok(listing)
     }
 
