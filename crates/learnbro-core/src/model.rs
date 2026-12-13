@@ -59,7 +59,7 @@ macro_rules! str_enum {
 
 str_enum!(
     /// Art der Quelle.
-    SourceType { Moodle => "moodle", Upload => "upload", Share => "share" }
+    SourceType { Moodle => "moodle", Upload => "upload", Share => "share", Teams => "teams" }
 );
 
 str_enum!(
