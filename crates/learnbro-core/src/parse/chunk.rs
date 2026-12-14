@@ -116,6 +116,35 @@ fn is_list_item(line: &str) -> bool {
     }
 }
 
+/// Überschriften im Text eines Chunks, ohne Gliederungsnummer. Weil beim
+/// Chunking die `#` von Markdown-Überschriften wegfallen, zählt auch eine kurze
+/// erste Zeile ohne Satzzeichen, die durch eine Leerzeile abgesetzt ist.
+pub(crate) fn headings(text: &str) -> Vec<String> {
+    let first = text
+        .split_once("\n\n")
+        .map(|(head, _)| head)
+        .filter(|h| {
+            !h.contains('\n')
+                && h.chars().count() <= 80
+                && !h.ends_with(['.', ',', ';', ':', '!', '?'])
+                && !is_list_item(h)
+        });
+    first
+        .into_iter()
+        .chain(text.lines().filter(|l| is_heading(l)))
+        .map(|line| {
+            let line = line.trim().trim_start_matches('#').trim();
+            match line.split_once(' ') {
+                Some((num, rest)) if num.chars().all(|c| c.is_ascii_digit() || c == '.') => {
+                    rest.trim().to_string()
+                }
+                _ => line.to_string(),
+            }
+        })
+        .filter(|h| h.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+        .collect()
+}
+
 /// Fügt Layout-Zeilenumbrüche innerhalb eines Absatzes zu Fließtext zusammen.
 /// Überschriften und Aufzählungspunkte bleiben eigene Zeilen. Eine Zeile, die
 /// mit einem Satzzeichen endet, bleibt eine eigene Zeile, wenn die nächste mit

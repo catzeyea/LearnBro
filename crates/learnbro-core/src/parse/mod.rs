@@ -18,7 +18,7 @@ pub mod ocr;
 pub mod pdf;
 pub mod text;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 
 /// Text einer Seite (bzw. des ganzen Dokuments, wenn es keine Seiten kennt).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +54,44 @@ pub fn parser_for<'a>(parsers: &'a [Box<dyn Parser>], ext: &str) -> Option<&'a d
         .iter()
         .find(|p| p.extensions().contains(&ext.as_str()))
         .map(|b| b.as_ref())
+}
+
+/// Größte Datei, die [`read_text`] annimmt.
+const READ_LIMIT: u64 = 50 * 1024 * 1024;
+
+/// Liest nur den Text einer Datei, ohne etwas zu speichern (z. B. ein
+/// Themenzettel, #128). Bilder gehen durch die Texterkennung.
+pub fn read_text(path: &std::path::Path, ocr: &dyn ocr::Ocr) -> Result<String> {
+    if std::fs::metadata(path)?.len() > READ_LIMIT {
+        return Err(Error::TooLarge { limit: READ_LIMIT });
+    }
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let bytes = std::fs::read(path)?;
+    let text = if ["png", "jpg", "jpeg"].contains(&ext.as_str()) {
+        ocr.recognize(&bytes)?
+    } else {
+        let parsers = default_parsers();
+        let parser = parser_for(&parsers, &ext).ok_or_else(|| {
+            Error::InvalidInput("Bitte eine Text-, Word-, PDF- oder Bilddatei wählen".into())
+        })?;
+        let pages = parser.parse(&bytes)?;
+        pages
+            .into_iter()
+            .map(|p| p.text)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    let text = chunk::normalize(&text);
+    if text.is_empty() {
+        return Err(Error::Parse(
+            "Kein Text gefunden. Einen Scan bitte als Bild (PNG oder JPG) wählen".into(),
+        ));
+    }
+    Ok(text)
 }
 
 #[cfg(test)]

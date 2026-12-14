@@ -223,6 +223,27 @@ mod tests {
     }
 
     #[test]
+    fn update_can_change_the_subject() {
+        let (mut db, sid) = setup();
+        let other = db.create_subject("Anderes Testfach").unwrap().id;
+        let a = db.assessment_create(&input(&sid, "X", None)).unwrap();
+        let u = db
+            .assessment_update(&a.id, &input(&other, "X", None))
+            .unwrap();
+        assert_eq!(u.subject_id, other);
+    }
+
+    #[test]
+    fn headings_are_suggested_as_topics() {
+        let text = "Netzwerke\n\nEin Satz über Netze.\n2.1 OSI-Modell\nNoch ein Satz.";
+        assert_eq!(
+            crate::parse::chunk::headings(text),
+            vec!["Netzwerke", "OSI-Modell"]
+        );
+        assert!(crate::parse::chunk::headings("Nur ein ganzer Satz.").is_empty());
+    }
+
+    #[test]
     fn invalid_input_is_rejected() {
         let (mut db, sid) = setup();
         assert!(db.assessment_create(&input(&sid, "  ", None)).is_err());

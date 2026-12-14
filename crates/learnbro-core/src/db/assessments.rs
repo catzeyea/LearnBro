@@ -6,6 +6,7 @@ use super::Db;
 use crate::assessment::{clean, Assessment, AssessmentInput};
 use crate::error::{Error, Result};
 use crate::ids;
+use crate::parse::chunk::headings;
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Assessment> {
     let topics: String = r.get(6)?;
@@ -48,7 +49,7 @@ impl Db {
         let due = input.due_date.clone().filter(|d| !d.is_empty());
         let n = self.conn.execute(
             "UPDATE assessments SET title = ?2, kind = ?3, due_date = ?4, topics = ?5, notes = ?6,
-                    status = COALESCE(?7, status), updated_at = ?8 WHERE id = ?1",
+                    status = COALESCE(?7, status), updated_at = ?8, subject_id = ?9 WHERE id = ?1",
             params![
                 id,
                 title,
@@ -57,7 +58,8 @@ impl Db {
                 serde_json::to_string(&topics).unwrap_or_else(|_| "[]".into()),
                 input.notes,
                 input.status,
-                super::now()
+                super::now(),
+                input.subject_id
             ],
         )?;
         if n == 0 {
@@ -89,6 +91,25 @@ impl Db {
                 row,
             )
             .optional()?)
+    }
+
+    /// Themenvorschläge aus dem Material eines Fachs (#128): erst die Abschnitte
+    /// (z. B. aus Moodle), dann die Überschriften im Text. Ohne Doppelte, höchstens `limit`.
+    pub fn topic_suggestions(&self, subject_id: &str, limit: usize) -> Result<Vec<String>> {
+        let items = self.list_items(subject_id)?;
+        let mut found: Vec<String> = items.iter().filter_map(|i| i.section.clone()).collect();
+        for item in &items {
+            for chunk in self.list_chunks(&item.id)? {
+                found.extend(headings(&chunk.text));
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        Ok(found
+            .into_iter()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty() && seen.insert(t.to_lowercase()))
+            .take(limit)
+            .collect())
     }
 
     /// Alle Arbeiten (optional eines Fachs), nach Datum aufsteigend, ohne Datum zuletzt.
