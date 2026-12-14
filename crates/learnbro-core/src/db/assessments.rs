@@ -3,7 +3,7 @@
 use rusqlite::{params, OptionalExtension};
 
 use super::Db;
-use crate::assessment::{clean, Assessment, AssessmentInput};
+use crate::assessment::{clean, headings, Assessment, AssessmentInput};
 use crate::error::{Error, Result};
 use crate::ids;
 
@@ -48,7 +48,7 @@ impl Db {
         let due = input.due_date.clone().filter(|d| !d.is_empty());
         let n = self.conn.execute(
             "UPDATE assessments SET title = ?2, kind = ?3, due_date = ?4, topics = ?5, notes = ?6,
-                    status = COALESCE(?7, status), updated_at = ?8 WHERE id = ?1",
+                    status = COALESCE(?7, status), updated_at = ?8, subject_id = ?9 WHERE id = ?1",
             params![
                 id,
                 title,
@@ -57,7 +57,8 @@ impl Db {
                 serde_json::to_string(&topics).unwrap_or_else(|_| "[]".into()),
                 input.notes,
                 input.status,
-                super::now()
+                super::now(),
+                input.subject_id
             ],
         )?;
         if n == 0 {
@@ -65,6 +66,34 @@ impl Db {
         }
         self.assessment_get(id)?
             .ok_or_else(|| Error::NotFound("Arbeit".into()))
+    }
+
+    /// Themenvorschläge (#128): zuerst die Abschnitte des Materials, dann Überschriften
+    /// aus dem Text. Prüfungsvorlagen zählen nicht, höchstens 30 Vorschläge.
+    pub fn topic_suggestions(&self, subject_id: &str) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT i.section, c.text FROM items i
+             JOIN chunks c ON c.item_id = i.id AND c.superseded = 0
+             WHERE i.subject_id = ?1 AND i.status = 'parsed' AND i.kind <> 'exam'
+             ORDER BY COALESCE(i.section, ''), i.title, c.ordinal",
+        )?;
+        let rows = st
+            .query_map([subject_id], |r| {
+                Ok((r.get::<_, Option<String>>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let sections = rows.iter().filter_map(|(s, _)| s.clone());
+        let found = rows.iter().flat_map(|(_, t)| headings(t));
+        let mut seen = std::collections::HashSet::new();
+        Ok(sections
+            .chain(found)
+            .map(|t| t.trim().to_string())
+            .filter(|t| {
+                let key = t.to_lowercase();
+                !matches!(key.as_str(), "" | "allgemein" | "general") && seen.insert(key)
+            })
+            .take(30)
+            .collect())
     }
 
     /// Löscht eine Arbeit.

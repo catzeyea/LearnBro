@@ -2,7 +2,78 @@
 //! hat Art, optionales Datum, Themenliste, Hinweise und Status. Das sind Nutzereingaben;
 //! Abgeleitetes (Lernplan, Themensuche) wird getrennt gespeichert und bleibt neu erzeugbar.
 
+use std::path::Path;
+
 use crate::error::{Error, Result};
+use crate::parse::chunk::is_heading;
+use crate::parse::ocr::Ocr;
+
+/// Höchstgröße eines Themenzettels.
+const MAX_SHEET_BYTES: u64 = 50 * 1024 * 1024;
+/// Höchstens so viele Zeichen werden aus einem Themenzettel übernommen.
+const MAX_SHEET_CHARS: usize = 20_000;
+
+/// Liest den Text eines Themenzettels (#128): Text, PDF, Word oder Foto (OCR, #13).
+/// Er wird nicht als Lernmaterial gespeichert, sondern nur zurückgegeben.
+pub fn read_topic_sheet(path: &Path, ocr: &dyn Ocr) -> Result<String> {
+    if std::fs::metadata(path)?.len() > MAX_SHEET_BYTES {
+        return Err(Error::InvalidInput(
+            "Die Datei ist zu groß (höchstens 50 MB)".into(),
+        ));
+    }
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let text = match ext.as_str() {
+        "png" | "jpg" | "jpeg" => ocr.recognize(&std::fs::read(path)?)?,
+        "txt" | "md" | "pdf" | "docx" => crate::import::extract_file(path)?
+            .into_iter()
+            .map(|p| p.text)
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => {
+            return Err(Error::InvalidInput(
+                "Bitte eine Text-, PDF-, Word- oder Bilddatei (PNG, JPG) wählen".into(),
+            ))
+        }
+    };
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(Error::InvalidInput(
+            "In der Datei wurde kein Text gefunden. Bei einem Scan bitte ein Foto (PNG, JPG) wählen"
+                .into(),
+        ));
+    }
+    Ok(text.chars().take(MAX_SHEET_CHARS).collect())
+}
+
+/// Überschriften in einem Chunk, ohne Gliederungsnummern. Markdown-`#` entfernt der
+/// Chunker, deshalb zählt auch eine kurze Einzelzeile vor einem Absatz.
+pub(crate) fn headings(text: &str) -> Vec<String> {
+    let blocks: Vec<&str> = text.split("\n\n").collect();
+    let mut out = Vec::new();
+    for (i, block) in blocks.iter().enumerate() {
+        let mut lines = block.trim().lines();
+        let line = lines.next().unwrap_or("").trim();
+        let alone = lines.next().is_none()
+            && i + 1 < blocks.len()
+            && line.chars().count() <= 60
+            && line.split_whitespace().count() <= 6
+            && line.starts_with(char::is_uppercase)
+            && !line.ends_with(['.', ',', ';', ':', '!', '?']);
+        if !(is_heading(line) || alone) {
+            continue;
+        }
+        let title = line
+            .trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == '#')
+            .trim();
+        if title.chars().count() >= 3 {
+            out.push(title.to_string());
+        }
+    }
+    out
+}
 
 /// Art der Arbeit.
 pub const KINDS: [&str; 5] = [
@@ -220,6 +291,105 @@ mod tests {
                 .as_deref(),
             Some("2026-05-01")
         );
+    }
+
+    /// SYNTHETISCHE OCR: gibt immer denselben Text zurück.
+    struct FakeOcr;
+    impl Ocr for FakeOcr {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+        fn is_available(&self) -> bool {
+            true
+        }
+        fn recognize(&self, _image: &[u8]) -> Result<String> {
+            Ok("Subnetting\n".into())
+        }
+    }
+
+    #[test]
+    fn topic_sheet_reads_text_and_images() {
+        let dir = std::env::temp_dir().join(crate::ids::new_id("sheettest"));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, content) in [
+            ("a.txt", "TCP\n"),
+            ("b.PNG", "x"),
+            ("c.exe", "x"),
+            ("d.txt", " "),
+        ] {
+            std::fs::write(dir.join(name), content).unwrap();
+        }
+        assert_eq!(
+            read_topic_sheet(&dir.join("a.txt"), &FakeOcr).unwrap(),
+            "TCP"
+        );
+        assert_eq!(
+            read_topic_sheet(&dir.join("b.PNG"), &FakeOcr).unwrap(),
+            "Subnetting"
+        );
+        assert!(read_topic_sheet(&dir.join("c.exe"), &FakeOcr).is_err());
+        assert!(read_topic_sheet(&dir.join("d.txt"), &FakeOcr).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn headings_are_found_in_chunk_text() {
+        let text = "2.1 Subnetting\n\nEin Satz dazu.\n\nRouting\n\nNoch ein Satz.";
+        assert_eq!(headings(text), vec!["Subnetting", "Routing"]);
+        assert!(headings("Nur ein normaler Satz.").is_empty());
+    }
+
+    #[test]
+    fn suggestions_come_from_sections_and_headings() {
+        let (mut db, sid) = setup();
+        db.upsert_source(&crate::model::Source {
+            id: "src_t".into(),
+            source_type: crate::model::SourceType::Upload,
+            base_url: None,
+            name: "T".into(),
+        })
+        .unwrap();
+        let item = db
+            .upsert_item(&crate::db::NewItem {
+                subject_id: sid.clone(),
+                source_id: "src_t".into(),
+                remote_id: "1".into(),
+                kind: crate::model::ItemKind::File,
+                title: "S.pdf".into(),
+                section: Some("Netzwerke".into()),
+                mime: None,
+                content_hash: None,
+                remote_modified: None,
+                url: None,
+            })
+            .unwrap();
+        db.replace_chunks(
+            &item.id,
+            &[crate::db::NewChunk {
+                text: "NETZWERKE\n\n1 Subnetting\n\nText dazu.".into(),
+                page_from: None,
+                page_to: None,
+            }],
+        )
+        .unwrap();
+        db.set_item_status(&item.id, crate::model::ItemStatus::Parsed, None)
+            .unwrap();
+        assert_eq!(
+            db.topic_suggestions(&sid).unwrap(),
+            vec!["Netzwerke", "Subnetting"]
+        );
+        assert!(db.topic_suggestions("anderes").unwrap().is_empty());
+    }
+
+    #[test]
+    fn update_can_change_the_subject() {
+        let (mut db, sid) = setup();
+        let other = db.create_subject("Anderes Fach").unwrap();
+        let a = db.assessment_create(&input(&sid, "X", None)).unwrap();
+        let u = db
+            .assessment_update(&a.id, &input(&other.id, "X", None))
+            .unwrap();
+        assert_eq!(u.subject_id, other.id);
     }
 
     #[test]

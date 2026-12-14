@@ -75,7 +75,7 @@ pub fn normalize(text: &str) -> String {
 }
 
 /// Eine Zeile als Überschrift erkannt?
-fn is_heading(line: &str) -> bool {
+pub(crate) fn is_heading(line: &str) -> bool {
     let line = line.trim();
     let n = line.chars().count();
     if n == 0 || n > 80 {

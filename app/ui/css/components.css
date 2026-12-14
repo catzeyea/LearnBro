@@ -55,6 +55,10 @@ section.card textarea { width: 100%; font: inherit; padding: var(--space-10) var
 .aichip.local .chip-where { color: var(--good); } .aichip.cloud .chip-where { color: var(--warn); } .aichip.off .chip-where { color: var(--bad); }
 .chip { display: inline-block; border-radius: var(--radius-pill); padding: 0 var(--space-10); font-size: var(--fs-xs); background: var(--accent-soft); }
 .chip.local { color: var(--good); } .chip.cloud { color: var(--warn); } .chip.off { color: var(--bad); }
+.chip-x { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 0 0 var(--space-6); }
+.wizsteps { display: flex; flex-wrap: wrap; gap: var(--space-14); list-style: none; padding: 0; color: var(--muted); font-size: var(--fs-sm); } .wizsteps [aria-current] { color: var(--accent); font-weight: 700; }
+.summary { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-8) var(--space-14); } .summary dt { font-weight: 600; } .summary dd { margin: 0; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-line { margin: var(--space-10) 0; } .ai-line p { margin: var(--space-6) 0 0; }
 .estimate { margin: var(--space-10) 0; padding: var(--space-10) var(--space-14); border: 1px dashed var(--line); border-radius: var(--radius-md); } .estimate h3 { margin: 0 0 var(--space-6); font-size: var(--fs-sm); } ul.est { font-size: var(--fs-sm); margin: 0; }
 .form.grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; } .field { display: grid; gap: var(--space-4); font-size: var(--fs-sm); } .field .lbl { font-weight: 600; color: var(--text); }

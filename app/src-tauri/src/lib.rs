@@ -1854,6 +1854,27 @@ fn assessment_delete(id: String) -> CmdResult<()> {
     db.assessment_delete(&id).map_err(|e| e.to_string())
 }
 
+/// Themenvorschläge aus dem Material eines Fachs.
+#[tauri::command]
+fn topic_suggestions(subject_id: String) -> CmdResult<Vec<String>> {
+    let (db, _) = open_db()?;
+    db.topic_suggestions(&subject_id).map_err(|e| e.to_string())
+}
+
+/// Text eines Themenzettels lesen (Text, PDF, Word, Foto). Speichert nichts.
+#[tauri::command]
+async fn topic_sheet_read(path: String) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        learnbro_core::assessment::read_topic_sheet(
+            std::path::Path::new(&path),
+            &learnbro_core::parse::ocr::TesseractCli::default(),
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Neues Fach anlegen.
 #[tauri::command]
 fn subject_create(name: String) -> CmdResult<SubjectDto> {
@@ -1908,6 +1929,8 @@ pub fn run() {
             assessment_create,
             assessment_update,
             assessment_delete,
+            topic_suggestions,
+            topic_sheet_read,
             subject_create,
             subject_rename,
             subject_delete,
