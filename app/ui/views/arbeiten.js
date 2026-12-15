@@ -42,8 +42,10 @@ export async function render(root, nav) {
           onchange: async (e) => { try { await call("assessment_topic_done", { id: a.id, topic: t, done: e.target.checked }); toast(e.target.checked ? "Abgehakt." : "Wieder offen."); load(); } catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); } } }), ` ${t}`))),
       a.topics.length > 0 && h("p", { class: "hint" }, `${a.done_topics.length} von ${a.topics.length} Themen erledigt`),
       a.notes && h("p", { class: "hint" }, a.notes),
+      a.materials.length > 0 && h("p", { class: "hint", "data-materials": "" }, `Material: ${a.materials.join(", ")}`),
       a.grade && h("p", { class: "hint", "data-grade": "" }, `Ergebnis: ${a.grade}${a.result_notes ? ` · ${a.result_notes}` : ""}`),
       h("div", { class: "row" }, h("button", { onclick: () => edit(a) }, "Bearbeiten"),
+        h("button", { class: "photo-btn", onclick: () => photo(a) }, "Foto hinzufügen"),
         h("button", { class: "spots-btn", onclick: () => spots(a) }, "Das solltest du lernen"),
         h("button", { class: "plan-btn", onclick: () => togglePlan(a) }, "Lernplan"),
         h("button", { class: "gen-btn", onclick: () => generate(a) }, "Dazu erzeugen"),
@@ -53,6 +55,30 @@ export async function render(root, nav) {
   }
 
   const extra = (a) => box.querySelector(`[data-id="${a.id}"] .arbeit-extra`);
+
+  // Foto einer Mitschrift: erst erkennen, Text prüfen und korrigieren, dann als Material der Arbeit speichern (#143).
+  async function photo(a) {
+    const host = extra(a);
+    host.dataset.view = "photo";
+    let path;
+    try { path = await call("pick_path", { folder: false }); } catch (e) { toast(friendly(e)); return; }
+    if (!path) return;
+    host.replaceChildren(h("p", { class: "hint", role: "status" }, "Text wird erkannt …"));
+    let r;
+    try { r = await call("photo_recognize", { path }); } catch (e) { host.replaceChildren(errorBox(e, nav)); return; }
+    const title = h("input", { type: "text", id: "p-title", value: path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") });
+    const text = h("textarea", { id: "p-text", rows: "10" });
+    text.value = r.text;
+    host.replaceChildren(h("section", { class: "card", "aria-label": "Foto prüfen" }, h("h3", {}, "Erkannten Text prüfen"),
+      r.warning && h("p", { class: "error", role: "alert", id: "p-warn" }, r.warning),
+      h("p", { class: "hint" }, "Korrigiere Fehler der Texterkennung, bevor der Text als Material gespeichert wird."),
+      h("div", { class: "form" }, h("label", {}, "Titel", title), h("label", {}, "Text", text)),
+      h("div", { class: "row end" }, h("button", { onclick: () => host.replaceChildren() }, "Abbrechen"),
+        h("button", { class: "primary", id: "p-save", onclick: async () => {
+          try { await call("photo_save", { id: a.id, title: title.value, text: text.value }); toast("Als Material gespeichert."); load(); } catch (e) { toast(friendly(e)); }
+        } }, "Als Material speichern"))));
+    text.focus();
+  }
 
   // KI-Themensuche: die besten Lernstellen im Material, priorisiert und mit Quellen (#129).
   async function spots(a) {

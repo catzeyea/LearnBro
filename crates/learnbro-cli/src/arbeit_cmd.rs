@@ -63,6 +63,22 @@ pub enum ArbeitCommand {
         #[arg(long, value_enum)]
         ai: Option<crate::ai_cmd::Choice>,
     },
+    /// Foto einer Mitschrift per OCR lesen und als Material der Arbeit speichern
+    Photo {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Bilddatei (png, jpg, jpeg, tif, tiff, bmp)
+        path: std::path::PathBuf,
+        /// Titel des Materials
+        #[arg(long, default_value = "")]
+        title: String,
+        /// Nur den erkannten Text zeigen, nichts speichern
+        #[arg(long)]
+        dry_run: bool,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+    },
     /// Zeigt die gespeicherten Lernstellen einer Arbeit mit Quellen
     Spots {
         /// Nr. in der Liste
@@ -299,6 +315,37 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
             );
             for d in &made.dropped {
                 println!("  verworfen: {d}");
+            }
+        }
+        ArbeitCommand::Photo {
+            nr,
+            path,
+            title,
+            dry_run,
+            subject,
+        } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            let r = learnbro_core::import::photo::recognize(
+                &path,
+                &learnbro_core::parse::ocr::TesseractCli::default(),
+                learnbro_core::import::photo::MAX_PHOTO_BYTES,
+            )?;
+            println!("{}\n", r.text);
+            if let Some(w) = &r.warning {
+                println!("Hinweis: {w}");
+            }
+            if dry_run {
+                println!("(Trockenlauf, nichts gespeichert)");
+            } else {
+                let title = if title.is_empty() {
+                    path.file_stem()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                } else {
+                    title
+                };
+                learnbro_core::import::photo::save(&mut db, &a.id, &title, &r.text)?;
+                println!("Gespeichert als Material der Arbeit „{}“.", a.title);
             }
         }
         ArbeitCommand::Spots { nr, subject } => {
