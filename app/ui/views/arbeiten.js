@@ -2,6 +2,7 @@
 import { call, friendly, tzOffsetSecs } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, toast } from "../dom.js";
+import { panel } from "../erzeugen.js";
 
 const KINDS = [["klassenarbeit", "Klassenarbeit"], ["test", "Test"], ["klausur", "Klausur"], ["zwischenpruefung", "Zwischenprüfung"], ["abschlusspruefung", "Abschlussprüfung"]];
 
@@ -34,9 +35,72 @@ export async function render(root, nav) {
     box.replaceChildren(h("ul", { class: "sheetlist" }, list.map((a) => h("li", { class: "card arbeit", "data-id": a.id },
       h("div", { class: "row" }, h("h2", {}, a.title), h("span", { class: `tag ${a.days_left != null && a.days_left <= 7 && a.days_left >= 0 ? "warn" : "muted"}` }, countdown(a.days_left))),
       h("p", { class: "hint" }, `${a.kind_label} · ${a.subject}${a.due_date ? ` · ${fmtDate(a.due_date)}` : ""} · ${a.status}`),
-      a.topics.length > 0 && h("div", { class: "row" }, a.topics.map((t) => h("span", { class: "chip" }, t))),
+      a.topics.length > 0 && h("div", { class: "row", role: "group", "aria-label": "Themen abhaken" }, a.topics.map((t) => h("label", { class: "chip check" },
+        h("input", { type: "checkbox", checked: a.done_topics.some((d) => d.toLowerCase() === t.toLowerCase()), "aria-label": `${t} erledigt`,
+          onchange: async (e) => { try { await call("assessment_topic_done", { id: a.id, topic: t, done: e.target.checked }); toast(e.target.checked ? "Abgehakt." : "Wieder offen."); load(); } catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); } } }), ` ${t}`))),
+      a.topics.length > 0 && h("p", { class: "hint" }, `${a.done_topics.length} von ${a.topics.length} Themen erledigt`),
       a.notes && h("p", { class: "hint" }, a.notes),
-      h("div", { class: "row" }, h("button", { onclick: () => edit(a) }, "Bearbeiten"), h("button", { class: "link", onclick: () => ask(a) }, "Löschen"))))));
+      a.grade && h("p", { class: "hint", "data-grade": "" }, `Ergebnis: ${a.grade}${a.result_notes ? ` · ${a.result_notes}` : ""}`),
+      h("div", { class: "row" }, h("button", { onclick: () => edit(a) }, "Bearbeiten"),
+        h("button", { class: "plan-btn", onclick: () => togglePlan(a) }, "Lernplan"),
+        h("button", { class: "gen-btn", onclick: () => generate(a) }, "Dazu erzeugen"),
+        h("button", { class: "res-btn", onclick: () => result(a) }, "Ergebnis eintragen"),
+        h("button", { class: "link", onclick: () => ask(a) }, "Löschen")),
+      h("div", { class: "arbeit-extra" })))));
+  }
+
+  const extra = (a) => box.querySelector(`[data-id="${a.id}"] .arbeit-extra`);
+
+  // Lernplan bis zum Datum: wird bei jedem Öffnen neu berechnet, Tage ohne Lernen verschieben den Rest von selbst.
+  async function togglePlan(a) {
+    const host = extra(a);
+    if (host.dataset.view === "plan") { host.replaceChildren(); host.dataset.view = ""; return; }
+    host.dataset.view = "plan";
+    if (!a.due_date) { host.replaceChildren(h("p", { class: "hint" }, "Trage ein Datum ein, dann entsteht hier ein Lernplan.")); return; }
+    let p;
+    try { p = await call("assessment_plan", { id: a.id, tzOffsetSecs: tzOffsetSecs() }); } catch (e) { host.replaceChildren(h("p", { class: "error", role: "alert" }, friendly(e))); return; }
+    const notes = [];
+    if (p.open_topics === 0) notes.push("Alle Themen sind abgehakt.");
+    else if (p.no_time) notes.push(`Es bleibt kein Lerntag mehr. ${p.open_topics} Themen sind offen, wiederhole heute am besten die schwächsten.`);
+    if (p.tight) notes.push("Das Pensum pro Tag ist hoch. Früher anfangen oder Themen streichen hilft.");
+    host.replaceChildren(h("section", { class: "plan", "aria-label": "Lernplan" }, h("h3", {}, "Lernplan"),
+      ...notes.map((n) => h("p", { class: "hint" }, n)),
+      h("ol", { class: "planlist" }, p.days.map((d) => h("li", { class: d.offset === 0 ? "today" : "" },
+        h("strong", {}, d.offset === 0 ? "Heute" : fmtDate(d.date)), ": ",
+        d.entries.map((e) => (e.phase === "review" ? `${e.topic} (wiederholen)` : e.topic)).join(", ")))),
+      h("p", { class: "hint" }, "Schätzung: schwache Themen kommen zuerst, die letzten Tage sind zum Wiederholen. Der Plan wird bei jedem Öffnen neu berechnet.")));
+  }
+
+  // Karten oder Lernzettel zu einem Thema der Arbeit erzeugen, Thema ist vorbelegt.
+  function generate(a) {
+    const host = extra(a);
+    host.dataset.view = "gen";
+    const topic = (a.topics.find((t) => !a.done_topics.includes(t)) ?? a.topics[0]) ?? "";
+    host.replaceChildren(h("section", { class: "card", "aria-label": "Dazu erzeugen" }, h("h3", {}, "Dazu erzeugen"),
+      h("p", { class: "hint" }, "Wähle, was zu den Themen entstehen soll."),
+      h("div", { class: "row" },
+        h("button", { class: "gen-sheet", onclick: () => open("sheet") }, "Lernzettel"),
+        h("button", { class: "gen-cards", onclick: () => open("cards") }, "Karten"),
+        h("button", { class: "gen-tasks", onclick: () => nav.go("pruefung") }, "Übungen und Probearbeit")),
+      h("div", { class: "gen-slot" })));
+    function open(kind) {
+      host.querySelector(".gen-slot").replaceChildren(panel({ kind, subjects, subjectId: a.subject_id, presetTopic: topic, nav, onDone: () => load() }));
+    }
+  }
+
+  // Nach der Arbeit: Note/Ergebnis und Notizen.
+  function result(a) {
+    const grade = h("input", { type: "text", id: "r-grade", value: a.grade ?? "", placeholder: "z. B. 2 oder 78 %" });
+    const notes = h("textarea", { id: "r-notes", rows: "3", placeholder: "Was lief gut, was nicht?" });
+    notes.value = a.result_notes ?? "";
+    const host = extra(a);
+    host.dataset.view = "res";
+    host.replaceChildren(h("section", { class: "card", "aria-label": "Ergebnis eintragen" }, h("h3", {}, "Ergebnis eintragen"),
+      h("div", { class: "form" }, h("label", {}, "Note oder Ergebnis", grade), h("label", {}, "Notizen", notes)),
+      h("div", { class: "row end" }, h("button", { onclick: () => host.replaceChildren() }, "Abbrechen"),
+        h("button", { class: "primary", id: "r-save", onclick: async () => {
+          try { await call("assessment_result", { id: a.id, grade: grade.value || null, notes: notes.value }); toast("Gespeichert."); load(); } catch (e) { toast(friendly(e)); }
+        } }, "Speichern"))));
   }
 
   function ask(a) {

@@ -1763,6 +1763,9 @@ struct AssessmentDto {
     topics: Vec<String>,
     notes: String,
     status: String,
+    done_topics: Vec<String>,
+    grade: Option<String>,
+    result_notes: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -1798,6 +1801,9 @@ fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64)
         topics: a.topics,
         notes: a.notes,
         status: a.status,
+        done_topics: a.done_topics,
+        grade: a.grade,
+        result_notes: a.result_notes,
     }
 }
 
@@ -1854,6 +1860,83 @@ fn assessment_delete(id: String) -> CmdResult<()> {
     db.assessment_delete(&id).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct PlanEntryDto {
+    topic: String,
+    /// `learn` oder `review`
+    phase: &'static str,
+}
+
+#[derive(Serialize)]
+struct PlanDayDto {
+    offset: i64,
+    date: String,
+    entries: Vec<PlanEntryDto>,
+}
+
+#[derive(Serialize)]
+struct PlanDto {
+    days: Vec<PlanDayDto>,
+    open_topics: usize,
+    tight: bool,
+    no_time: bool,
+}
+
+/// Lernplan einer Arbeit bis zum Datum (abgeleitet, wird bei jedem Aufruf neu berechnet).
+#[tauri::command]
+fn assessment_plan(id: String, tz_offset_secs: i64) -> CmdResult<PlanDto> {
+    let (db, _) = open_db()?;
+    let a = db
+        .assessment_get(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Arbeit nicht gefunden")?;
+    let today = (now_secs() + tz_offset_secs).div_euclid(86_400);
+    let analysis =
+        learnbro_core::weakness::analyze_subject(&db, &a.subject_id).map_err(|e| e.to_string())?;
+    let plan =
+        learnbro_core::plan::for_assessment(&a, &analysis, today).map_err(|e| e.to_string())?;
+    Ok(PlanDto {
+        open_topics: plan.open_topics,
+        tight: plan.tight,
+        no_time: plan.no_time,
+        days: plan
+            .days
+            .into_iter()
+            .map(|d| PlanDayDto {
+                offset: d.offset,
+                date: learnbro_core::assessment::format_date(today + d.offset),
+                entries: d
+                    .entries
+                    .into_iter()
+                    .map(|e| PlanEntryDto {
+                        topic: e.topic,
+                        phase: match e.phase {
+                            learnbro_core::plan::Phase::Learn => "learn",
+                            learnbro_core::plan::Phase::Review => "review",
+                        },
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
+
+/// Thema einer Arbeit abhaken oder wieder öffnen.
+#[tauri::command]
+fn assessment_topic_done(id: String, topic: String, done: bool) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.assessment_set_topic_done(&id, &topic, done)
+        .map_err(|e| e.to_string())
+}
+
+/// Note/Ergebnis und Notizen nach der Arbeit eintragen.
+#[tauri::command]
+fn assessment_result(id: String, grade: Option<String>, notes: String) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.assessment_set_result(&id, grade.as_deref(), &notes)
+        .map_err(|e| e.to_string())
+}
+
 /// Neues Fach anlegen.
 #[tauri::command]
 fn subject_create(name: String) -> CmdResult<SubjectDto> {
@@ -1908,6 +1991,9 @@ pub fn run() {
             assessment_create,
             assessment_update,
             assessment_delete,
+            assessment_plan,
+            assessment_topic_done,
+            assessment_result,
             subject_create,
             subject_rename,
             subject_delete,

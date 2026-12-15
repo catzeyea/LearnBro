@@ -18,13 +18,16 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Assessment> {
         notes: r.get(7)?,
         topics: serde_json::from_str(&topics).unwrap_or_default(),
         status: r.get(5)?,
+        done_topics: serde_json::from_str(&r.get::<_, String>(10)?).unwrap_or_default(),
+        grade: r.get(11)?,
+        result_notes: r.get(12)?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
     })
 }
 
 const COLS: &str =
-    "id, subject_id, title, kind, due_date, status, topics, notes, created_at, updated_at";
+    "id, subject_id, title, kind, due_date, status, topics, notes, created_at, updated_at, done_topics, grade, result_notes";
 
 impl Db {
     /// Legt eine Arbeit an.
@@ -65,6 +68,54 @@ impl Db {
         }
         self.assessment_get(id)?
             .ok_or_else(|| Error::NotFound("Arbeit".into()))
+    }
+
+    /// Hakt ein Thema ab oder wieder auf. Das Thema muss zur Arbeit gehören.
+    pub fn assessment_set_topic_done(&mut self, id: &str, topic: &str, done: bool) -> Result<()> {
+        let a = self
+            .assessment_get(id)?
+            .ok_or_else(|| Error::NotFound("Arbeit".into()))?;
+        let topic = topic.trim();
+        let Some(canonical) = a.topics.iter().find(|t| t.eq_ignore_ascii_case(topic)) else {
+            return Err(Error::InvalidInput(format!(
+                "„{topic}“ gehört nicht zu dieser Arbeit"
+            )));
+        };
+        let mut list: Vec<String> = a
+            .done_topics
+            .into_iter()
+            .filter(|t| !t.eq_ignore_ascii_case(canonical))
+            .collect();
+        if done {
+            list.push(canonical.clone());
+        }
+        self.conn.execute(
+            "UPDATE assessments SET done_topics = ?2, updated_at = ?3 WHERE id = ?1",
+            params![
+                id,
+                serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()),
+                super::now()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Trägt Note/Ergebnis und Notizen nach der Arbeit ein; der Status wird „geschrieben“.
+    pub fn assessment_set_result(
+        &mut self,
+        id: &str,
+        grade: Option<&str>,
+        notes: &str,
+    ) -> Result<()> {
+        let grade = grade.map(str::trim).filter(|g| !g.is_empty());
+        let n = self.conn.execute(
+            "UPDATE assessments SET grade = ?2, result_notes = ?3, status = 'geschrieben', updated_at = ?4 WHERE id = ?1",
+            params![id, grade, notes.trim(), super::now()],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound("Arbeit".into()));
+        }
+        Ok(())
     }
 
     /// Löscht eine Arbeit.

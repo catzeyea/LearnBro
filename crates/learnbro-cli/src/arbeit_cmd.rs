@@ -5,6 +5,7 @@ use std::path::Path;
 use anyhow::{bail, Result};
 use clap::Subcommand;
 use learnbro_core::assessment::{self, AssessmentInput, KINDS};
+use learnbro_core::plan;
 
 use crate::import_cmd::{find_subject, open_db};
 
@@ -41,6 +42,56 @@ pub enum ArbeitCommand {
         /// Fach der Liste (wie bei `list`)
         subject: Option<String>,
     },
+    /// Zeigt den Lernplan bis zum Datum (Tage × Themen, schwache Themen zuerst)
+    Plan {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Fach der Liste (wie bei `list`)
+        subject: Option<String>,
+    },
+    /// Hakt ein Thema ab (oder mit --undo wieder auf)
+    Done {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Thema, wie bei der Arbeit eingetragen
+        topic: String,
+        /// Wieder als offen markieren
+        #[arg(long)]
+        undo: bool,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+    },
+    /// Trägt Note/Ergebnis und Notizen nach der Arbeit ein
+    Result {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Note oder Ergebnis, z. B. „2“ oder „78 %“
+        #[arg(long)]
+        grade: Option<String>,
+        /// Notizen: was lief gut, was nicht
+        #[arg(long, default_value = "")]
+        notes: String,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+    },
+}
+
+fn pick(
+    db: &learnbro_core::db::Db,
+    nr: usize,
+    subject: Option<&str>,
+) -> Result<assessment::Assessment> {
+    let sid = subject
+        .map(|s| find_subject(db, s))
+        .transpose()?
+        .map(|s| s.id);
+    let list = db.assessment_list(sid.as_deref())?;
+    match nr.checked_sub(1).and_then(|i| list.into_iter().nth(i)) {
+        Some(a) => Ok(a),
+        None => bail!("Keine Arbeit Nr. {nr} (siehe `learnbro arbeit list`)"),
+    }
 }
 
 /// Heutiges Datum als Tage seit 1970 (UTC; für die Anzeige „in n Tagen“ genau genug).
@@ -146,6 +197,78 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
             if !a.notes.is_empty() {
                 println!("Hinweise: {}", a.notes);
             }
+            if !a.done_topics.is_empty() {
+                println!("Abgehakt: {}", a.done_topics.join(", "));
+            }
+            if let Some(g) = &a.grade {
+                println!("Ergebnis: {g}");
+            }
+            if !a.result_notes.is_empty() {
+                println!("Notizen danach: {}", a.result_notes);
+            }
+        }
+        ArbeitCommand::Plan { nr, subject } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            let analysis = learnbro_core::weakness::analyze_subject(&db, &a.subject_id)?;
+            let today = today_days();
+            let p = plan::for_assessment(&a, &analysis, today)?;
+            println!("{} – {}", a.title, countdown(&a.due_date));
+            if a.due_date.is_none() {
+                println!(
+                    "Ohne Datum gibt es keinen Plan. Datum eintragen, dann erscheint er hier."
+                );
+            } else if p.no_time && p.open_topics > 0 {
+                println!(
+                    "Kein Lerntag mehr übrig, {} Themen sind offen. Heute am besten die schwächsten wiederholen.",
+                    p.open_topics
+                );
+            } else if p.open_topics == 0 {
+                println!("Alle Themen abgehakt.");
+            }
+            for d in &p.days {
+                let list: Vec<String> = d
+                    .entries
+                    .iter()
+                    .map(|e| match e.phase {
+                        plan::Phase::Learn => e.topic.clone(),
+                        plan::Phase::Review => format!("{} (wiederholen)", e.topic),
+                    })
+                    .collect();
+                println!(
+                    "{} {}: {}",
+                    if d.offset == 0 { "▶" } else { " " },
+                    assessment::format_date(today + d.offset),
+                    list.join(", ")
+                );
+            }
+            if p.tight {
+                println!("Hinweis: Das Pensum pro Tag ist hoch. Früher anfangen oder Themen streichen hilft.");
+            }
+            println!("(Schätzung: Die Verteilung ist ein Vorschlag, kein Muss.)");
+        }
+        ArbeitCommand::Done {
+            nr,
+            topic,
+            undo,
+            subject,
+        } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            db.assessment_set_topic_done(&a.id, &topic, !undo)?;
+            println!(
+                "{} „{}“.",
+                if undo { "Wieder offen:" } else { "Abgehakt:" },
+                topic.trim()
+            );
+        }
+        ArbeitCommand::Result {
+            nr,
+            grade,
+            notes,
+            subject,
+        } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            db.assessment_set_result(&a.id, grade.as_deref(), &notes)?;
+            println!("Gespeichert, Status „geschrieben“.");
         }
     }
     Ok(())
