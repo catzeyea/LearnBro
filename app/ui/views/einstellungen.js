@@ -281,7 +281,7 @@ function privacyTab(st) {
 function lernenTab() {
   return h("section", { class: "card" }, h("h2", {}, "Lernen"),
     h("p", { class: "hint" }, "Ein kleines Ziel hilft, dranzubleiben. Kurz und regelmäßig schlägt lang und selten."),
-    goalRow(), streakRow(),
+    goalRow(), planGoalRow(), streakRow(),
     h("p", { class: "hint" }, "Wann eine Karte wiederkommt, bestimmt das Verfahren SM-2.", help("sm2", "Was ist SM-2?")));
 }
 
@@ -322,6 +322,16 @@ function goalRow() {
   const doSave = async () => { await save(); saved = input.value; mark.className = "dirty saved"; mark.textContent = "✓ Gespeichert"; };
   input.addEventListener("change", doSave);
   return h("div", { class: "row" }, h("label", { for: "goal" }, "Tagesziel in Karten (0 = keins): "), input, h("button", { onclick: doSave }, "Speichern"), mark);
+}
+
+function planGoalRow() {
+  const box = h("input", { type: "checkbox", id: "goal-from-plan", checked: true });
+  call("settings_get_goal_from_plan").then((v) => { box.checked = v; }).catch(() => {});
+  box.addEventListener("change", async () => {
+    try { await call("settings_set_goal_from_plan", { on: box.checked }); toast(box.checked ? "Der Lernplan erhöht das Tagesziel." : "Das Tagesziel bleibt, wie du es eingestellt hast."); }
+    catch (e) { box.checked = !box.checked; toast(friendly(e)); }
+  });
+  return h("label", { class: "check" }, box, " Tagesziel an den Lernplan anpassen: je Thema, das heute im Plan der nächsten Arbeit steht, kommen 5 Karten dazu.");
 }
 
 function streakRow() {

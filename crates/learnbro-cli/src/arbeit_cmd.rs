@@ -316,8 +316,14 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
                     list.join(", ")
                 );
             }
-            if p.tight {
-                println!("Hinweis: Das Pensum pro Tag ist hoch. Früher anfangen oder Themen streichen hilft.");
+            if let Some(d) = a
+                .due_date
+                .as_deref()
+                .and_then(|d| assessment::days_until(d, today).ok())
+            {
+                if let Some(note) = plan::pace_note(&p, d) {
+                    println!("{note}");
+                }
             }
             println!("(Schätzung: Die Verteilung ist ein Vorschlag, kein Muss.)");
         }

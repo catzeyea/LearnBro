@@ -20,6 +20,8 @@ pub struct AppSettings {
     pub daily_goal: u32,
     /// Lernserie (Streak) auf der Startseite zeigen. Wer keinen Druck will, schaltet sie ab.
     pub show_streak: bool,
+    /// Das Tagesziel um den heutigen Teil des Lernplans der nächsten Arbeit erhöhen (#139).
+    pub goal_from_plan: bool,
 }
 
 impl Default for AppSettings {
@@ -27,6 +29,7 @@ impl Default for AppSettings {
         Self {
             daily_goal: DEFAULT_DAILY_GOAL,
             show_streak: true,
+            goal_from_plan: true,
         }
     }
 }
@@ -74,6 +77,14 @@ pub fn set_daily_goal(data_dir: &Path, goal: u32) -> Result<AppSettings> {
 pub fn set_show_streak(data_dir: &Path, show: bool) -> Result<AppSettings> {
     let mut s = AppSettings::load(data_dir)?;
     s.show_streak = show;
+    s.save(data_dir)?;
+    Ok(s)
+}
+
+/// Schaltet ein, ob der Lernplan das Tagesziel erhöht.
+pub fn set_goal_from_plan(data_dir: &Path, on: bool) -> Result<AppSettings> {
+    let mut s = AppSettings::load(data_dir)?;
+    s.goal_from_plan = on;
     s.save(data_dir)?;
     Ok(s)
 }
