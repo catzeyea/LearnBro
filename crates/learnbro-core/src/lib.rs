@@ -5,6 +5,7 @@
 
 pub mod ai_setup;
 pub mod ai_usage;
+pub mod ampel;
 pub mod assessment;
 pub mod assistant;
 pub mod cards;

@@ -70,6 +70,20 @@ await page.fill("#r-grade", "2");
 await page.fill("#r-notes", "OSI war schwer");
 await page.click("#r-save");
 await page.waitForSelector("[data-grade]:has-text('Ergebnis: 2 · OSI war schwer')");
+// #141: Ampel mit Symbol und Text, Erklärung per Klick, „Dazu üben“ belegt das Thema vor
+await page.waitForSelector(".arbeit:has-text('Klassenarbeit 2b') .light");
+const lightTexts = await page.locator(".arbeit:has-text('Klassenarbeit 2b') .light").allTextContents();
+assert.match(lightTexts[0], /✖ Netzwerke: Unsicher/);
+assert.match(lightTexts[1], /▲ TCP: Teils sicher/);
+assert.equal(await page.isVisible(".arbeit:has-text('Klassenarbeit 2b') .light-why"), false);
+await page.click(".arbeit:has-text('Klassenarbeit 2b') .light[data-topic=Netzwerke]");
+assert.match(await page.textContent(".arbeit:has-text('Klassenarbeit 2b') .light-why:not([hidden])"), /5 von 10 Antworten waren falsch/);
+assert.equal(await page.getAttribute(".light[data-topic=Netzwerke]", "aria-expanded"), "true");
+await page.click(".arbeit:has-text('Klassenarbeit 2b') li:has-text('OSI-Modell') .practice");
+await page.click(".gen-cards");
+await page.waitForSelector("#gen-topic");
+assert.equal(await page.inputValue("#gen-topic"), "OSI-Modell");
+await page.screenshot({ path: `${out}/arbeiten-ampel.png`, fullPage: true });
 // #129: KI-Themensuche
 await page.click(".arbeit:has-text('Klassenarbeit 2b') .spots-btn");
 await page.waitForSelector("text=Noch keine Suche");

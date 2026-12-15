@@ -52,7 +52,26 @@ export async function render(root, nav) {
         h("button", { class: "gen-btn", onclick: () => generate(a) }, "Dazu erzeugen"),
         h("button", { class: "res-btn", onclick: () => result(a) }, "Ergebnis eintragen"),
         h("button", { class: "link", onclick: () => ask(a) }, "Löschen")),
+      a.topics.length > 0 && h("section", { class: "lights", "aria-label": "Fortschritt je Thema" }),
       h("div", { class: "arbeit-extra" })))));
+    list.forEach((a) => lights(a));
+  }
+
+  // Fortschritts-Ampel je Thema (#141): Symbol und Text, nicht nur Farbe; Klick zeigt die Erklärung.
+  const SYMBOL = { green: "✓", yellow: "▲", red: "✖", gray: "○" };
+  async function lights(a) {
+    const host = box.querySelector(`[data-id="${a.id}"] .lights`);
+    if (!host) return;
+    let r;
+    try { r = await call("assessment_lights", { id: a.id }); } catch { return; }
+    host.replaceChildren(h("h3", {}, "Fortschritt je Thema ", h("small", { class: "hint" }, "(Schätzung)")),
+      h("ul", { class: "lightlist" }, r.map((l) => {
+        const why = h("p", { class: "hint light-why", hidden: true }, l.explanation);
+        const btn = h("button", { type: "button", class: `light ${l.light}`, "data-topic": l.topic, "aria-expanded": "false",
+          onclick: () => { why.hidden = !why.hidden; btn.setAttribute("aria-expanded", String(!why.hidden)); } },
+          h("span", { "aria-hidden": "true" }, SYMBOL[l.light]), ` ${l.topic}: ${l.label}`);
+        return h("li", {}, btn, " ", h("button", { class: "link practice", onclick: () => generate(a, l.topic) }, "Dazu üben"), why);
+      })));
   }
 
   const extra = (a) => box.querySelector(`[data-id="${a.id}"] .arbeit-extra`);
@@ -151,10 +170,10 @@ export async function render(root, nav) {
   }
 
   // Karten oder Lernzettel zu einem Thema der Arbeit erzeugen, Thema ist vorbelegt.
-  function generate(a) {
+  function generate(a, chosen = null) {
     const host = extra(a);
     host.dataset.view = "gen";
-    const topic = (a.topics.find((t) => !a.done_topics.includes(t)) ?? a.topics[0]) ?? "";
+    const topic = chosen ?? ((a.topics.find((t) => !a.done_topics.includes(t)) ?? a.topics[0]) ?? "");
     host.replaceChildren(h("section", { class: "card", "aria-label": "Dazu erzeugen" }, h("h3", {}, "Dazu erzeugen"),
       h("p", { class: "hint" }, "Wähle, was zu den Themen entstehen soll."),
       h("div", { class: "row" },

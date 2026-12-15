@@ -140,3 +140,83 @@ impl Db {
         Ok(())
     }
 }
+
+impl Db {
+    /// Zahlen je Thema einer Arbeit für die Ampel (#141): Lernstellen, Karten auf diesen Stellen,
+    /// Antworten (Karten-ReviewLog und Prüfungsantworten) und davon verfehlte.
+    /// Themen ohne Lernstellen kommen nicht vor. Veraltete und gemeldete Inhalte zählen nicht.
+    pub fn topic_activity(&self, assessment_id: &str) -> Result<Vec<crate::ampel::Activity>> {
+        use std::collections::BTreeMap;
+        let mut map: BTreeMap<String, crate::ampel::Activity> = BTreeMap::new();
+        let mut st = self.conn.prepare(
+            "SELECT h.topic, COUNT(DISTINCT s.chunk_id) FROM topic_hits h
+             JOIN topic_hit_sources s ON s.hit_id = h.id
+             WHERE h.assessment_id = ?1 GROUP BY h.topic",
+        )?;
+        for r in st.query_map([assessment_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })? {
+            let (topic, spots) = r?;
+            map.insert(
+                topic.to_lowercase(),
+                crate::ampel::Activity {
+                    topic,
+                    spots,
+                    ..Default::default()
+                },
+            );
+        }
+        let mut st = self.conn.prepare(
+            "WITH tc AS (
+                SELECT DISTINCT h.topic AS topic, cs.card_id AS card_id
+                FROM topic_hits h
+                JOIN topic_hit_sources s ON s.hit_id = h.id
+                JOIN card_sources cs ON cs.chunk_id = s.chunk_id
+                JOIN cards c ON c.id = cs.card_id AND c.stale = 0 AND c.status = 'ok'
+                WHERE h.assessment_id = ?1)
+             SELECT tc.topic, COUNT(DISTINCT tc.card_id), COUNT(l.id), COALESCE(SUM(l.rating < 3), 0)
+             FROM tc LEFT JOIN review_logs l ON l.card_id = tc.card_id GROUP BY tc.topic",
+        )?;
+        for r in st.query_map([assessment_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })? {
+            let (topic, cards, answers, failures) = r?;
+            if let Some(a) = map.get_mut(&topic.to_lowercase()) {
+                a.cards = cards;
+                a.answers += answers;
+                a.failures += failures;
+            }
+        }
+        let mut st = self.conn.prepare(
+            "WITH tq AS (
+                SELECT DISTINCT h.topic AS topic, qs.question_id AS question_id
+                FROM topic_hits h
+                JOIN topic_hit_sources s ON s.hit_id = h.id
+                JOIN question_sources qs ON qs.chunk_id = s.chunk_id
+                JOIN questions q ON q.id = qs.question_id AND q.stale = 0
+                WHERE h.assessment_id = ?1)
+             SELECT tq.topic, COUNT(aa.question_id), COALESCE(SUM(aa.points * 2 < aa.max_points), 0)
+             FROM tq JOIN exam_attempt_answers aa ON aa.question_id = tq.question_id
+             WHERE aa.max_points > 0 GROUP BY tq.topic",
+        )?;
+        for r in st.query_map([assessment_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })? {
+            let (topic, answers, failures) = r?;
+            if let Some(a) = map.get_mut(&topic.to_lowercase()) {
+                a.answers += answers;
+                a.failures += failures;
+            }
+        }
+        Ok(map.into_values().collect())
+    }
+}
