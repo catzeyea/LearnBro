@@ -34,6 +34,7 @@
     topic_hit_done: (a) => { window.__SPOTS.find((x) => x.id === a.hitId).done = a.done; return null; },
     photo_recognize: () => ({ text: "Ohmsches Gesetz: U = R * I", warning: "Nur sehr wenig Text erkannt. Prüfe den Text unten und ergänze, was fehlt." }),
     photo_save: (a) => { const x = window.__ASM.find((y) => y.id === a.id); (x.materials = x.materials ?? []).push(`${a.title} (Foto)`); return "i9"; },
+    assessment_lights: (a) => (window.__ASM.find((y) => y.id === a.id)?.topics ?? []).map((t, i) => ({ topic: t, light: ["red", "yellow", "green", "gray"][i % 4], label: ["Unsicher", "Teils sicher", "Sicher", "Noch keine Daten"][i % 4], cards: 3, answers: 10, failures: [5, 2, 0, 0][i % 4], explanation: i % 4 === 0 ? "5 von 10 Antworten waren falsch (50 %). Das ist eine Schätzung." : "Erklärung zu " + t })),
     assessment_delete: (a) => { window.__ASM = window.__ASM.filter((x) => x.id !== a.id); return null; },
     stats_overview: () => ({ days: Array.from({ length: 30 }, (_, i) => ({ day: 20800 + i, cards: i >= 23 ? [5, 0, 12, 8, 20, 3, 14][i - 23] : 0, secs: i >= 23 ? [300, 0, 900, 600, 1500, 200, 1000][i - 23] : 0 })), streak_days: window.__STREAK_ON === false ? 0 : 3, show_streak: window.__SHOWSTREAK !== false, due_now: 15, learned_cards: 22, total_cards: 50 }),
     study_session_save: () => null, settings_get_streak: () => window.__SHOWSTREAK !== false, settings_set_streak: (a) => { window.__SHOWSTREAK = a.show; return a.show; },

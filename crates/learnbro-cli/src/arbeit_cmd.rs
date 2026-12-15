@@ -79,6 +79,14 @@ pub enum ArbeitCommand {
         #[arg(long)]
         subject: Option<String>,
     },
+    /// Zeigt die Fortschritts-Ampel je Thema (Schätzung aus Karten- und Prüfungsantworten)
+    Ampel {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+    },
     /// Zeigt die gespeicherten Lernstellen einer Arbeit mit Quellen
     Spots {
         /// Nr. in der Liste
@@ -346,6 +354,23 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
                 };
                 learnbro_core::import::photo::save(&mut db, &a.id, &title, &r.text)?;
                 println!("Gespeichert als Material der Arbeit „{}“.", a.title);
+            }
+        }
+        ArbeitCommand::Ampel { nr, subject } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            for l in learnbro_core::ampel::for_assessment(&db, &a.id)? {
+                let sym = match l.light {
+                    learnbro_core::ampel::Light::Green => "✓",
+                    learnbro_core::ampel::Light::Yellow => "▲",
+                    learnbro_core::ampel::Light::Red => "✖",
+                    learnbro_core::ampel::Light::Gray => "○",
+                };
+                println!(
+                    "{sym} {:<24} {} – {}",
+                    l.topic,
+                    l.light.label(),
+                    l.explanation
+                );
             }
         }
         ArbeitCommand::Spots { nr, subject } => {

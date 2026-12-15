@@ -1931,6 +1931,37 @@ fn assessment_delete(id: String) -> CmdResult<()> {
 }
 
 #[derive(Serialize)]
+struct LightDto {
+    topic: String,
+    /// `green`, `yellow`, `red` oder `gray`
+    light: &'static str,
+    label: &'static str,
+    cards: i64,
+    answers: i64,
+    failures: i64,
+    explanation: String,
+}
+
+/// Fortschritts-Ampel je Thema einer Arbeit (Schätzung aus Karten- und Prüfungsantworten).
+#[tauri::command]
+fn assessment_lights(id: String) -> CmdResult<Vec<LightDto>> {
+    let (db, _) = open_db()?;
+    Ok(learnbro_core::ampel::for_assessment(&db, &id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|l| LightDto {
+            topic: l.topic,
+            light: l.light.as_str(),
+            label: l.light.label(),
+            cards: l.cards,
+            answers: l.answers,
+            failures: l.failures,
+            explanation: l.explanation,
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
 struct PhotoDto {
     text: String,
     warning: Option<String>,
@@ -2196,6 +2227,7 @@ pub fn run() {
             assessment_update,
             assessment_delete,
             assessment_plan,
+            assessment_lights,
             photo_recognize,
             photo_save,
             topic_search,
