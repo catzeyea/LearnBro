@@ -359,6 +359,13 @@ mod tests {
         ];
         assert_eq!(next_upcoming(&list, today).unwrap().id, "heute");
         assert!(next_upcoming(&list[..2], today).is_none());
+        // Mehrere nächste Arbeiten (#135): in Reihenfolge der Liste, begrenzt.
+        let ids: Vec<&str> = crate::assessment::upcoming(&list, today, 5)
+            .iter()
+            .map(|a| a.id.as_str())
+            .collect();
+        assert_eq!(ids, ["heute", "spaeter"]);
+        assert_eq!(crate::assessment::upcoming(&list, today, 1).len(), 1);
     }
 
     #[test]

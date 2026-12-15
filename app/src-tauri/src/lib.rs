@@ -2270,6 +2270,54 @@ fn assessment_next(tz_offset_secs: i64) -> CmdResult<Option<NextAssessmentDto>> 
     next_assessment_of(&db, tz_offset_secs)
 }
 
+#[derive(Serialize)]
+struct UpcomingDto {
+    id: String,
+    title: String,
+    kind_label: String,
+    subject: String,
+    days_left: i64,
+    topics_total: usize,
+    topics_done: usize,
+}
+
+/// Die nächsten Arbeiten mit Countdown und Fortschritt der Themen (für „Heute“, #135).
+#[tauri::command]
+fn assessment_upcoming(tz_offset_secs: i64, limit: usize) -> CmdResult<Vec<UpcomingDto>> {
+    let (db, _) = open_db()?;
+    let today = (now_secs() + tz_offset_secs).div_euclid(86_400);
+    let list = db.assessment_list(None).map_err(|e| e.to_string())?;
+    let subjects = db.list_subjects().map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for a in learnbro_core::assessment::upcoming(&list, today, limit.clamp(1, 10)) {
+        let due = a.due_date.clone().unwrap_or_default();
+        let done = a
+            .topics
+            .iter()
+            .filter(|t| {
+                a.done_topics
+                    .iter()
+                    .any(|d| d.trim().eq_ignore_ascii_case(t.trim()))
+            })
+            .count();
+        out.push(UpcomingDto {
+            id: a.id.clone(),
+            title: a.title.clone(),
+            kind_label: learnbro_core::assessment::kind_label(&a.kind).to_string(),
+            subject: subjects
+                .iter()
+                .find(|s| s.id == a.subject_id)
+                .map(|s| s.name.clone())
+                .unwrap_or_default(),
+            days_left: learnbro_core::assessment::days_until(&due, today)
+                .map_err(|e| e.to_string())?,
+            topics_total: a.topics.len(),
+            topics_done: done,
+        });
+    }
+    Ok(out)
+}
+
 /// Erhöht der Lernplan das Tagesziel?
 #[tauri::command]
 fn settings_get_goal_from_plan() -> CmdResult<bool> {
@@ -2523,6 +2571,7 @@ pub fn run() {
             assessment_delete,
             assessment_plan,
             assessment_next,
+            assessment_upcoming,
             settings_get_goal_from_plan,
             settings_set_goal_from_plan,
             assessment_lights,

@@ -9,7 +9,7 @@ const dayName = (day) => WD[new Date(day * 86400000).getUTCDay()];
 const dayDate = (day) => new Date(day * 86400000).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
 
 /** Liefert die Karte oder `null`, wenn die Statistik nicht geladen werden konnte. */
-export async function statsCard() {
+export async function statsCard({ weekGoal = 0 } = {}) {
   let s;
   try { s = await call("stats_overview", { tzOffsetSecs: tzOffsetSecs() }); } catch { return null; }
   const week = s.days.slice(-7);
@@ -24,7 +24,7 @@ export async function statsCard() {
     }));
   return h("section", { class: "card", id: "stats", "aria-labelledby": "stats-h" },
     h("h2", { id: "stats-h" }, "Deine Woche"), bars,
-    h("p", {}, `${plural(weekCards, "Karte", "Karten")} gelernt, ${fmtMin(weekSecs)} Lernzeit in den letzten 7 Tagen.`),
+    h("p", {}, `${plural(weekCards, "Karte", "Karten")} gelernt, ${fmtMin(weekSecs)} Lernzeit in den letzten 7 Tagen.${weekGoal > 0 ? ` Wochenziel: ${plural(weekGoal, "Karte", "Karten")}.` : ""}`),
     h("p", { class: "hint" }, `${plural(s.due_now, "Karte ist", "Karten sind")} jetzt fällig. ${s.learned_cards} von ${plural(s.total_cards, "Karte", "Karten")} hast du schon mindestens einmal gelernt.`,
       s.show_streak && s.streak_days > 1 && ` Du bist seit ${s.streak_days} Tagen dabei.`),
     h("details", { class: "more" }, h("summary", {}, "Werte als Tabelle"),
