@@ -127,3 +127,11 @@ label.check.inline { display: inline-block; margin: 0 0 0 auto; }
 .wval { font-variant-numeric: tabular-nums; }
 #stats { margin-top: 16px; }
 .taskmap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .taskmap button { padding: 4px 10px; min-width: 2.4rem; } .taskmap button.marked { border-color: var(--warn); }
+
+/* Zweite Meinung (#137): zwei Antworten nebeneinander, Unterschiede unterstrichen (nicht nur Farbe). */
+.msg.bot:has(.opinion) { max-width: 100%; justify-self: stretch; }
+.opinion { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-12); margin-top: var(--space-10); white-space: normal; }
+.opinion-side h3 { margin: 0 0 var(--space-6); font-size: var(--fs-md); }
+.opinion .differs { background: var(--accent-soft); text-decoration: underline dotted; text-underline-offset: 3px; }
+.opinion-verdict { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-top: var(--space-8); }
+.opinion-reco { margin: 0; color: var(--warn); font-weight: 600; }

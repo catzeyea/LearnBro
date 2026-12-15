@@ -441,3 +441,23 @@ fn chunks_scope_regenerates_from_the_sources_of_an_existing_sheet() {
     );
     assert!(err.is_err());
 }
+
+/// Zweite Meinung (#137): eine andere KI prüft einen vorhandenen Lernzettel gegen seine Quellen,
+/// meldet Probleme und ändert dabei nichts.
+#[test]
+fn review_reports_problems_without_changing_the_sheet() {
+    let (mut db, s, item) = setup();
+    let first = ScriptedLlm::new(&[DRAFT]);
+    let (g, _) = run(&mut db, &s, &first, &Scope::Item { item_id: &item }, false).unwrap();
+    let critic =
+        ScriptedLlm::new(&[r#"{"ok":false,"problems":["Abschnitt „Überblick“ ist falsch."]}"#]);
+    let problems = review(&db, &s, &critic, &g.sheet).unwrap();
+    assert_eq!(problems, vec!["Abschnitt „Überblick“ ist falsch."]);
+    // Die Quellen mit ihren Nummern gehen an die Prüfung.
+    let seen = critic.seen.borrow();
+    let text = &seen[0].messages[0].content;
+    assert!(text.contains("OPC UA arbeitet nach dem Client-Server-Prinzip."));
+    assert_eq!(db.list_study_sheets(&s.id).unwrap().len(), 1);
+    let ok = ScriptedLlm::new(&[r#"{"ok":true,"problems":["ignoriert"]}"#]);
+    assert!(review(&db, &s, &ok, &g.sheet).unwrap().is_empty());
+}

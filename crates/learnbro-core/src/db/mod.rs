@@ -13,6 +13,7 @@ mod assessments;
 mod attempts;
 mod export;
 mod flags;
+mod opinion;
 mod overview;
 mod repo;
 mod review;
@@ -25,6 +26,7 @@ mod weakness;
 
 pub use attempts::{AnswerRecord, AttemptSummary};
 pub use flags::{FlagKind, FlagRow, FlagStat};
+pub use opinion::Feedback;
 pub use overview::{suggest_next, NextAction, StudyStreak, SubjectOverview, Suggestion};
 pub use repo::{NewChunk, NewItem};
 pub use stats::{DayStat, LearningStats};
@@ -57,6 +59,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0014_assessment_items.sql"),
     include_str!("migrations/0015_card_model.sql"),
     include_str!("migrations/0016_assessment_exams.sql"),
+    include_str!("migrations/0017_opinion_feedback.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

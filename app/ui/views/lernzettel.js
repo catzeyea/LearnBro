@@ -49,8 +49,10 @@ export async function render(root, nav) {
     reader.replaceChildren(h("article", { class: "card sheet" },
       h("div", { class: "row" }, h("h2", {}, sh.title), aiTag(sh.model, sh.model_kind),
         h("button", { onclick: () => save(id) }, "Als Webseite speichern (zum Drucken)"),
-        h("button", { class: "regen-btn", onclick: () => regenerate(id, sh) }, "Mit anderer KI neu erzeugen")),
+        h("button", { class: "regen-btn", onclick: () => regenerate(id, sh) }, "Mit anderer KI neu erzeugen"),
+        h("button", { class: "review-btn", onclick: (e) => review(id, e.currentTarget) }, "Von anderer KI prüfen lassen")),
       h("div", { class: "regen" }),
+      h("div", { class: "review", "aria-live": "polite" }),
       sh.sections.map((s) => {
         const body = h("div", { class: "body" });
         body.innerHTML = s.body_html; // vom Kern bereits maskiert (kein Roh-HTML)
@@ -58,6 +60,30 @@ export async function render(root, nav) {
           s.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", s.sources.join(" · ")));
       })));
     reader.scrollIntoView?.({ block: "nearest" });
+  };
+
+  // Zweite Meinung (#137): die andere KI (lokal ↔ Cloud) prüft den Lernzettel gegen seine Quellen, ändert nichts.
+  const review = async (id, btn) => {
+    const box = reader.querySelector(".review");
+    btn.disabled = true;
+    const p = progress({ title: "Die andere KI prüft den Lernzettel …" });
+    box.replaceChildren(p.el);
+    try {
+      const who = await call("ai_partner", { purpose: "sheet", ai: null });
+      if (!who.partner) {
+        p.stop();
+        box.replaceChildren(h("p", { class: "hint warn", role: "status" }, "Es ist keine andere KI eingerichtet (lokal oder Cloud). Richte sie in den Einstellungen ein."));
+      } else {
+        const r = await call("sheet_review", { id, ai: who.partner.provider_id });
+        p.stop();
+        box.replaceChildren(h("section", { class: "card", role: "status" }, h("h3", {}, `Prüfung durch ${r.model}`),
+          r.problems.length === 0
+            ? h("p", {}, "Die andere KI hat nichts gefunden, das nicht durch die Quellen gedeckt ist. Das ist keine Garantie.")
+            : [h("p", {}, "Die andere KI meldet:"), h("ul", {}, r.problems.map((x) => h("li", {}, x))),
+               h("p", { class: "hint" }, "Am Lernzettel wurde nichts geändert. Prüfe die Stellen an der Quelle oder erzeuge ihn mit der anderen KI neu.")]));
+      }
+    } catch (e) { p.stop(); box.replaceChildren(errorBox(e, nav)); }
+    btn.disabled = false;
   };
 
   // Neu erzeugen mit einer anderen KI (#142): derselbe Stoff, der alte Lernzettel bleibt bis zur Bestätigung.
