@@ -118,6 +118,25 @@ impl Db {
         Ok(())
     }
 
+    /// Ordnet ein Material (z. B. Foto-Mitschrift) einer Arbeit zu.
+    pub fn assessment_add_item(&mut self, assessment_id: &str, item_id: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO assessment_items (assessment_id, item_id) VALUES (?1, ?2)",
+            params![assessment_id, item_id],
+        )?;
+        Ok(())
+    }
+
+    /// Material-Einträge einer Arbeit (Titel, ID), in der Reihenfolge der Anlage.
+    pub fn assessment_items(&self, assessment_id: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self.conn.prepare(
+            "SELECT i.id, i.title FROM assessment_items a JOIN items i ON i.id = a.item_id
+             WHERE a.assessment_id = ?1 ORDER BY i.created_at, i.id",
+        )?;
+        let rows = st.query_map([assessment_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Löscht eine Arbeit.
     pub fn assessment_delete(&mut self, id: &str) -> Result<()> {
         if self

@@ -15,6 +15,7 @@
 
 pub mod local;
 pub mod moodle;
+pub mod photo;
 pub mod preview;
 pub mod sync;
 

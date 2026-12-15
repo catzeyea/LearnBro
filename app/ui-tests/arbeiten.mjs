@@ -85,6 +85,16 @@ assert.equal(spotCalls.filter((c) => c[0] === "topic_search").length, 2);
 assert.equal(spotCalls.find((c) => c[0] === "topic_search" && c[1].topic)[1].topic, "TCP");
 assert.equal(spotCalls.find((c) => c[0] === "topic_hit_done")[1].done, true);
 await page.screenshot({ path: `${out}/arbeiten-lernstellen.png`, fullPage: true });
+// #143: Foto → erkannten Text prüfen und korrigieren → als Material speichern
+await page.click(".arbeit:has-text('Klassenarbeit 2b') .photo-btn");
+await page.waitForSelector("#p-text");
+assert.match(await page.textContent("#p-warn"), /wenig Text/);
+await page.fill("#p-text", "Ohmsches Gesetz: U = R · I");
+await page.fill("#p-title", "Tafelbild");
+await page.click("#p-save");
+await page.waitForSelector("[data-materials]:has-text('Tafelbild (Foto)')");
+const saved = await page.evaluate(() => window.__CALLS.find((c) => c[0] === "photo_save")[1]);
+assert.equal(saved.text, "Ohmsches Gesetz: U = R · I");
 await t.close();
 assert.deepEqual(t.errors, []);
 console.log("Arbeiten ok");

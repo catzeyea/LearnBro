@@ -1766,6 +1766,8 @@ struct AssessmentDto {
     done_topics: Vec<String>,
     grade: Option<String>,
     result_notes: String,
+    /// Titel der Fotos/Materialien, die zur Arbeit gehören.
+    materials: Vec<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -1786,6 +1788,7 @@ fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64)
         .and_then(|l| l.into_iter().find(|s| s.id == a.subject_id))
         .map(|s| s.name)
         .unwrap_or_default();
+    let materials = db.assessment_items(&a.id).unwrap_or_default();
     AssessmentDto {
         days_left: a
             .due_date
@@ -1804,6 +1807,7 @@ fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64)
         done_topics: a.done_topics,
         grade: a.grade,
         result_notes: a.result_notes,
+        materials: materials.into_iter().map(|(_, t)| t).collect(),
     }
 }
 
@@ -1858,6 +1862,38 @@ fn assessment_update(id: String, input: AssessmentInputDto) -> CmdResult<()> {
 fn assessment_delete(id: String) -> CmdResult<()> {
     let (mut db, _) = open_db()?;
     db.assessment_delete(&id).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct PhotoDto {
+    text: String,
+    warning: Option<String>,
+}
+
+/// Foto lesen (OCR). Speichert nichts: der Text wird zuerst gezeigt und kann korrigiert werden.
+#[tauri::command]
+async fn photo_recognize(path: String) -> CmdResult<PhotoDto> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = learnbro_core::import::photo::recognize(
+            std::path::Path::new(&path),
+            &learnbro_core::parse::ocr::TesseractCli::default(),
+            learnbro_core::import::photo::MAX_PHOTO_BYTES,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(PhotoDto {
+            text: r.text,
+            warning: r.warning,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Den (korrigierten) Text als Material der Arbeit speichern.
+#[tauri::command]
+fn photo_save(id: String, title: String, text: String) -> CmdResult<String> {
+    let (mut db, _) = open_db()?;
+    learnbro_core::import::photo::save(&mut db, &id, &title, &text).map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -2092,6 +2128,8 @@ pub fn run() {
             assessment_update,
             assessment_delete,
             assessment_plan,
+            photo_recognize,
+            photo_save,
             topic_search,
             topic_hits,
             topic_hit_done,
