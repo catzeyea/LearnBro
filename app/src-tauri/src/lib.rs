@@ -797,6 +797,14 @@ fn items_of(subject_id: String) -> CmdResult<Vec<ItemDto>> {
         .collect())
 }
 
+/// Themenvorschläge aus Abschnitten und Titeln des Materials eines Fachs (#128).
+#[tauri::command]
+fn topic_suggestions(subject_id: String) -> CmdResult<Vec<String>> {
+    let (db, _) = open_db()?;
+    let items = db.list_items(&subject_id).map_err(|e| e.to_string())?;
+    Ok(learnbro_core::assessment::topic_suggestions(&items, 12))
+}
+
 #[derive(Serialize)]
 struct RunUsageDto {
     calls: usize,
@@ -2572,6 +2580,7 @@ pub fn run() {
             assessment_plan,
             assessment_next,
             assessment_upcoming,
+            topic_suggestions,
             settings_get_goal_from_plan,
             settings_set_goal_from_plan,
             assessment_lights,
