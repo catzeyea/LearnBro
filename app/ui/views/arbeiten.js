@@ -3,6 +3,8 @@ import { call, friendly, tzOffsetSecs } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
+import { kiWahl } from "../ki-wahl.js";
+import { listen, progress } from "../progress.js";
 
 const KINDS = [["klassenarbeit", "Klassenarbeit"], ["test", "Test"], ["klausur", "Klausur"], ["zwischenpruefung", "Zwischenprüfung"], ["abschlusspruefung", "Abschlussprüfung"]];
 
@@ -42,6 +44,7 @@ export async function render(root, nav) {
       a.notes && h("p", { class: "hint" }, a.notes),
       a.grade && h("p", { class: "hint", "data-grade": "" }, `Ergebnis: ${a.grade}${a.result_notes ? ` · ${a.result_notes}` : ""}`),
       h("div", { class: "row" }, h("button", { onclick: () => edit(a) }, "Bearbeiten"),
+        h("button", { class: "spots-btn", onclick: () => spots(a) }, "Das solltest du lernen"),
         h("button", { class: "plan-btn", onclick: () => togglePlan(a) }, "Lernplan"),
         h("button", { class: "gen-btn", onclick: () => generate(a) }, "Dazu erzeugen"),
         h("button", { class: "res-btn", onclick: () => result(a) }, "Ergebnis eintragen"),
@@ -50,6 +53,55 @@ export async function render(root, nav) {
   }
 
   const extra = (a) => box.querySelector(`[data-id="${a.id}"] .arbeit-extra`);
+
+  // KI-Themensuche: die besten Lernstellen im Material, priorisiert und mit Quellen (#129).
+  async function spots(a) {
+    const host = extra(a);
+    if (host.dataset.view === "spots") { host.replaceChildren(); host.dataset.view = ""; return; }
+    host.dataset.view = "spots";
+    const list = h("div", { class: "spotlist", "aria-live": "polite" });
+    const out = h("div", {});
+    const wahl = kiWahl({ purpose: "task", nav });
+    const go = h("button", { class: "primary spot-go" }, "Lernstellen suchen");
+    const run = async (topic) => {
+      go.disabled = true;
+      const p = progress({ title: topic ? `Suche zu „${topic}“ …` : "Lernstellen werden gesucht …", ai: "",
+        steps: [["draft", "Passende Stellen bewerten"], ["critique", "Gegen die Quellen prüfen"], ["revise", "Überarbeiten"]],
+        note: "Das dauert je nach KI ein paar Minuten. Du kannst das Fenster offen lassen." });
+      out.replaceChildren(p.el);
+      const unlisten = await listen("gen-step", (k) => p.step(k));
+      try {
+        const made = await call("topic_search", { id: a.id, topic: topic ?? null, ai: wahl.value ?? null });
+        p.stop();
+        out.replaceChildren(h("p", { class: "hint", role: "status" }, `${made.recommendations} Empfehlungen gespeichert (KI: ${made.model}).${made.dropped.length ? ` ${made.dropped.length} ohne Quelle verworfen.` : ""}`));
+        await show();
+      } catch (e) { p.stop(); out.replaceChildren(errorBox(e, nav)); }
+      unlisten();
+      go.disabled = false;
+    };
+    go.addEventListener("click", () => run(null));
+    async function show() {
+      let r;
+      try { r = await call("topic_hits", { id: a.id }); } catch (e) { list.replaceChildren(errorBox(e, nav)); return; }
+      if (r.hits.length === 0 && r.gaps.length === 0) { list.replaceChildren(h("p", { class: "hint" }, a.topics.length ? "Noch keine Suche. Die KI sucht zu jedem Thema die besten Stellen in deinem Material." : "Trage zuerst Themen ein.")); return; }
+      list.replaceChildren(...["must", "should", "could"].map((pr) => {
+        const rows = r.hits.filter((x) => x.priority === pr);
+        return rows.length > 0 && h("section", { class: `spotgroup ${pr}` }, h("h3", {}, rows[0].priority_label),
+          h("ul", { class: "sheetlist" }, rows.map((x) => h("li", { class: "spot", "data-id": x.id },
+            h("label", { class: "check" }, h("input", { type: "checkbox", checked: x.done, "aria-label": `${x.topic} gelernt`,
+              onchange: async (e) => { try { await call("topic_hit_done", { hitId: x.id, done: e.target.checked }); } catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); } } }), h("b", {}, ` ${x.topic}`)),
+            h("p", {}, x.reason),
+            h("p", { class: "hint" }, `Quelle: ${x.sources.join("; ")} · KI: ${x.model}`),
+            h("button", { class: "link more", onclick: () => run(x.topic) }, "Mehr dazu suchen")))));
+      }), r.gaps.length > 0 && h("section", { class: "spotgroup gaps" }, h("h3", {}, "Dazu fehlt Material"),
+        h("ul", {}, r.gaps.map((g) => h("li", {}, h("b", {}, g.topic), `: ${g.hint}`)))));
+    }
+    host.replaceChildren(h("section", { class: "card", "aria-label": "Das solltest du lernen" }, h("h3", {}, "Das solltest du lernen"),
+      h("p", { class: "hint" }, "Die KI sucht zu deinen Themen und Hinweisen die besten Stellen im Material. Jede Empfehlung nennt ihre Quelle."),
+      wahl.el, h("div", { class: "row" }, go), out, list));
+    wahl.refresh(a.subject_id);
+    await show();
+  }
 
   // Lernplan bis zum Datum: wird bei jedem Öffnen neu berechnet, Tage ohne Lernen verschieben den Rest von selbst.
   async function togglePlan(a) {
