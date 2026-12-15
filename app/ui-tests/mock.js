@@ -83,6 +83,13 @@
       usage: window.__USAGE || { calls: 3, input_tokens: 5200, output_tokens: 900, cloud: false, cost: null, unpriced: false } }),
     cards_by_ids: (a) => a.ids.map((id, i) => ({ id, front: `Neue Frage ${i + 1} (Testdaten)?`, back: `Antwort ${i + 1}.`, sources: ["Skript.pdf, S. 7"], flagged: null })),
     cards_discard: (a) => a.ids.length, sheet_discard: () => null,
+    ai_partner: () => (window.__NO_PARTNER ? { first: { provider_id: "ollama", provider_label: "Ollama", model: "Ollama (gpt-oss:20b)", local: true, ready: true }, partner: null }
+      : { first: { provider_id: "ollama", provider_label: "Ollama", model: "Ollama (gpt-oss:20b)", local: true, ready: true }, partner: { provider_id: "claude", provider_label: "Claude", model: "Claude (claude-test)", local: false, ready: true } }),
+    opinion_compare: (a) => ({ a: [{ text: "Ein Lastenheft beschreibt, was der Auftraggeber will [1].", differs: false }, { text: "Das Pflichtenheft sagt, wie der Auftragnehmer es umsetzt [2].", differs: true }],
+      b: [{ text: "Ein Lastenheft beschreibt, was der Auftraggeber will [1].", differs: false }, { text: "Das Pflichtenheft ist die technische Antwort darauf [2].", differs: true }] }),
+    opinion_feedback: () => { window.__VOTES = (window.__VOTES || 0) + 1; return window.__VOTES >= 5 ? "Bei 4 von 5 Vergleichen war die lokale KI für Fragen mindestens so gut wie die Cloud-KI. Dafür reicht lokal vermutlich." : null; },
+    opinion_summary: () => null,
+    sheet_review: () => ({ problems: ["Abschnitt „OPC UA“: „sicher“ steht nicht in den Quellen."], model: "Claude (claude-test)" }),
     ai_provider_status: (a) => ({ purpose: "run", label: "Dieser Lauf", provider_id: a.id, provider_label: a.id, custom: true, ready: window.__AI_READY !== false, problem: null,
       model: a.id === "ollama" ? "Ollama (gpt-oss:20b)" : "Claude (claude-test)", local: a.id === "ollama" }),
     make_sheet: () => ({ count: 6, dropped: [], fixed: 0, ids: ["h2"], model: "Ollama (gpt-oss:20b)", usage: window.__USAGE || { calls: 2, input_tokens: 3000, output_tokens: 700, cloud: false, cost: null, unpriced: false } }),

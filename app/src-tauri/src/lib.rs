@@ -1011,6 +1011,131 @@ async fn sheet_regenerate(
 }
 
 #[derive(Serialize)]
+struct PartnerDto {
+    /// Die KI, die normalerweise antwortet.
+    first: PurposeAiDto,
+    /// Die andere KI (lokal ↔ Cloud), falls eingerichtet.
+    partner: Option<PurposeAiDto>,
+}
+
+fn purpose_of(id: &str) -> CmdResult<learnbro_core::llm::config::Purpose> {
+    use learnbro_core::llm::config::Purpose;
+    match id {
+        "chat" => Ok(Purpose::Chat),
+        "sheet" => Ok(Purpose::Sheet),
+        "task" => Ok(Purpose::Task),
+        "critic" => Ok(Purpose::Critic),
+        other => Err(format!("unbekannter Zweck „{other}“")),
+    }
+}
+
+/// Welche KI die „Zweite Meinung“ gibt (#137): zur lokalen die Cloud-KI und umgekehrt.
+#[tauri::command]
+async fn ai_partner(purpose: String, ai: Option<String>) -> CmdResult<PartnerDto> {
+    let ai = provider_of(ai)?;
+    let purpose = purpose_of(&purpose)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let cfg = learnbro_core::llm::config::AiConfig::load(&dir).map_err(|e| e.to_string())?;
+        let first = assistant::provider_status(&dir, cfg.choice_for(purpose, ai).id())
+            .map_err(|e| e.to_string())?;
+        let partner =
+            assistant::second_opinion_partner(&dir, purpose, ai).map_err(|e| e.to_string())?;
+        Ok(PartnerDto {
+            first: purpose_dto(first),
+            partner: partner.map(purpose_dto),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct SegmentDto {
+    text: String,
+    differs: bool,
+}
+
+#[derive(Serialize)]
+struct ComparisonDto {
+    a: Vec<SegmentDto>,
+    b: Vec<SegmentDto>,
+}
+
+/// Zwei Antworten satzweise vergleichen, Unterschiede markieren (#137).
+#[tauri::command]
+fn opinion_compare(a: String, b: String) -> ComparisonDto {
+    let c = learnbro_core::opinion::compare(&a, &b);
+    let conv = |v: Vec<learnbro_core::opinion::Segment>| {
+        v.into_iter()
+            .map(|s| SegmentDto {
+                text: s.text,
+                differs: s.differs,
+            })
+            .collect()
+    };
+    ComparisonDto {
+        a: conv(c.a),
+        b: conv(c.b),
+    }
+}
+
+/// Speichert „Welche war besser?“ (`a`, `b`, `same`) und gibt die Empfehlung zurück, falls es
+/// schon genug Vergleiche gibt (#137).
+#[tauri::command]
+fn opinion_feedback(
+    subject_id: String,
+    purpose: String,
+    model_a: String,
+    model_b: String,
+    better: String,
+) -> CmdResult<Option<String>> {
+    let (mut db, _) = open_db()?;
+    db.opinion_feedback_add(&subject_id, &purpose, &model_a, &model_b, &better)
+        .map_err(|e| e.to_string())?;
+    opinion_summary_of(&db, &purpose)
+}
+
+/// Empfehlung aus den bisherigen Vergleichen (#137), `None` bei zu wenigen.
+#[tauri::command]
+fn opinion_summary(purpose: String) -> CmdResult<Option<String>> {
+    let (db, _) = open_db()?;
+    opinion_summary_of(&db, &purpose)
+}
+
+fn opinion_summary_of(db: &Db, purpose: &str) -> CmdResult<Option<String>> {
+    let rows = db.opinion_feedback_list().map_err(|e| e.to_string())?;
+    let label = match purpose {
+        "chat" => "Fragen",
+        "sheet" => "Lernzettel",
+        _ => "diese Aufgabe",
+    };
+    Ok(learnbro_core::opinion::recommendation(
+        &rows, purpose, label,
+    ))
+}
+
+#[derive(Serialize)]
+struct ReviewDto {
+    problems: Vec<String>,
+    model: String,
+}
+
+/// Eine andere KI prüft einen Lernzettel gegen seine Quellen (#137). Ändert nichts.
+#[tauri::command]
+async fn sheet_review(id: String, ai: Option<String>) -> CmdResult<ReviewDto> {
+    let ai = provider_of(ai)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let (problems, model) =
+            assistant::critique_sheet(&dir, &id, ai).map_err(|e| e.to_string())?;
+        Ok(ReviewDto { problems, model })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
 struct FlagStatDto {
     model: String,
     model_kind: Option<&'static str>,
@@ -2439,6 +2564,11 @@ pub fn run() {
             make_cards,
             make_sheet,
             sheet_regenerate,
+            ai_partner,
+            opinion_compare,
+            opinion_feedback,
+            opinion_summary,
+            sheet_review,
             flag_stats,
             moodle_status,
             moodle_login,

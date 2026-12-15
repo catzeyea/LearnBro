@@ -19,6 +19,7 @@ pub mod import;
 pub mod llm;
 pub mod model;
 pub mod moodle;
+pub mod opinion;
 pub mod package;
 pub mod parse;
 pub mod paths;

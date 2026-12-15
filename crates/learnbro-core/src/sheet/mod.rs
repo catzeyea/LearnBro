@@ -455,6 +455,66 @@ pub fn generate_styled(
     })
 }
 
+/// Lässt eine zweite KI einen vorhandenen Lernzettel gegen seine Quellen prüfen (#137).
+/// Liefert die gemeldeten Probleme; leer heißt: nichts gefunden. Es wird nichts verändert.
+pub fn review(
+    db: &Db,
+    subject: &Subject,
+    critic: &dyn crate::llm::LlmProvider,
+    sheet: &StudySheet,
+) -> Result<Vec<String>> {
+    let mut chunk_ids: Vec<String> = Vec::new();
+    for s in &sheet.sections {
+        for c in &s.source_chunk_ids {
+            if !chunk_ids.contains(c) {
+                chunk_ids.push(c.clone());
+            }
+        }
+    }
+    let sources = collect_sources(
+        db,
+        subject,
+        &Scope::Chunks {
+            chunk_ids: &chunk_ids,
+        },
+    )?;
+    let src_block = sources_block(&sources);
+    // Die Quellennummern im Lernzettel zeigen auf die Reihenfolge von `sources`.
+    let sections: Vec<Value> = sheet
+        .sections
+        .iter()
+        .map(|s| {
+            let nums: Vec<usize> = s
+                .source_chunk_ids
+                .iter()
+                .filter_map(|id| {
+                    sources
+                        .iter()
+                        .position(|x| &x.chunk.id == id)
+                        .map(|i| i + 1)
+                })
+                .collect();
+            json!({"heading": s.heading, "body": s.body, "sources": nums})
+        })
+        .collect();
+    let req = ChatRequest {
+        system: Some(
+            "Du prüfst Lernzettel streng gegen die Quellen. Melde jede Aussage, die nicht \
+             durch die angegebenen Quellen gedeckt ist, falsche Quellennummern und sachliche \
+             Fehler. ok = true nur ohne Probleme."
+                .into(),
+        ),
+        messages: vec![ChatMessage::user(format!(
+            "{src_block}\n\nLernzettel (JSON):\n{}",
+            serde_json::to_string_pretty(&json!({"title": sheet.title, "sections": sections}))
+                .unwrap_or_default()
+        ))],
+        json_schema: None,
+    };
+    let c: Critique = parse(critic.chat_json(&req, &critique_schema())?)?;
+    Ok(if c.ok { Vec::new() } else { c.problems })
+}
+
 pub(crate) fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T> {
     serde_json::from_value(v)
         .map_err(|e| Error::Llm(format!("Antwort passt nicht zum Schema: {e}")))

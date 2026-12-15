@@ -767,6 +767,53 @@ pub fn regenerate_sheet(
     })
 }
 
+/// Welche KI als „zweite Meinung“ taugt, wenn `ai` (sonst der Standard für `purpose`) die erste ist (#137).
+/// Zur lokalen KI kommt eine Cloud-KI, zur Cloud-KI die lokale; nur eingerichtete Anbieter zählen.
+pub fn second_opinion_partner(
+    data_dir: &Path,
+    purpose: Purpose,
+    ai: Option<ProviderChoice>,
+) -> Result<Option<PurposeAi>> {
+    let cfg = AiConfig::load(data_dir)?;
+    let first = cfg.choice_for(purpose, ai);
+    let first_is_local = match provider_status(data_dir, first.id())?.local {
+        Some(l) => l,
+        None => first == ProviderChoice::Ollama,
+    };
+    let ready = |c: ProviderChoice| cfg.build(c, &KeyringStore).is_ok();
+    match crate::opinion::partner_choice(first, first_is_local, &ready) {
+        Some(c) => Ok(Some(provider_status(data_dir, c.id())?)),
+        None => Ok(None),
+    }
+}
+
+/// Eine andere KI prüft einen vorhandenen Lernzettel gegen seine Quellen (#137). Ändert nichts.
+pub fn critique_sheet(
+    data_dir: &Path,
+    sheet_id: &str,
+    ai: Option<ProviderChoice>,
+) -> Result<(Vec<String>, String)> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let sheet = db
+        .get_study_sheet(sheet_id)?
+        .ok_or_else(|| Error::NotFound("Lernzettel".into()))?;
+    let subject = subject_of(&db, &sheet.subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let choice = cfg.choice_for(Purpose::Critic, ai);
+    let critic: Box<dyn LlmProvider> = Box::new(Metered::new(
+        cfg.build(choice, &KeyringStore)?,
+        choice.id(),
+        "critic",
+        &log,
+    ));
+    crate::llm::ensure_allowed(&db, &subject, critic.as_ref())?;
+    let name = critic.name();
+    let result = sheet::review(&db, &subject, critic.as_ref(), &sheet);
+    log.flush(&db)?;
+    Ok((result?, name))
+}
+
 /// Ergebnis einer Probearbeit (#140).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProbeMade {
