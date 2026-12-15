@@ -338,6 +338,14 @@ async fn import_run(path: String, subject: String, exam: bool) -> CmdResult<Impo
         .map_err(|e| e.to_string())?
 }
 
+/// Lokal oder Cloud nach dem gespeicherten Anzeigenamen der KI (#142).
+fn model_kind(model: Option<&str>) -> Option<&'static str> {
+    match model.and_then(learnbro_core::llm::locality_of_label)? {
+        learnbro_core::llm::Locality::Local => Some("local"),
+        learnbro_core::llm::Locality::Cloud => Some("cloud"),
+    }
+}
+
 #[derive(Serialize)]
 struct SheetListDto {
     id: String,
@@ -359,6 +367,8 @@ struct SheetDto {
     id: String,
     title: String,
     model: Option<String>,
+    /// `local`, `cloud` oder `None` (unbekannt), nach dem Anzeigenamen der KI (#142).
+    model_kind: Option<&'static str>,
     sections: Vec<SheetSectionDto>,
 }
 
@@ -395,6 +405,7 @@ fn sheet_of(db: &Db, id: &str) -> CmdResult<SheetDto> {
     Ok(SheetDto {
         id: sheet.id,
         title: sheet.title,
+        model_kind: model_kind(sheet.generator_model.as_deref()),
         model: sheet.generator_model,
         sections,
     })
@@ -963,6 +974,55 @@ async fn make_sheet(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Lernzettel mit einer anderen KI neu erzeugen (#142). Der alte bleibt bis zum bewussten Löschen.
+#[tauri::command]
+async fn sheet_regenerate(
+    app: tauri::AppHandle,
+    id: String,
+    ai: Option<String>,
+) -> CmdResult<MadeDto> {
+    use tauri::Emitter;
+    let ai = provider_of(ai)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made = assistant::regenerate_sheet(&dir, &id, ai, &mut |step| {
+            let _ = app.emit("gen-step", step);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(made_dto(made))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct FlagStatDto {
+    model: String,
+    model_kind: Option<&'static str>,
+    /// `question`, `card` oder `section`
+    kind: String,
+    flagged: i64,
+    total: i64,
+}
+
+/// Wie viele Inhalte je KI als fehlerhaft gemeldet sind (#142).
+#[tauri::command]
+fn flag_stats() -> CmdResult<Vec<FlagStatDto>> {
+    let (db, _) = open_db()?;
+    Ok(db
+        .flag_stats()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|s| FlagStatDto {
+            model_kind: model_kind(Some(&s.model)),
+            model: s.model,
+            kind: s.kind,
+            flagged: s.flagged,
+            total: s.total,
+        })
+        .collect())
 }
 
 #[derive(Serialize)]
@@ -1675,6 +1735,8 @@ struct BrowseCardDto {
     back: String,
     sources: Vec<String>,
     flagged: Option<String>,
+    model: Option<String>,
+    model_kind: Option<&'static str>,
 }
 
 /// Alle Karten eines Fachs, auch gemeldete.
@@ -1690,6 +1752,8 @@ fn cards_list(subject_id: String) -> CmdResult<Vec<BrowseCardDto>> {
             back: c.back,
             sources: c.sources,
             flagged: c.flagged,
+            model_kind: model_kind(c.generator_model.as_deref()),
+            model: c.generator_model,
         })
         .collect())
 }
@@ -1707,6 +1771,8 @@ fn cards_by_ids(ids: Vec<String>) -> CmdResult<Vec<BrowseCardDto>> {
             back: c.back,
             sources: c.sources,
             flagged: c.flagged,
+            model_kind: model_kind(c.generator_model.as_deref()),
+            model: c.generator_model,
         })
         .collect())
 }
@@ -2003,6 +2069,7 @@ struct HitDto {
     priority_label: &'static str,
     reason: String,
     done: bool,
+    model_kind: Option<&'static str>,
     model: String,
     sources: Vec<String>,
 }
@@ -2034,6 +2101,7 @@ fn topic_hits(id: String) -> CmdResult<SpotsDto> {
             topic: h.topic,
             reason: h.reason,
             done: h.done,
+            model_kind: model_kind(Some(&h.model)),
             model: h.model,
         });
     }
@@ -2164,6 +2232,8 @@ pub fn run() {
             items_of,
             make_cards,
             make_sheet,
+            sheet_regenerate,
+            flag_stats,
             moodle_status,
             moodle_login,
             moodle_logout,

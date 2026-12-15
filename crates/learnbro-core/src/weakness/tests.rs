@@ -78,6 +78,7 @@ fn db_stats_follow_card_sources() {
         front: front.into(),
         back: "x".into(),
         source_chunk_ids: vec![chunks[0].id.clone()],
+        generator_model: None,
     };
     let (c1, c2) = (card("A?"), card("B?"));
     db.insert_card(&c1).unwrap();

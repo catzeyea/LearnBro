@@ -164,7 +164,7 @@ impl Db {
     }
 
     /// Wie viele Inhalte je Modell als fehlerhaft gemeldet sind. Karten
-    /// haben noch kein Modellfeld und laufen unter „unbekannt“; Abschnitte
+    /// laufen unter „unbekannt“, wenn sie vor dem Modellfeld (#142) erzeugt wurden; Abschnitte
     /// zählen für das Modell ihres Lernzettels. Aufgaben mit `flagged` durch
     /// die Rechenprüfung zählen mit.
     pub fn flag_stats(&self) -> Result<Vec<FlagStat>> {
@@ -177,8 +177,8 @@ impl Db {
                     SUM(s.status = 'flagged'), COUNT(*)
              FROM study_sheet_sections s JOIN study_sheets h ON h.id = s.sheet_id GROUP BY 1
              UNION ALL
-             SELECT 'unbekannt', 'card', SUM(status = 'flagged'), COUNT(*) FROM cards
-             HAVING COUNT(*) > 0
+             SELECT COALESCE(generator_model, 'unbekannt'), 'card', SUM(status = 'flagged'), COUNT(*) FROM cards
+             GROUP BY 1
              ORDER BY 3 DESC, 1",
         )?;
         let rows = st.query_map([], |r| {

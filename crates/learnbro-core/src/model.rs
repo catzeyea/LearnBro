@@ -207,6 +207,8 @@ pub struct Card {
     pub front: String,
     pub back: String,
     pub source_chunk_ids: Vec<String>,
+    /// Anzeigename der KI, die die Karte erzeugt hat; `None` bei alten oder importierten Karten.
+    pub generator_model: Option<String>,
 }
 
 /// Lernzettel. Jeder Abschnitt hat mindestens einen Quell-Chunk.

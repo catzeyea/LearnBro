@@ -14,6 +14,7 @@ fn flagging_hides_cards_and_counts_per_model() {
         front: "Frage?".into(),
         back: "Antwort.".into(),
         source_chunk_ids: vec![f.chunks[0].id.clone()],
+        generator_model: None,
     };
     f.db.insert_card(&c).unwrap();
     assert_eq!(f.db.list_card_ids(&f.subject.id).unwrap().len(), 1);
@@ -99,6 +100,7 @@ fn flagged_cards_are_not_due() {
         front: "Frage?".into(),
         back: "Antwort.".into(),
         source_chunk_ids: vec![f.chunks[0].id.clone()],
+        generator_model: None,
     };
     f.db.insert_card(&c).unwrap();
     assert_eq!(f.db.due_card_ids(&f.subject.id, 0, 10).unwrap().len(), 1);
@@ -108,4 +110,34 @@ fn flagged_cards_are_not_due() {
     f.db.review_card(&Sm2, &c.id, Rating::Good, None, 0)
         .unwrap();
     assert_eq!(f.db.due_card_ids(&f.subject.id, DAY, 10).unwrap().len(), 1);
+}
+
+/// SYNTHETISCH: Karten zählen unter der KI, die sie erzeugt hat (#142); alte ohne Angabe unter „unbekannt“.
+#[test]
+fn cards_are_counted_per_generator_model() {
+    let mut f = fixture();
+    for (front, model) in [
+        ("A?", Some("Ollama (x)")),
+        ("B?", Some("Ollama (x)")),
+        ("C?", None),
+    ] {
+        f.db.insert_card(&Card {
+            id: ids::new_id("card"),
+            subject_id: f.subject.id.clone(),
+            front: front.into(),
+            back: "Antwort.".into(),
+            source_chunk_ids: vec![f.chunks[0].id.clone()],
+            generator_model: model.map(Into::into),
+        })
+        .unwrap();
+    }
+    let stats = f.db.flag_stats().unwrap();
+    let get = |m: &str| {
+        stats
+            .iter()
+            .find(|s| s.kind == "card" && s.model == m)
+            .map(|s| s.total)
+    };
+    assert_eq!(get("Ollama (x)"), Some(2));
+    assert_eq!(get("unbekannt"), Some(1));
 }

@@ -49,7 +49,7 @@
       { title: "Mitschrift.txt", outcome: "unchanged", detail: "" },
       { title: "Setup.msi", outcome: "skipped", detail: "Dateityp .msi wird nicht importiert" }] }),
     sheet_list: () => [{ id: "h1", title: "LF7 Lernzettel Netzwerke", created_at: 1760000000, stale: false }],
-    sheet_get: () => ({ id: "h1", title: "LF7 Lernzettel Netzwerke", model: "test", sections: [
+    sheet_get: (a) => ({ id: a.id, title: "LF7 Lernzettel Netzwerke", model: a.id === "h2" ? "Claude (claude-sonnet-5-5, effort high)" : "Ollama (gpt-oss:20b)", model_kind: a.id === "h2" ? "cloud" : "local", sections: [
       { heading: "OPC UA", body_html: "<p><strong>OPC UA</strong> ist ein Standard für Maschinenkommunikation.</p><ul><li>plattformunabhängig</li><li>sicher</li></ul>", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
       { heading: "Lastenheft", body_html: "<p>Beschreibt die Anforderungen des Auftraggebers.</p>", sources: ["Skript.pdf, S. 7–8"] }] }),
     sheet_export: () => "/home/test/Lernzettel.html",
@@ -118,8 +118,10 @@
     claude_has_key: () => false, claude_forget: () => null,
     settings_get_goal: () => window.__GOAL ?? 20, settings_set_goal: (a) => { window.__GOAL = a.goal; return a.goal; },
     cards_list: () => [
-      { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture.", sources: ["LA1 Blind-Doku.pdf, S. 3"], flagged: null },
-      { id: "c2", front: "Was ist ein Lastenheft?", back: "Falsch beantwortet im Test.", sources: ["Skript.pdf, S. 7"], flagged: "Antwort falsch" }],
+      { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture.", sources: ["LA1 Blind-Doku.pdf, S. 3"], flagged: null, model: "Ollama (gpt-oss:20b)", model_kind: "local" },
+      { id: "c2", front: "Was ist ein Lastenheft?", back: "Falsch beantwortet im Test.", sources: ["Skript.pdf, S. 7"], flagged: "Antwort falsch", model: null, model_kind: null }],
+    sheet_regenerate: () => ({ count: 4, dropped: [], fixed: 0, ids: ["h2"], model: "Claude (claude-sonnet-5-5, effort high)", usage: { calls: 3, input_tokens: 1200, output_tokens: 800, cloud: true, cost: null, unpriced: true } }),
+    flag_stats: () => [{ model: "Ollama (gpt-oss:20b)", model_kind: "local", kind: "card", flagged: 2, total: 20 }, { model: "unbekannt", model_kind: null, kind: "card", flagged: 0, total: 5 }, { model: "Claude (claude-sonnet-5-5, effort high)", model_kind: "cloud", kind: "section", flagged: 0, total: 8 }],
     cards_restore: () => null,
     study_answer: () => ({ algo: null, due: 0, last_review: null, algo_state: "" }), study_undo: () => null, card_edit: (a) => { if (!a.front.trim()) throw "Frage und Antwort dürfen nicht leer sein"; return null; },
     study_report: () => null,

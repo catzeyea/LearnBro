@@ -115,6 +115,7 @@ fn setup() -> (Db, Subject) {
         front: "Was ist ein Broker?".into(),
         back: "Vermittler bei MQTT".into(),
         source_chunk_ids: vec![chunks[1].id.clone()],
+        generator_model: None,
     })
     .unwrap();
     db.insert_study_sheet(&StudySheet {

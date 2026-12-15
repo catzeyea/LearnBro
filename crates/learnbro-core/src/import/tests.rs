@@ -505,6 +505,7 @@ fn changed_file_marks_derived_stale() {
         front: "Frage (synthetisch)".into(),
         back: "Antwort".into(),
         source_chunk_ids: vec![chunk],
+        generator_model: None,
     })
     .unwrap();
 

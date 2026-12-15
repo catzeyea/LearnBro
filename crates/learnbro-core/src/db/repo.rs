@@ -668,8 +668,8 @@ impl Db {
         require_sources("Karte", &c.source_chunk_ids)?;
         let tx = self.conn.transaction()?;
         tx.execute(
-            "INSERT INTO cards (id, subject_id, front, back, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![c.id, c.subject_id, c.front, c.back, now()],
+            "INSERT INTO cards (id, subject_id, front, back, generator_model, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![c.id, c.subject_id, c.front, c.back, c.generator_model, now()],
         )?;
         link_sources(&tx, "card_sources", "card_id", &c.id, &c.source_chunk_ids)?;
         tx.commit()?;
@@ -718,7 +718,7 @@ impl Db {
         let c = self
             .conn
             .query_row(
-                "SELECT id, subject_id, front, back FROM cards WHERE id = ?1",
+                "SELECT id, subject_id, front, back, generator_model FROM cards WHERE id = ?1",
                 [id],
                 |r| {
                     Ok(Card {
@@ -726,6 +726,7 @@ impl Db {
                         subject_id: r.get(1)?,
                         front: r.get(2)?,
                         back: r.get(3)?,
+                        generator_model: r.get(4)?,
                         source_chunk_ids: Vec::new(),
                     })
                 },

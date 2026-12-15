@@ -2,6 +2,7 @@ import { call, tzOffsetSecs, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
+import { aiTag } from "../ai-info.js";
 import { skeleton } from "../components/ui.js";
 
 const BUTTONS = [
@@ -88,7 +89,7 @@ function browser(subjects) {
     try { cards = await call("cards_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(h("p", { class: "error" }, friendly(e))); return; }
     list.replaceChildren(h("p", { class: "hint" }, `${plural(cards.length, "Karte", "Karten")}, ${cards.filter((c) => c.flagged).length} als fehlerhaft gemeldet.`),
       h("ul", { class: "cardlist" }, cards.map((c) => h("li", { class: c.flagged ? "flagged" : "" },
-        h("b", {}, c.front), h("div", {}, c.back),
+        h("b", {}, c.front), h("div", {}, c.back), aiTag(c.model, c.model_kind),
         c.sources.length > 0 && h("div", { class: "hint" }, "Quelle: ", c.sources.join(" · ")),
         c.flagged && h("div", { class: "row" }, h("span", { class: "tag bad" }, "gemeldet"), h("span", { class: "hint" }, c.flagged),
           h("button", { onclick: async () => { try { await call("cards_restore", { cardId: c.id }); toast("Karte ist wieder dabei."); load(); } catch (e) { toast(friendly(e)); } } }, "Wieder aufnehmen"))))));

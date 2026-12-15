@@ -283,6 +283,7 @@ fn replace_chunks_marks_cards_and_sheets_stale() {
         front: "Was ist OPC UA?".into(),
         back: "Ein Kommunikationsstandard.".into(),
         source_chunk_ids: vec![f.chunks[0].id.clone()],
+        generator_model: None,
     };
     f.db.insert_card(&card).unwrap();
     let sheet = StudySheet {
@@ -395,6 +396,7 @@ fn card_without_source_is_rejected_and_roundtrip_works() {
         front: "CPS?".into(),
         back: "Cyber-physisches System".into(),
         source_chunk_ids: vec![],
+        generator_model: None,
     };
     assert!(f.db.insert_card(&c).is_err());
     c.source_chunk_ids = vec![f.chunks[1].id.clone()];
@@ -444,6 +446,7 @@ fn review_card_updates_state_and_logs_every_answer() {
         front: "Was ist OPC UA?".into(),
         back: "Ein Kommunikationsstandard.".into(),
         source_chunk_ids: vec![f.chunks[0].id.clone()],
+        generator_model: None,
     };
     f.db.insert_card(&c).unwrap();
     // Neue Karte ist fällig.
@@ -490,6 +493,7 @@ fn only_unreviewed_cards_can_be_deleted_and_sheets_go_with_sections() {
         front: front.into(),
         back: "…".into(),
         source_chunk_ids: vec![chunk.into()],
+        generator_model: None,
     };
     let fresh = mk("Neu?", &f.chunks[0].id);
     let learned = mk("Gelernt?", &f.chunks[1].id);

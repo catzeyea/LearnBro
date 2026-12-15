@@ -515,6 +515,7 @@ pub fn import(db: &mut Db, json: &str) -> Result<ImportSummary> {
             front: c.front.clone(),
             back: c.back.clone(),
             source_chunk_ids: map_src(&c.source_chunk_ids),
+            generator_model: None,
         })?;
     }
     for s in &pkg.study_sheets {
