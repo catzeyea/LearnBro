@@ -393,3 +393,51 @@ fn scope_items_collects_several_items_of_the_subject_only() {
     // Leere Auswahl: kein Material.
     assert!(collect_sources(&db, &s, &Scope::Items { item_ids: &[] }).is_err());
 }
+
+/// Neu erzeugen mit anderer KI (#142): derselbe Bereich aus den Quell-Chunks eines Lernzettels,
+/// der alte Lernzettel bleibt, der neue trägt das Modell der anderen KI.
+#[test]
+fn chunks_scope_regenerates_from_the_sources_of_an_existing_sheet() {
+    let (mut db, s, item) = setup();
+    let first = ScriptedLlm::new(&[DRAFT]);
+    let (g, _) = run(&mut db, &s, &first, &Scope::Item { item_id: &item }, false).unwrap();
+    let mut ids: Vec<String> = Vec::new();
+    for sec in &g.sheet.sections {
+        for c in &sec.source_chunk_ids {
+            if !ids.contains(c) {
+                ids.push(c.clone());
+            }
+        }
+    }
+    let mut other = ScriptedLlm::new(&[DRAFT]);
+    other.name = "Andere KI";
+    let g2 = generate(
+        &mut db,
+        &s,
+        Models::single(&other),
+        &Scope::Chunks { chunk_ids: &ids },
+        None,
+        Length::Normal,
+        false,
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_ne!(g2.sheet.id, g.sheet.id);
+    assert_eq!(g2.sheet.generator_model.as_deref(), Some("Andere KI"));
+    assert_eq!(g.sheet.generator_model.as_deref(), Some("Fake"));
+    // Beide Lernzettel sind gespeichert.
+    assert_eq!(db.list_study_sheets(&s.id).unwrap().len(), 2);
+    // Chunks eines fremden Fachs werden abgelehnt.
+    let other_subject = db.create_subject("Anderes").unwrap();
+    let err = generate(
+        &mut db,
+        &other_subject,
+        Models::single(&other),
+        &Scope::Chunks { chunk_ids: &ids },
+        None,
+        Length::Normal,
+        false,
+        &mut |_| {},
+    );
+    assert!(err.is_err());
+}

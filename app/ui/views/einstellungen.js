@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { h, toast } from "../dom.js";
+import { aiTag } from "../ai-info.js";
 import { fmtElapsed, progress } from "../progress.js";
 import { help } from "../help.js";
 import { claudeCodePanel, claudePanel, ollamaPanel, openaiPanel } from "../ki-panels.js";
@@ -171,7 +172,23 @@ function purposeCard(st, reload) {
 const num = new Intl.NumberFormat("de-DE");
 const money = (v, cur) => `${v.toLocaleString("de-DE", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${cur}`;
 
-function usageTab() { return usageCard(); }
+function usageTab() { return h("div", {}, usageCard(), flagStatsCard()); }
+
+// Fehlerhaft gemeldet je KI (#142): zeigt, welche KI für welche Inhalte verlässlicher ist.
+function flagStatsCard() {
+  const out = h("div", {});
+  const KIND = { card: "Karten", question: "Aufgaben", section: "Lernzettel-Abschnitte" };
+  (async () => {
+    let rows;
+    try { rows = await call("flag_stats"); } catch (e) { out.replaceChildren(h("p", { class: "error" }, friendly(e))); return; }
+    if (rows.length === 0) { out.replaceChildren(h("p", { class: "hint" }, "Noch nichts erzeugt.")); return; }
+    out.replaceChildren(h("table", { class: "usage", id: "flagstats" }, h("thead", {}, h("tr", {}, ["KI", "Inhalt", "Gemeldet", "Erzeugt", "Quote"].map((t) => h("th", { scope: "col" }, t)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, aiTag(r.model === "unbekannt" ? null : r.model, r.model_kind)), h("td", {}, KIND[r.kind] ?? r.kind),
+        h("td", {}, num.format(r.flagged)), h("td", {}, num.format(r.total)), h("td", {}, r.total ? `${Math.round((100 * r.flagged) / r.total)} %` : "–"))))));
+  })();
+  return h("section", { class: "card", "aria-label": "Fehlerhaft je KI" }, h("h2", {}, "Fehlerhaft gemeldet je KI"),
+    h("p", { class: "hint" }, "Hilft zu entscheiden, welche KI für welche Aufgabe reicht. Gemeldet wird über „Fehlerhaft“ beim Lernen und in Prüfungen."), out);
+}
 
 const THRESHOLD_KEY = "learnbro.usage.threshold";
 

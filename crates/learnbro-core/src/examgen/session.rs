@@ -208,6 +208,7 @@ pub fn cards_from_questions(db: &mut Db, question_ids: &[String]) -> Result<usiz
             front: q.prompt.clone(),
             back,
             source_chunk_ids: q.source_chunk_ids.clone(),
+            generator_model: q.generator_model.clone(),
         })?;
         n += 1;
     }

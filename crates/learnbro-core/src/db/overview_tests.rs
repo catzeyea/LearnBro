@@ -14,6 +14,7 @@ fn add_card(f: &mut Fixture, front: &str) -> String {
         front: front.into(),
         back: "Antwort.".into(),
         source_chunk_ids: vec![f.chunks[0].id.clone()],
+        generator_model: None,
     };
     f.db.insert_card(&c).unwrap();
     c.id

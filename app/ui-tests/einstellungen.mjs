@@ -48,6 +48,12 @@ assert.deepEqual(calls.find((c) => c[0] === "ai_set_task")[1], { purpose: "criti
 await page.click("role=tab[name='Verbrauch & Kosten']");
 // Verbrauch: lokale Zeile ohne Kosten, Cloud-Zeile ohne Preis → Preis eintragen
 await page.waitForSelector("table.usage");
+// #142: Fehlerhaft je KI
+await page.waitForSelector("#flagstats");
+const stats = await page.textContent("#flagstats");
+assert.match(stats, /Lokal · Ollama \(gpt-oss:20b\)/);
+assert.match(stats, /10 %/);
+assert.match(stats, /KI unbekannt/);
 assert.equal(await page.locator(".bar-row").count(), 2);
 let usage = await page.textContent("table.usage");
 assert.match(usage, /keine \(lokal\)/);

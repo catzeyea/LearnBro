@@ -338,7 +338,11 @@ pub fn generate_from_sources(
         .into_iter()
         .map(|c| c.front)
         .collect();
-    let (cards, dropped) = finalize(&draft, &sources, subject, &existing, opts.count);
+    let (mut cards, dropped) = finalize(&draft, &sources, subject, &existing, opts.count);
+    let label = models.label();
+    for c in &mut cards {
+        c.generator_model = Some(label.clone());
+    }
     if cards.is_empty() {
         return Err(Error::Llm(format!(
             "keine brauchbare Karte erzeugt ({})",
@@ -469,6 +473,7 @@ pub fn finalize(
             front: front.to_string(),
             back: back.to_string(),
             source_chunk_ids: chunk_ids,
+            generator_model: None,
         });
     }
     (kept, dropped)

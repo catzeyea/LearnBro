@@ -10,6 +10,25 @@ use super::claude::ClaudeProvider;
 use super::config::{AiConfig, ProviderChoice};
 use super::ollama::{is_loopback, parse_url, OllamaProvider};
 use super::*;
+
+#[test]
+fn locality_is_read_from_the_stored_label() {
+    use crate::llm::{locality_of_label, Locality};
+    assert_eq!(
+        locality_of_label("Ollama (gpt-oss:20b)"),
+        Some(Locality::Local)
+    );
+    assert_eq!(
+        locality_of_label("Claude Code (Abo, opus), Kritik: Ollama (qwen3:8b)"),
+        Some(Locality::Cloud)
+    );
+    assert_eq!(
+        locality_of_label("Claude (claude-sonnet-5-5, effort high)"),
+        Some(Locality::Cloud)
+    );
+    assert_eq!(locality_of_label("api.example.org (modell)"), None);
+    assert_eq!(locality_of_label("unbekannt"), None);
+}
 use crate::moodle::token_store::{MemoryTokenStore, TokenStore};
 use crate::secret::Secret;
 

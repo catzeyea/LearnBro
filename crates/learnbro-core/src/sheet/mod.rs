@@ -47,6 +47,8 @@ pub enum Scope<'a> {
     Items { item_ids: &'a [String] },
     /// Das ganze Fach (nur wenn es ins Zeichenlimit passt).
     Subject,
+    /// Genau diese Chunks, z.B. die Quellen eines vorhandenen Lernzettels (Neu erzeugen, #142).
+    Chunks { chunk_ids: &'a [String] },
 }
 
 /// Höchstens so viele Zeichen Quelltext gehen an das Modell.
@@ -103,6 +105,24 @@ pub fn collect_sources(db: &Db, subject: &Subject, scope: &Scope) -> Result<Vec<
                     ));
                 }
                 all.extend(db.list_chunks(id)?);
+            }
+            from_chunks(all)?
+        }
+        Scope::Chunks { chunk_ids } => {
+            let mut all = Vec::new();
+            for id in *chunk_ids {
+                let Some((chunk, _)) = db.chunk_with_title(id)? else {
+                    continue;
+                };
+                let item = db
+                    .get_item(&chunk.item_id)?
+                    .ok_or_else(|| Error::NotFound(format!("Eintrag {}", chunk.item_id)))?;
+                if item.subject_id != subject.id {
+                    return Err(Error::InvalidInput(
+                        "Quelle gehört nicht zu diesem Fach".into(),
+                    ));
+                }
+                all.push(chunk);
             }
             from_chunks(all)?
         }

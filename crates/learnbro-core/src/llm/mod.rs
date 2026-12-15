@@ -125,6 +125,20 @@ pub enum Locality {
     Cloud,
 }
 
+/// Lokal oder Cloud nach dem gespeicherten Anzeigenamen einer KI (#142), z.B. `Ollama (gpt-oss:20b)`.
+/// Bei Kritik-KI (`A, Kritik: B`) zählt die erste. Unbekannte Namen (z.B. OpenAI-kompatible
+/// Adressen, die lokal oder Cloud sein können) ergeben `None`.
+pub fn locality_of_label(label: &str) -> Option<Locality> {
+    let first = label.split(", Kritik:").next().unwrap_or(label).trim();
+    if first.starts_with("Ollama") {
+        Some(Locality::Local)
+    } else if first.starts_with("Claude") {
+        Some(Locality::Cloud)
+    } else {
+        None
+    }
+}
+
 /// Ein Sprachmodell.
 pub trait LlmProvider {
     /// Anzeigename, z.B. `Ollama (gpt-oss:20b)`.

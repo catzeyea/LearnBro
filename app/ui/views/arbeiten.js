@@ -5,6 +5,7 @@ import { h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { kiWahl } from "../ki-wahl.js";
 import { listen, progress } from "../progress.js";
+import { aiTag } from "../ai-info.js";
 
 const KINDS = [["klassenarbeit", "Klassenarbeit"], ["test", "Test"], ["klausur", "Klausur"], ["zwischenpruefung", "Zwischenprüfung"], ["abschlusspruefung", "Abschlussprüfung"]];
 
@@ -117,7 +118,7 @@ export async function render(root, nav) {
             h("label", { class: "check" }, h("input", { type: "checkbox", checked: x.done, "aria-label": `${x.topic} gelernt`,
               onchange: async (e) => { try { await call("topic_hit_done", { hitId: x.id, done: e.target.checked }); } catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); } } }), h("b", {}, ` ${x.topic}`)),
             h("p", {}, x.reason),
-            h("p", { class: "hint" }, `Quelle: ${x.sources.join("; ")} · KI: ${x.model}`),
+            h("p", { class: "hint" }, `Quelle: ${x.sources.join("; ")} · `, aiTag(x.model, x.model_kind)),
             h("button", { class: "link more", onclick: () => run(x.topic) }, "Mehr dazu suchen")))));
       }), r.gaps.length > 0 && h("section", { class: "spotgroup gaps" }, h("h3", {}, "Dazu fehlt Material"),
         h("ul", {}, r.gaps.map((g) => h("li", {}, h("b", {}, g.topic), `: ${g.hint}`)))));

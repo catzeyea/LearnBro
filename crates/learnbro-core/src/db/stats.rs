@@ -166,6 +166,7 @@ mod tests {
             front: "F".into(),
             back: "B".into(),
             source_chunk_ids: vec![chunks[0].id.clone()],
+            generator_model: None,
         };
         db.insert_card(&card).unwrap();
         (db, card.id)

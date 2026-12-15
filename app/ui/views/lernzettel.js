@@ -2,6 +2,9 @@ import { call, friendly } from "../api.js";
 import { fixSubject, h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { errorBox } from "../errors.js";
+import { aiTag } from "../ai-info.js";
+import { kiWahl } from "../ki-wahl.js";
+import { listen, progress } from "../progress.js";
 
 const fmt = (ts) => new Date(ts * 1000).toLocaleDateString("de-DE");
 
@@ -44,8 +47,10 @@ export async function render(root, nav) {
     let sh;
     try { sh = await call("sheet_get", { id }); } catch (e) { reader.replaceChildren(err(e)); return; }
     reader.replaceChildren(h("article", { class: "card sheet" },
-      h("div", { class: "row" }, h("h2", {}, sh.title),
-        h("button", { onclick: () => save(id) }, "Als Webseite speichern (zum Drucken)")),
+      h("div", { class: "row" }, h("h2", {}, sh.title), aiTag(sh.model, sh.model_kind),
+        h("button", { onclick: () => save(id) }, "Als Webseite speichern (zum Drucken)"),
+        h("button", { class: "regen-btn", onclick: () => regenerate(id, sh) }, "Mit anderer KI neu erzeugen")),
+      h("div", { class: "regen" }),
       sh.sections.map((s) => {
         const body = h("div", { class: "body" });
         body.innerHTML = s.body_html; // vom Kern bereits maskiert (kein Roh-HTML)
@@ -53,6 +58,37 @@ export async function render(root, nav) {
           s.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", s.sources.join(" · ")));
       })));
     reader.scrollIntoView?.({ block: "nearest" });
+  };
+
+  // Neu erzeugen mit einer anderen KI (#142): derselbe Stoff, der alte Lernzettel bleibt bis zur Bestätigung.
+  const regenerate = (id, sh) => {
+    const box = reader.querySelector(".regen");
+    if (box.children.length) { box.replaceChildren(); return; }
+    const wahl = kiWahl({ purpose: "sheet", nav });
+    const go = h("button", { class: "primary regen-go" }, "Neu erzeugen");
+    const out = h("div", { "aria-live": "polite" });
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      const p = progress({ title: "Lernzettel wird neu erzeugt …", steps: [["draft", "Entwurf schreiben"], ["critique", "Gegen die Quellen prüfen"], ["revise", "Überarbeiten"]] });
+      out.replaceChildren(p.el);
+      const unlisten = await listen("gen-step", (k) => p.step(k));
+      try {
+        const made = await call("sheet_regenerate", { id, ai: wahl.value ?? null });
+        p.stop();
+        out.replaceChildren(h("div", { class: "card", role: "status" },
+          h("p", {}, `Neuer Lernzettel von ${made.model} ist fertig. Der alte (${sh.model ?? "KI unbekannt"}) ist noch da.`),
+          h("div", { class: "row" },
+            h("button", { class: "primary", onclick: () => open(made.ids[0]) }, "Neuen ansehen"),
+            h("button", { class: "discard-old", onclick: async () => { try { await call("sheet_discard", { id }); toast("Alter Lernzettel gelöscht."); await loadList(); open(made.ids[0]); } catch (e) { toast(friendly(e)); } } }, "Alten löschen"),
+            h("button", { class: "keep-both", onclick: async () => { await loadList(); open(made.ids[0]); } }, "Beide behalten"))));
+      } catch (e) { p.stop(); out.replaceChildren(errorBox(e, nav)); }
+      unlisten();
+      go.disabled = false;
+    });
+    box.replaceChildren(h("section", { class: "card" }, h("h3", {}, "Mit anderer KI neu erzeugen"),
+      h("p", { class: "hint" }, "Wähle die andere KI. Der neue Lernzettel entsteht aus denselben Quellen; der alte bleibt, bis du ihn löschst."),
+      wahl.el, h("div", { class: "row" }, go), out));
+    wahl.refresh(select.value);
   };
 
   const save = async (id) => {

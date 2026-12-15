@@ -35,6 +35,8 @@ pub struct BrowseCard {
     pub sources: Vec<String>,
     /// Grund der Meldung, wenn die Karte als fehlerhaft gemeldet ist.
     pub flagged: Option<String>,
+    /// Anzeigename der KI, die die Karte erzeugt hat (`None` bei alten Karten, #142).
+    pub generator_model: Option<String>,
 }
 
 /// Alle Karten eines Fachs mit Quellen und Meldungen (älteste zuerst).
@@ -51,6 +53,7 @@ pub fn browse(db: &Db, subject_id: &str) -> Result<Vec<BrowseCard>> {
             Ok(BrowseCard {
                 sources: source_labels(db, &c.source_chunk_ids)?,
                 flagged: flags.get(&c.id).cloned(),
+                generator_model: c.generator_model,
                 id: c.id,
                 front: c.front,
                 back: c.back,
@@ -73,6 +76,7 @@ pub fn cards_by_ids(db: &Db, ids: &[String]) -> Result<Vec<BrowseCard>> {
         out.push(BrowseCard {
             sources: source_labels(db, &c.source_chunk_ids)?,
             flagged,
+            generator_model: c.generator_model,
             id: c.id,
             front: c.front,
             back: c.back,
@@ -231,6 +235,7 @@ mod tests {
             front: "Frage?".into(),
             back: "Antwort.".into(),
             source_chunk_ids: vec![chunks[0].id.clone()],
+            generator_model: None,
         };
         db.insert_card(&card).unwrap();
         (db, subject.id, card.id)

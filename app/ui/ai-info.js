@@ -9,6 +9,13 @@ export function describe(p) {
   return `${p.model} · ${p.local ? "lokal" : "Cloud"}`;
 }
 
+/** Kleines Label „Lokal · Modell“ bzw. „Cloud · Modell“ an einem Ergebnis (#142). Ohne Angabe: „KI unbekannt“. */
+export function aiTag(model, kind) {
+  const where = kind === "local" ? "Lokal" : kind === "cloud" ? "Cloud" : null;
+  const text = model ? (where ? `${where} · ${model}` : model) : "KI unbekannt";
+  return h("span", { class: `tag ai-tag ${kind ?? "unknown"}`, title: model ? "Diese KI hat es erzeugt" : "Vor dem Modellfeld erzeugt, die KI ist nicht bekannt" }, text);
+}
+
 /** Eintrag für eine Aufgabe (`chat`, `sheet`, `task`, `critic`) aus dem Status. */
 export const forPurpose = (status, purpose) => status?.purposes?.find((p) => p.purpose === purpose);
 

@@ -709,6 +709,64 @@ pub fn find_study_spots(
     })
 }
 
+/// Erzeugt zu einem vorhandenen Lernzettel einen neuen aus denselben Quellen, mit einer anderen KI
+/// (#142). Der alte bleibt bestehen, bis er bewusst gelöscht wird; `ids` enthält den neuen.
+pub fn regenerate_sheet(
+    data_dir: &Path,
+    sheet_id: &str,
+    ai: Option<ProviderChoice>,
+    on_step: OnStep,
+) -> Result<Made> {
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let old = db
+        .get_study_sheet(sheet_id)?
+        .ok_or_else(|| Error::NotFound("Lernzettel".into()))?;
+    let subject = subject_of(&db, &old.subject_id)?;
+    let mut chunk_ids: Vec<String> = Vec::new();
+    for s in &old.sections {
+        for c in &s.source_chunk_ids {
+            if !chunk_ids.contains(c) {
+                chunk_ids.push(c.clone());
+            }
+        }
+    }
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Sheet, true, ai, &log)?;
+    let model = main.name();
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    let g = sheet::generate_styled(
+        &mut db,
+        &subject,
+        models,
+        &Scope::Chunks {
+            chunk_ids: &chunk_ids,
+        },
+        Some(old.title.as_str()),
+        Length::Normal,
+        Style::Standard,
+        true,
+        &mut |s| {
+            on_step(match s {
+                sheet::Step::Draft => "draft",
+                sheet::Step::Critique => "critique",
+                sheet::Step::Revise => "revise",
+            })
+        },
+    );
+    let usage = run_usage(&cfg, &log);
+    log.flush(&db)?;
+    let g = g?;
+    Ok(Made {
+        count: g.sheet.sections.len(),
+        ids: vec![g.sheet.id.clone()],
+        dropped: g.dropped,
+        fixed: g.problems.len(),
+        model,
+        usage,
+    })
+}
+
 /// Erzeugt einen Lernzettel. `style`: `standard`, `glossary`, `cheatsheet`,
 /// `mindmap`, `comparison`, `beginner`; `length`: `short`, `normal`, `long`.
 pub fn make_sheet(
