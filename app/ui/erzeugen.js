@@ -31,7 +31,7 @@ const save = (o) => { try { localStorage.setItem(MEMORY, JSON.stringify(o)); } c
 /**
  * kind: "cards" | "sheet". subjects: [{id,name}]. onDone(made) nach Erfolg.
  */
-export function panel({ kind, subjects, subjectId, onDone, nav }) {
+export function panel({ kind, subjects, subjectId, onDone, nav, presetTopic = null }) {
   const cards = kind === "cards";
   const mem = cards ? load() : {};
   const subj = h("select", { id: "gen-subj" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
@@ -41,9 +41,10 @@ export function panel({ kind, subjects, subjectId, onDone, nav }) {
     h("option", { value: "item" }, "Aus einem Material"),
     h("option", { value: "items" }, "Aus mehreren Materialien"),
     h("option", { value: "topic" }, "Zu einem Thema"));
+  if (presetTopic) mode.value = "topic";
   const item = h("select", { id: "gen-item" });
   const itemsBox = h("div", { class: "itemsbox", role: "group", "aria-label": "Materialien" });
-  const topic = h("input", { type: "text", id: "gen-topic", placeholder: "z. B. OPC UA" });
+  const topic = h("input", { type: "text", id: "gen-topic", placeholder: "z. B. OPC UA", value: presetTopic ?? "" });
   const count = h("input", { type: "number", id: "gen-count", min: "1", max: String(MAX_CARDS), value: String(mem.count ?? 10), class: "num-in" });
   const difficulty = h("select", { id: "gen-diff" }, DIFFICULTIES.map(([v, l]) => h("option", { value: v, selected: v === (mem.difficulty ?? "standard") }, l)));
   const cardType = h("select", { id: "gen-type" }, CARD_TYPES.map(([v, l]) => h("option", { value: v, selected: v === (mem.cardType ?? "mixed") }, l)));

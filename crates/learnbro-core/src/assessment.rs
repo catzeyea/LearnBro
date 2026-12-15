@@ -39,6 +39,11 @@ pub struct Assessment {
     pub topics: Vec<String>,
     pub notes: String,
     pub status: String,
+    /// Abgehakte Themen (Teilmenge von `topics`, Groß-/Kleinschreibung egal).
+    pub done_topics: Vec<String>,
+    /// Note oder Ergebnis nach der Arbeit, frei eingegeben.
+    pub grade: Option<String>,
+    pub result_notes: String,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -64,6 +69,20 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * mp + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+/// Datum `JJJJ-MM-TT` zu Tagen seit 1970 (Umkehrung von [`parse_date`]).
+pub fn format_date(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// Prüft `JJJJ-MM-TT` und gibt die Tage seit 1970 zurück.
@@ -150,6 +169,13 @@ mod tests {
             ],
             notes: "Taschenrechner erlaubt".into(),
             status: None,
+        }
+    }
+
+    #[test]
+    fn format_date_is_the_inverse_of_parse_date() {
+        for d in ["1970-01-01", "2024-02-29", "2026-12-15", "2027-01-01"] {
+            assert_eq!(format_date(parse_date(d).unwrap()), d);
         }
     }
 
