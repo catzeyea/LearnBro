@@ -87,3 +87,16 @@ dialog.modal { border: 1px solid var(--line); border-radius: var(--radius); back
 .ai-state { margin: var(--space-6) 0 var(--space-12); }
 ul.upcoming { list-style: none; padding: 0; margin: var(--space-10) 0; display: grid; gap: var(--space-8); }
 .next-assessment h3 { margin: 0; flex: 1; font-size: var(--fs-md); }
+/* Assistent „Arbeit anlegen“ (Issue 128) */
+ol.wsteps { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-8); padding: 0; margin: var(--space-8) 0 var(--space-12); }
+ol.wsteps li { padding: var(--space-4) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-pill); font-size: var(--fs-sm); color: var(--muted); }
+ol.wsteps li.now { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+ol.wsteps li.done::before { content: "✓ "; color: var(--good); }
+.taginput { display: grid; gap: var(--space-8); }
+ul.tags { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-6); padding: 0; margin: 0; }
+dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-6) var(--space-16); margin: 0; }
+dl.summary dt { color: var(--muted); }
+dl.summary dd { margin: 0; }
+button.chip { border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit; font-size: var(--fs-xs); padding: var(--space-2) var(--space-10); }
+button.chip:hover { border-color: var(--accent); }
+button.tag-x { padding: 0 var(--space-4); }

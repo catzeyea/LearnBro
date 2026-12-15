@@ -135,6 +135,57 @@ pub fn upcoming(list: &[Assessment], today_days: i64, limit: usize) -> Vec<&Asse
         .collect()
 }
 
+/// Abschnitte, die kein Thema sind.
+const GENERIC_SECTIONS: [&str; 5] = [
+    "allgemein",
+    "allgemeines",
+    "ankündigungen",
+    "startseite",
+    "organisatorisches",
+];
+
+/// Themenvorschläge aus dem Material eines Fachs (#128): Abschnittsnamen zuerst, dann Titel der
+/// gelesenen Materialien ohne Dateiendung. Doppelte (Groß-/Kleinschreibung egal), Leeres und
+/// allgemeine Abschnitte fallen weg. Nur Vorschläge, übernommen wird per Klick.
+pub fn topic_suggestions(items: &[crate::model::Item], limit: usize) -> Vec<String> {
+    use crate::model::ItemStatus;
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |raw: &str| {
+        let t = raw.replace('_', " ");
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        let lower = t.to_lowercase();
+        if t.chars().count() < 3
+            || t.chars().all(|c| !c.is_alphabetic())
+            || GENERIC_SECTIONS.contains(&lower.as_str())
+            || out.iter().any(|o| o.to_lowercase() == lower)
+        {
+            return;
+        }
+        out.push(t);
+    };
+    let parsed = || items.iter().filter(|i| i.status == ItemStatus::Parsed);
+    for i in parsed() {
+        if let Some(sec) = &i.section {
+            add(sec);
+        }
+    }
+    for i in parsed() {
+        let title = i.title.trim();
+        let stem = match title.rsplit_once('.') {
+            Some((s, ext))
+                if (2..=4).contains(&ext.len())
+                    && ext.chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                s
+            }
+            _ => title,
+        };
+        add(stem);
+    }
+    out.truncate(limit);
+    out
+}
+
 /// Tage bis zur Arbeit (negativ = vorbei) bei gegebenem Heute (Tage seit 1970 in Ortszeit).
 pub fn days_until(due: &str, today_days: i64) -> Result<i64> {
     Ok(parse_date(due)? - today_days)
@@ -179,6 +230,38 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let s = db.create_subject("Testfach").unwrap();
         (db, s.id)
+    }
+
+    #[test]
+    fn topic_suggestions_come_from_sections_then_titles() {
+        use crate::model::{Item, ItemKind, ItemStatus};
+        let mk = |title: &str, section: Option<&str>, status: ItemStatus| Item {
+            id: title.into(),
+            subject_id: "s".into(),
+            source_id: "q".into(),
+            remote_id: title.into(),
+            kind: ItemKind::File,
+            title: title.into(),
+            section: section.map(Into::into),
+            mime: None,
+            content_hash: None,
+            remote_modified: None,
+            status,
+            skip_reason: None,
+            url: None,
+        };
+        let items = vec![
+            mk("Skript_TCP.pdf", Some("Netzwerke"), ItemStatus::Parsed),
+            mk("OSI-Modell.docx", Some("netzwerke"), ItemStatus::Parsed),
+            mk("Allgemeines.pdf", Some("Allgemeines"), ItemStatus::Parsed),
+            mk("Defekt.pdf", Some("Fehler"), ItemStatus::Error),
+            mk("12", None, ItemStatus::Parsed),
+        ];
+        assert_eq!(
+            topic_suggestions(&items, 10),
+            ["Netzwerke", "Skript TCP", "OSI-Modell"]
+        );
+        assert_eq!(topic_suggestions(&items, 2).len(), 2);
     }
 
     fn input(subject: &str, title: &str, due: Option<&str>) -> AssessmentInput {

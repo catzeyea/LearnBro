@@ -6,6 +6,7 @@ import { panel } from "../erzeugen.js";
 import { kiWahl } from "../ki-wahl.js";
 import { listen, progress } from "../progress.js";
 import { aiTag } from "../ai-info.js";
+import { arbeitAssistent } from "../arbeit-assistent.js";
 
 const KINDS = [["klassenarbeit", "Klassenarbeit"], ["test", "Test"], ["klausur", "Klausur"], ["zwischenpruefung", "Zwischenprüfung"], ["abschlusspruefung", "Abschlussprüfung"]];
 
@@ -251,33 +252,9 @@ export async function render(root, nav) {
 
   function edit(a) {
     if (subjects.length === 0) { toast("Lege zuerst ein Fach an."); return; }
-    const subj = h("select", { id: "a-subj", "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
-    subj.value = a?.subject_id ?? (filter.value || subjects[0].id);
-    const title = h("input", { type: "text", id: "a-title", value: a?.title ?? "", placeholder: "z. B. Klassenarbeit 2" });
-    const kind = h("select", { id: "a-kind", "aria-label": "Art" }, KINDS.map(([v, l]) => h("option", { value: v }, l)));
-    kind.value = a?.kind ?? "klassenarbeit";
-    const date = h("input", { type: "date", id: "a-date", value: a?.due_date ?? "" });
-    const topics = h("textarea", { id: "a-topics", rows: "3", placeholder: "Ein Thema pro Zeile oder mit Komma getrennt" });
-    topics.value = (a?.topics ?? []).join("\n");
-    const notes = h("textarea", { id: "a-notes", rows: "3", placeholder: "Hinweise, z. B. was die Lehrkraft gesagt hat" });
-    notes.value = a?.notes ?? "";
-    const err = h("p", { class: "error", role: "alert", hidden: true });
-    const save = async () => {
-      err.hidden = true;
-      const input = { subject_id: subj.value, title: title.value, kind: kind.value, due_date: date.value || null, notes: notes.value, status: a?.status ?? null,
-        topics: topics.value.split(/[\n,;]/).map((t) => t.trim()).filter(Boolean) };
-      try {
-        if (a) await call("assessment_update", { id: a.id, input }); else await call("assessment_create", { input });
-        formBox.replaceChildren(); toast("Gespeichert."); load();
-      } catch (e) { err.textContent = friendly(e); err.hidden = false; title.focus(); }
-    };
-    formBox.replaceChildren(h("section", { class: "card", "aria-label": a ? "Arbeit bearbeiten" : "Neue Arbeit" }, h("h2", {}, a ? "Arbeit bearbeiten" : "Neue Arbeit"),
-      h("div", { class: "form grid" },
-        h("label", { class: "field" }, h("span", { class: "lbl" }, "Fach"), subj), h("label", { class: "field" }, h("span", { class: "lbl" }, "Art"), kind),
-        h("label", { class: "field" }, h("span", { class: "lbl" }, "Titel"), title), h("label", { class: "field" }, h("span", { class: "lbl" }, "Datum (optional)"), date)),
-      h("div", { class: "form" }, h("label", {}, "Themen", topics), h("label", {}, "Hinweise", notes)), err,
-      h("div", { class: "row end" }, h("button", { onclick: () => formBox.replaceChildren() }, "Abbrechen"), h("button", { class: "primary", id: "asave", onclick: save }, "Speichern"))));
-    title.focus();
+    formBox.replaceChildren(arbeitAssistent({ subjects, subjectId: filter.value || null, kinds: KINDS, a,
+      onDone: () => { formBox.replaceChildren(); toast("Gespeichert."); load(); },
+      onCancel: () => formBox.replaceChildren() }));
   }
   await load();
 }
