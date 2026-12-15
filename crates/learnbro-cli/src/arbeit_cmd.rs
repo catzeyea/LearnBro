@@ -49,6 +49,28 @@ pub enum ArbeitCommand {
         /// Fach der Liste (wie bei `list`)
         subject: Option<String>,
     },
+    /// KI-Themensuche: die besten Lernstellen im Material zu den Themen finden und speichern
+    Search {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Nur dieses Thema (neu) suchen
+        #[arg(long)]
+        topic: Option<String>,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+        /// KI nur für diesen Aufruf
+        #[arg(long, value_enum)]
+        ai: Option<crate::ai_cmd::Choice>,
+    },
+    /// Zeigt die gespeicherten Lernstellen einer Arbeit mit Quellen
+    Spots {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+    },
     /// Hakt ein Thema ab (oder mit --undo wieder auf)
     Done {
         /// Nr. in der Liste
@@ -245,6 +267,61 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
                 println!("Hinweis: Das Pensum pro Tag ist hoch. Früher anfangen oder Themen streichen hilft.");
             }
             println!("(Schätzung: Die Verteilung ist ein Vorschlag, kein Muss.)");
+        }
+        ArbeitCommand::Search {
+            nr,
+            topic,
+            subject,
+            ai,
+        } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            drop(db);
+            let mut on_step = |step: &'static str| {
+                eprintln!(
+                    "{}",
+                    match step {
+                        "draft" => "Entwurf schreiben …",
+                        "critique" => "Gegen die Quellen prüfen …",
+                        _ => "Überarbeiten …",
+                    }
+                )
+            };
+            let made = learnbro_core::assistant::find_study_spots(
+                data_dir,
+                &a.id,
+                topic.as_deref(),
+                ai.map(Into::into),
+                &mut on_step,
+            )?;
+            println!(
+                "{} Empfehlungen gespeichert, {} Themen ohne Material. KI: {}",
+                made.recommendations, made.gaps, made.model
+            );
+            for d in &made.dropped {
+                println!("  verworfen: {d}");
+            }
+        }
+        ArbeitCommand::Spots { nr, subject } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            let hits = db.topic_hits_list(&a.id)?;
+            let gaps = db.topic_gaps_list(&a.id)?;
+            if hits.is_empty() && gaps.is_empty() {
+                println!("Noch keine Suche. Starten mit `learnbro arbeit search {nr}`.");
+            }
+            for h in &hits {
+                let src = learnbro_core::study::source_labels(&db, &h.chunk_ids)?.join("; ");
+                println!(
+                    "[{}] {}{} – {} ({src}) · KI: {}",
+                    h.priority.label(),
+                    h.topic,
+                    if h.done { " ✓" } else { "" },
+                    h.reason,
+                    h.model
+                );
+            }
+            for g in &gaps {
+                println!("[Lücke] {} – {}", g.topic, g.hint);
+            }
         }
         ArbeitCommand::Done {
             nr,

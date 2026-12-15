@@ -1921,6 +1921,106 @@ fn assessment_plan(id: String, tz_offset_secs: i64) -> CmdResult<PlanDto> {
     })
 }
 
+#[derive(Serialize)]
+struct SpotsMadeDto {
+    recommendations: usize,
+    gaps: usize,
+    dropped: Vec<String>,
+    fixed: usize,
+    model: String,
+}
+
+/// KI-Themensuche für eine Arbeit (optional nur ein Thema). Sendet `gen-step` wie die Generatoren.
+#[tauri::command]
+async fn topic_search(
+    app: tauri::AppHandle,
+    id: String,
+    topic: Option<String>,
+    ai: Option<String>,
+) -> CmdResult<SpotsMadeDto> {
+    use tauri::Emitter;
+    let ai = provider_of(ai)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made = assistant::find_study_spots(&dir, &id, topic.as_deref(), ai, &mut |step| {
+            let _ = app.emit("gen-step", step);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(SpotsMadeDto {
+            recommendations: made.recommendations,
+            gaps: made.gaps,
+            dropped: made.dropped,
+            fixed: made.fixed,
+            model: made.model,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct HitDto {
+    id: String,
+    topic: String,
+    /// `must`, `should` oder `could`
+    priority: &'static str,
+    priority_label: &'static str,
+    reason: String,
+    done: bool,
+    model: String,
+    sources: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct GapDto {
+    topic: String,
+    hint: String,
+}
+
+#[derive(Serialize)]
+struct SpotsDto {
+    hits: Vec<HitDto>,
+    gaps: Vec<GapDto>,
+}
+
+/// Gespeicherte Lernstellen einer Arbeit.
+#[tauri::command]
+fn topic_hits(id: String) -> CmdResult<SpotsDto> {
+    let (db, _) = open_db()?;
+    let mut hits = Vec::new();
+    for h in db.topic_hits_list(&id).map_err(|e| e.to_string())? {
+        hits.push(HitDto {
+            sources: learnbro_core::study::source_labels(&db, &h.chunk_ids)
+                .map_err(|e| e.to_string())?,
+            priority: h.priority.as_str(),
+            priority_label: h.priority.label(),
+            id: h.id,
+            topic: h.topic,
+            reason: h.reason,
+            done: h.done,
+            model: h.model,
+        });
+    }
+    let gaps = db
+        .topic_gaps_list(&id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|g| GapDto {
+            topic: g.topic,
+            hint: g.hint,
+        })
+        .collect();
+    Ok(SpotsDto { hits, gaps })
+}
+
+/// Lernstelle abhaken oder wieder öffnen.
+#[tauri::command]
+fn topic_hit_done(hit_id: String, done: bool) -> CmdResult<()> {
+    let (mut db, _) = open_db()?;
+    db.topic_hit_set_done(&hit_id, done)
+        .map_err(|e| e.to_string())
+}
+
 /// Thema einer Arbeit abhaken oder wieder öffnen.
 #[tauri::command]
 fn assessment_topic_done(id: String, topic: String, done: bool) -> CmdResult<()> {
@@ -1992,6 +2092,9 @@ pub fn run() {
             assessment_update,
             assessment_delete,
             assessment_plan,
+            topic_search,
+            topic_hits,
+            topic_hit_done,
             assessment_topic_done,
             assessment_result,
             subject_create,

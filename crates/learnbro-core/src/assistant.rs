@@ -633,6 +633,82 @@ pub fn make_cards(
     })
 }
 
+/// Ergebnis der KI-Themensuche (#129).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpotsMade {
+    pub recommendations: usize,
+    pub gaps: usize,
+    pub dropped: Vec<String>,
+    pub fixed: usize,
+    pub model: String,
+    pub usage: RunUsage,
+}
+
+/// Sucht die besten Lernstellen für eine Arbeit und speichert sie (ersetzt frühere Ergebnisse
+/// der gesuchten Themen). `only_topic`: nur dieses Thema neu suchen („Mehr dazu suchen“).
+pub fn find_study_spots(
+    data_dir: &Path,
+    assessment_id: &str,
+    only_topic: Option<&str>,
+    ai: Option<ProviderChoice>,
+    on_step: OnStep,
+) -> Result<SpotsMade> {
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let a = db
+        .assessment_get(assessment_id)?
+        .ok_or_else(|| Error::NotFound("Arbeit".into()))?;
+    let subject = subject_of(&db, &a.subject_id)?;
+    let topics: Vec<String> = match only_topic {
+        Some(t) => vec![a
+            .topics
+            .iter()
+            .find(|x| x.eq_ignore_ascii_case(t.trim()))
+            .cloned()
+            .ok_or_else(|| Error::InvalidInput(format!("„{t}“ gehört nicht zu dieser Arbeit")))?],
+        None => a.topics.clone(),
+    };
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Task, true, ai, &log)?;
+    let model = main.name();
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    let embedder = cfg.embedder()?;
+    rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+    let found = crate::studyplan::search(
+        &db,
+        &subject,
+        models,
+        &embedder,
+        &topics,
+        &a.notes,
+        &mut |s| {
+            on_step(match s {
+                crate::studyplan::Step::Draft => "draft",
+                crate::studyplan::Step::Critique => "critique",
+                crate::studyplan::Step::Revise => "revise",
+            })
+        },
+    );
+    let usage = run_usage(&cfg, &log);
+    log.flush(&db)?;
+    let found = found?;
+    db.topic_hits_replace(
+        assessment_id,
+        &topics,
+        &found.recommendations,
+        &found.gaps,
+        &model,
+    )?;
+    Ok(SpotsMade {
+        recommendations: found.recommendations.len(),
+        gaps: found.gaps.len(),
+        dropped: found.dropped,
+        fixed: found.problems.len(),
+        model,
+        usage,
+    })
+}
+
 /// Erzeugt einen Lernzettel. `style`: `standard`, `glossary`, `cheatsheet`,
 /// `mindmap`, `comparison`, `beginner`; `length`: `short`, `normal`, `long`.
 pub fn make_sheet(

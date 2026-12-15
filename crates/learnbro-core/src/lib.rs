@@ -29,6 +29,7 @@ pub mod secret;
 pub mod settings;
 pub mod sheet;
 pub mod study;
+pub mod studyplan;
 pub mod teams;
 pub mod transport;
 pub mod weakness;
