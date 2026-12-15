@@ -109,6 +109,18 @@ pub fn parse_date(s: &str) -> Result<i64> {
     Ok(days)
 }
 
+/// Die nächste Arbeit mit Datum ab heute (heute zählt mit), die noch nicht geschrieben ist.
+/// `list` ist nach Datum sortiert (wie `assessment_list`).
+pub fn next_upcoming(list: &[Assessment], today_days: i64) -> Option<&Assessment> {
+    list.iter().find(|a| {
+        a.status != "geschrieben"
+            && a.due_date
+                .as_deref()
+                .and_then(|d| days_until(d, today_days).ok())
+                .is_some_and(|n| n >= 0)
+    })
+}
+
 /// Tage bis zur Arbeit (negativ = vorbei) bei gegebenem Heute (Tage seit 1970 in Ortszeit).
 pub fn days_until(due: &str, today_days: i64) -> Result<i64> {
     Ok(parse_date(due)? - today_days)

@@ -21,7 +21,8 @@ export async function render(root, nav) {
   nav.setBadge("lernen", home.subjects.reduce((n, s) => n + s.due, 0));
   const ai = await call("ai_status").catch(() => null);
   const weak = await call("weak_topics", { limit: 5 }).catch(() => []);
-  root.append(hero(home, nav), goalBar(home), stats(home));
+  const next = await call("assessment_next", { tzOffsetSecs: tzOffsetSecs() }).catch(() => null);
+  root.append(hero(home, nav), nextAssessment(next, nav), goalBar(home), stats(home));
   const noMaterial = home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0);
   const todo = !(ai?.ready && home.subjects.some((s) => s.chunks > 0) && home.subjects.some((s) => s.cards > 0) && home.today > 0);
   if (noMaterial) {
@@ -73,12 +74,24 @@ function hero(home, nav) {
     h("button", { class: "primary big", id: "hero-go", onclick: () => nav.go(target, arg) }, label));
 }
 
+// Nächste Arbeit mit Countdown und dem heutigen Teil des Lernplans (#139).
+const countdown = (d) => (d === 0 ? "heute" : d === 1 ? "morgen" : `in ${d} Tagen`);
+function nextAssessment(n, nav) {
+  if (!n) return null;
+  return h("section", { class: "card next-assessment", "aria-label": "Nächste Arbeit" },
+    h("div", { class: "row" }, h("h2", {}, n.title), h("span", { class: `tag ${n.days_left <= 7 ? "warn" : "muted"}`, id: "next-countdown" }, countdown(n.days_left))),
+    h("p", { class: "hint" }, `${n.kind_label} · ${n.subject}`),
+    n.today.length > 0 && h("p", { id: "next-today" }, h("b", {}, "Heute im Plan: "), n.today.join(", ")),
+    n.note && h("p", { class: "hint", id: "next-note" }, n.note),
+    h("button", { onclick: () => nav.go("arbeiten") }, "Zur Arbeit"));
+}
+
 function goalBar(home) {
   if (!home.daily_goal) return null;
   const done = home.today >= home.daily_goal;
   return h("div", { class: "card goal" },
     h("div", { class: "row" }, h("b", {}, done ? "Tagesziel geschafft 🎉" : "Tagesziel"),
-      h("span", { class: "hint" }, `${home.today} von ${home.daily_goal} Karten`)),
+      h("span", { class: "hint" }, `${home.today} von ${home.daily_goal} Karten`, home.goal_boost > 0 && ` (davon +${home.goal_boost} aus dem Lernplan)`)),
     h("progress", { max: home.daily_goal, value: Math.min(home.today, home.daily_goal), "aria-label": "Tagesziel" }));
 }
 

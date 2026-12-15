@@ -139,6 +139,42 @@ pub fn build(topics: &[PlanTopic], days_left: i64) -> Plan {
     plan
 }
 
+/// So viele Karten pro Tag kommen zum Tagesziel dazu, je Thema, das heute im Plan steht.
+pub const GOAL_PER_TOPIC: u32 = 5;
+
+/// Tagesziel mit Beitrag des Lernplans (#139): `base` plus [`GOAL_PER_TOPIC`] je Thema von heute,
+/// höchstens [`crate::settings::MAX_DAILY_GOAL`]. Ein Tagesziel von 0 („kein Ziel“) bleibt 0.
+pub fn goal_with_plan(base: u32, topics_today: usize) -> u32 {
+    if base == 0 {
+        return 0;
+    }
+    base.saturating_add(GOAL_PER_TOPIC.saturating_mul(topics_today as u32))
+        .min(crate::settings::MAX_DAILY_GOAL)
+}
+
+/// Sachlicher Hinweis zum Stand des Plans, ohne Vorwurf (#139). `None`, wenn nichts offen ist.
+/// Verpasste Tage zeigen sich nur darin, dass der Rest auf weniger Tage verteilt ist.
+pub fn pace_note(plan: &Plan, days_left: i64) -> Option<String> {
+    if plan.open_topics == 0 {
+        return None;
+    }
+    if plan.no_time {
+        return Some(format!(
+            "Es bleibt kein Lerntag mehr. {} Themen sind offen, wiederhole am besten die schwächsten.",
+            plan.open_topics
+        ));
+    }
+    let mut s = format!(
+        "Bis zur Arbeit bleiben {} Lerntage für {} offene Themen.",
+        days_left.max(0),
+        plan.open_topics
+    );
+    if plan.tight {
+        s.push_str(" Das Pensum pro Tag ist hoch: früher anfangen oder Themen streichen hilft.");
+    }
+    Some(s)
+}
+
 /// Gewicht je Thema aus der Schwachstellen-Analyse: höchste Fehlerquote eines Materials,
 /// dessen Titel das Thema enthält (oder umgekehrt). Ohne Treffer 0.
 pub fn weights_from_analysis(topics: &[String], analysis: &Analysis) -> Vec<f64> {
@@ -256,6 +292,73 @@ mod tests {
         // Nichts offen → kein Hinweis nötig.
         let done = topics(&[("A", 0.0, true)]);
         assert!(!build(&done, 0).no_time);
+    }
+
+    #[test]
+    fn goal_grows_with_todays_topics_and_stays_capped() {
+        assert_eq!(goal_with_plan(20, 0), 20);
+        assert_eq!(goal_with_plan(20, 2), 30);
+        assert_eq!(goal_with_plan(0, 3), 0);
+        assert_eq!(goal_with_plan(495, 3), crate::settings::MAX_DAILY_GOAL);
+    }
+
+    #[test]
+    fn pace_note_is_neutral_and_warns_only_when_tight() {
+        let t = topics(&[("A", 0.0, false), ("B", 0.0, false)]);
+        let calm = build(&t, 10);
+        let note = pace_note(&calm, 10).unwrap();
+        assert!(note.contains("10 Lerntage für 2 offene Themen"), "{note}");
+        assert!(!note.contains("hoch"));
+        let many: Vec<PlanTopic> = (0..12)
+            .map(|i| PlanTopic {
+                name: format!("T{i}"),
+                weight: 0.0,
+                done: false,
+            })
+            .collect();
+        let tight = build(&many, 2);
+        assert!(pace_note(&tight, 2)
+            .unwrap()
+            .contains("Pensum pro Tag ist hoch"));
+        assert!(pace_note(&build(&t, 0), 0)
+            .unwrap()
+            .contains("kein Lerntag"));
+        let done = topics(&[("A", 0.0, true)]);
+        assert!(pace_note(&build(&done, 5), 5).is_none());
+        // Kein Schuldgefühl-Text.
+        for w in ["verpasst", "versäumt", "schade", "leider"] {
+            assert!(!pace_note(&tight, 2).unwrap().to_lowercase().contains(w));
+        }
+    }
+
+    #[test]
+    fn next_assessment_skips_past_written_and_undated() {
+        use crate::assessment::{next_upcoming, parse_date, Assessment};
+        let mk = |id: &str, due: Option<&str>, status: &str| Assessment {
+            id: id.into(),
+            subject_id: "s".into(),
+            title: id.into(),
+            kind: "test".into(),
+            due_date: due.map(Into::into),
+            topics: vec![],
+            notes: String::new(),
+            status: status.into(),
+            done_topics: vec![],
+            grade: None,
+            result_notes: String::new(),
+            created_at: 0,
+            updated_at: 0,
+        };
+        let today = parse_date("2026-12-15").unwrap();
+        let list = vec![
+            mk("alt", Some("2026-12-10"), "geplant"),
+            mk("fertig", Some("2026-12-15"), "geschrieben"),
+            mk("heute", Some("2026-12-15"), "geplant"),
+            mk("spaeter", Some("2026-12-20"), "entwurf"),
+            mk("ohne", None, "entwurf"),
+        ];
+        assert_eq!(next_upcoming(&list, today).unwrap().id, "heute");
+        assert!(next_upcoming(&list[..2], today).is_none());
     }
 
     #[test]

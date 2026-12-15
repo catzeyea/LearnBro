@@ -14,10 +14,12 @@
   const handlers = {
     app_info: () => ({ app_version: "0.1.0", schema_version: 7, data_dir: "/tmp/x" }),
     home: () => ({
-      subjects, daily_goal: window.__GOAL ?? 20, today: sc === "lernen" ? 5 : 0, streak_days: sc === "lernen" ? 3 : 0,
+      subjects, daily_goal: (window.__GOAL ?? 20) + (window.__NEXT ? 10 : 0), goal_boost: window.__NEXT ? 10 : 0, today: sc === "lernen" ? 5 : 0, streak_days: sc === "lernen" ? 3 : 0,
       next_action: subjects.length === 0 ? "import" : due ? "study" : "done",
       next_subject: subjects[0]?.name ?? null, next_subject_id: subjects[0]?.id ?? null, next_count: due,
     }),
+    assessment_next: () => window.__NEXT ?? null,
+    settings_get_goal_from_plan: () => window.__GFP !== false, settings_set_goal_from_plan: (a) => { window.__GFP = a.on; return a.on; },
     study_queue: () => [
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },
       { id: "c2", front: "Was beschreibt ein Lastenheft?", back: "Die Anforderungen des Auftraggebers.", sources: ["Skript.pdf, S. 7–8"] },

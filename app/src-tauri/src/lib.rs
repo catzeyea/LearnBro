@@ -45,8 +45,10 @@ struct SubjectStatsDto {
 #[derive(Serialize)]
 struct HomeDto {
     subjects: Vec<SubjectStatsDto>,
-    /// Tagesziel in Karten (0 = keins).
+    /// Tagesziel in Karten (0 = keins), inklusive Beitrag des Lernplans.
     daily_goal: u32,
+    /// Davon kommen aus dem Lernplan der nächsten Arbeit (#139).
+    goal_boost: u32,
     today: i64,
     streak_days: i64,
     /// Lernserie anzeigen (Einstellung)
@@ -85,6 +87,7 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
     let sug = suggest_next(&overviews);
     Ok(HomeDto {
         daily_goal,
+        goal_boost: 0,
         today: streak.today,
         streak_days: streak.streak_days,
         show_streak: true,
@@ -107,7 +110,17 @@ fn home_of(db: &Db, now: i64, tz_offset_secs: i64, daily_goal: u32) -> CmdResult
 fn home(tz_offset_secs: i64) -> CmdResult<HomeDto> {
     let (db, dir) = open_db()?;
     let cfg = settings::AppSettings::load(&dir).map_err(|e| e.to_string())?;
-    let mut h = home_of(&db, now_secs(), tz_offset_secs, cfg.daily_goal)?;
+    let boost = if cfg.goal_from_plan && cfg.daily_goal > 0 {
+        next_assessment_of(&db, tz_offset_secs)?
+            .map(|n| {
+                learnbro_core::plan::goal_with_plan(cfg.daily_goal, n.today.len()) - cfg.daily_goal
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let mut h = home_of(&db, now_secs(), tz_offset_secs, cfg.daily_goal + boost)?;
+    h.goal_boost = boost;
     h.show_streak = cfg.show_streak;
     Ok(h)
 }
@@ -2069,6 +2082,88 @@ fn photo_save(id: String, title: String, text: String) -> CmdResult<String> {
 }
 
 #[derive(Serialize)]
+struct NextAssessmentDto {
+    id: String,
+    title: String,
+    kind_label: String,
+    subject: String,
+    subject_id: String,
+    due_date: String,
+    days_left: i64,
+    /// Themen, die heute im Lernplan stehen (Anzeigetext, „wiederholen“ markiert).
+    today: Vec<String>,
+    open_topics: usize,
+    /// Sachlicher Hinweis zum Stand des Plans, ohne Vorwurf.
+    note: Option<String>,
+}
+
+fn next_assessment_of(db: &Db, tz_offset_secs: i64) -> CmdResult<Option<NextAssessmentDto>> {
+    let today = (now_secs() + tz_offset_secs).div_euclid(86_400);
+    let list = db.assessment_list(None).map_err(|e| e.to_string())?;
+    let Some(a) = learnbro_core::assessment::next_upcoming(&list, today) else {
+        return Ok(None);
+    };
+    let analysis =
+        learnbro_core::weakness::analyze_subject(db, &a.subject_id).map_err(|e| e.to_string())?;
+    let plan =
+        learnbro_core::plan::for_assessment(a, &analysis, today).map_err(|e| e.to_string())?;
+    let due = a.due_date.clone().unwrap_or_default();
+    let days_left =
+        learnbro_core::assessment::days_until(&due, today).map_err(|e| e.to_string())?;
+    let subject = db
+        .list_subjects()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|s| s.id == a.subject_id)
+        .map(|s| s.name)
+        .unwrap_or_default();
+    Ok(Some(NextAssessmentDto {
+        today: plan
+            .today()
+            .iter()
+            .map(|e| match e.phase {
+                learnbro_core::plan::Phase::Learn => e.topic.clone(),
+                learnbro_core::plan::Phase::Review => format!("{} (wiederholen)", e.topic),
+            })
+            .collect(),
+        note: learnbro_core::plan::pace_note(&plan, days_left),
+        open_topics: plan.open_topics,
+        kind_label: learnbro_core::assessment::kind_label(&a.kind).to_string(),
+        id: a.id.clone(),
+        title: a.title.clone(),
+        subject,
+        subject_id: a.subject_id.clone(),
+        due_date: due,
+        days_left,
+    }))
+}
+
+/// Nächste Arbeit mit Countdown und dem heutigen Teil des Lernplans (für „Heute“).
+#[tauri::command]
+fn assessment_next(tz_offset_secs: i64) -> CmdResult<Option<NextAssessmentDto>> {
+    let (db, _) = open_db()?;
+    next_assessment_of(&db, tz_offset_secs)
+}
+
+/// Erhöht der Lernplan das Tagesziel?
+#[tauri::command]
+fn settings_get_goal_from_plan() -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    Ok(settings::AppSettings::load(&dir)
+        .map_err(|e| e.to_string())?
+        .goal_from_plan)
+}
+
+/// Lernplan-Beitrag zum Tagesziel ein- oder ausschalten.
+#[tauri::command]
+fn settings_set_goal_from_plan(on: bool) -> CmdResult<bool> {
+    let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+    settings::set_goal_from_plan(&dir, on)
+        .map(|s| s.goal_from_plan)
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
 struct PlanEntryDto {
     topic: String,
     /// `learn` oder `review`
@@ -2302,6 +2397,9 @@ pub fn run() {
             assessment_update,
             assessment_delete,
             assessment_plan,
+            assessment_next,
+            settings_get_goal_from_plan,
+            settings_set_goal_from_plan,
             assessment_lights,
             probe_make,
             photo_recognize,
