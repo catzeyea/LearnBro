@@ -19,6 +19,7 @@
       next_subject: subjects[0]?.name ?? null, next_subject_id: subjects[0]?.id ?? null, next_count: due,
     }),
     assessment_next: () => window.__NEXT ?? null,
+    assessment_upcoming: () => (window.__NEXT ? [{ id: window.__NEXT.id, title: window.__NEXT.title, kind_label: "Klassenarbeit", subject: "LF7", days_left: window.__NEXT.days_left, topics_total: 5, topics_done: 2 }, { id: "a2", title: "Test 3", kind_label: "Test", subject: "LF5", days_left: 20, topics_total: 0, topics_done: 0 }] : []),
     settings_get_goal_from_plan: () => window.__GFP !== false, settings_set_goal_from_plan: (a) => { window.__GFP = a.on; return a.on; },
     study_queue: () => [
       { id: "c1", front: "Wofür steht OPC UA?", back: "Open Platform Communications Unified Architecture, ein Standard für Maschinenkommunikation.", sources: ["LA1 Blind-Doku.pdf, S. 3"] },

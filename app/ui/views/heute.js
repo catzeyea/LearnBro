@@ -22,17 +22,18 @@ export async function render(root, nav) {
   const ai = await call("ai_status").catch(() => null);
   const weak = await call("weak_topics", { limit: 5 }).catch(() => []);
   const next = await call("assessment_next", { tzOffsetSecs: tzOffsetSecs() }).catch(() => null);
-  root.append(hero(home, nav), nextAssessment(next, nav), goalBar(home), stats(home));
+  const upcoming = await call("assessment_upcoming", { tzOffsetSecs: tzOffsetSecs(), limit: 3 }).catch(() => []);
+  root.append(hero(home, nav, ai, next), aiState(ai, nav), nextAssessment(next, upcoming, nav), goalBar(home), stats(home));
   const noMaterial = home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0);
   const todo = !(ai?.ready && home.subjects.some((s) => s.chunks > 0) && home.subjects.some((s) => s.cards > 0) && home.today > 0);
   if (noMaterial) {
-    root.append(h("h2", {}, "So startest du"), steps(home, nav, ai));
+    root.append(h("h2", {}, "Los geht’s"), steps(home, nav, ai));
   } else {
     if (todo && !startHidden()) root.append(startCard(home, nav, ai, () => render(root, nav)));
     else if (ai && !ai.ready) root.append(aiHint(nav));
-    if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak));
+    if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak, nav));
     root.append(h("h2", {}, "Deine Fächer"), subjectTable(home, nav));
-    root.append(await statsCard());
+    root.append(await statsCard({ weekGoal: home.daily_goal * 7 }));
   }
 }
 
@@ -45,44 +46,69 @@ function startCard(home, nav, ai, redraw) {
     steps(home, nav, ai));
 }
 
-function hero(home, nav) {
+// „Nächster Schritt“: genau eine Empfehlung mit einem Knopf. Reihenfolge: Material fehlt, Karten fällig,
+// KI fehlt, Karten fehlen, nächste Arbeit, sonst fertig (#135).
+function hero(home, nav, ai, next) {
   const subj = home.next_subject;
   let title, text, label, target, arg = null;
-  switch (home.next_action) {
-    case "study":
-      title = `${plural(home.next_count, "Karte ist", "Karten sind")} heute fällig`;
-      text = subj ? `Am meisten in „${subj}“. Kurz und regelmäßig lernen merkt man sich am besten.` : "";
-      label = "Weiter lernen"; target = "lernen"; arg = home.next_subject_id ?? null;
-      break;
-    case "make_cards":
-      title = `„${subj}“ hat Material, aber noch keine Karten`;
-      text = "Aus deinem Material lassen sich Lernkarten mit Quellenangabe erzeugen.";
-      label = "Karten erzeugen"; target = "lernen";
-      break;
-    case "done":
-      title = "Für heute ist alles geschafft";
-      text = "Keine Karte ist fällig. Wie wäre es mit einem Lernzettel zum Durchlesen?";
-      label = "Lernzettel ansehen"; target = "lernzettel";
-      break;
-    default:
-      title = "Willkommen! Hol zuerst dein Lernmaterial rein";
-      text = "PDFs, Word-Dateien, Folien oder deinen Moodle-Kurs. LearnBro liest den Text und merkt sich die Quelle.";
-      label = "Material hinzufügen"; target = "material";
+  if (home.next_action === "import") {
+    title = "Willkommen! Hol zuerst dein Lernmaterial rein";
+    text = "PDFs, Word-Dateien, Folien oder deinen Moodle-Kurs. LearnBro liest den Text und merkt sich die Quelle.";
+    label = "Material hinzufügen"; target = "material";
+  } else if (home.next_action === "study") {
+    title = `${plural(home.next_count, "Karte ist", "Karten sind")} heute fällig`;
+    text = subj ? `Am meisten in „${subj}“. Kurz und regelmäßig lernen merkt man sich am besten.` : "";
+    label = "Weiter lernen"; target = "lernen"; arg = home.next_subject_id ?? null;
+  } else if (ai && !ai.ready) {
+    title = "Richte zuerst eine KI ein";
+    text = "Ohne KI kannst du lernen, aber keine neuen Karten, Lernzettel oder Antworten erzeugen.";
+    label = "KI einrichten"; target = "einstellungen";
+  } else if (home.next_action === "make_cards") {
+    title = `„${subj}“ hat Material, aber noch keine Karten`;
+    text = "Aus deinem Material lassen sich Lernkarten mit Quellenangabe erzeugen.";
+    label = "Karten erzeugen"; target = "lernen";
+  } else if (next) {
+    title = `Als Nächstes: ${next.title} ${countdown(next.days_left)}`;
+    text = next.today.length > 0 ? `Heute im Plan: ${next.today.join(", ")}.` : "Keine Karte ist fällig. Schau in den Lernplan der Arbeit.";
+    label = "Zur Arbeit"; target = "arbeiten";
+  } else {
+    title = "Für heute ist alles geschafft";
+    text = "Keine Karte ist fällig. Wie wäre es mit einem Lernzettel zum Durchlesen?";
+    label = "Lernzettel ansehen"; target = "lernzettel";
   }
-  return h("section", { class: "card hero" },
-    h("div", {}, h("h2", {}, title), h("p", {}, text)),
+  return h("section", { class: "card hero", "aria-label": "Nächster Schritt" },
+    h("div", {}, h("p", { class: "eyebrow" }, "Nächster Schritt"), h("h2", {}, title), h("p", {}, text)),
     h("button", { class: "primary big", id: "hero-go", onclick: () => nav.go(target, arg) }, label));
+}
+
+// KI-Zustand in einer Zeile, mit Direktlink zur Lösung (#135).
+function aiState(ai, nav) {
+  if (!ai) return null;
+  if (ai.ready) {
+    return h("p", { class: "hint ai-state", id: "ai-state" }, `KI bereit: ${ai.model ?? "unbekannt"} · `, ai.local === false ? "Cloud, Textausschnitte gehen an den Anbieter" : "läuft auf deinem Rechner");
+  }
+  return h("p", { class: "hint warn ai-state", id: "ai-state", role: "status" }, `KI nicht bereit: ${ai.problem ?? "noch nicht eingerichtet"} `,
+    h("button", { class: "link", onclick: () => nav.go("einstellungen") }, "Jetzt einrichten"));
 }
 
 // Nächste Arbeit mit Countdown und dem heutigen Teil des Lernplans (#139).
 const countdown = (d) => (d === 0 ? "heute" : d === 1 ? "morgen" : `in ${d} Tagen`);
-function nextAssessment(n, nav) {
+function nextAssessment(n, upcoming, nav) {
   if (!n) return null;
-  return h("section", { class: "card next-assessment", "aria-label": "Nächste Arbeit" },
-    h("div", { class: "row" }, h("h2", {}, n.title), h("span", { class: `tag ${n.days_left <= 7 ? "warn" : "muted"}`, id: "next-countdown" }, countdown(n.days_left))),
+  const mine = upcoming.find((u) => u.id === n.id);
+  const progress = (u) => u.topics_total > 0 && h("div", { class: "row" },
+    h("progress", { max: u.topics_total, value: u.topics_done, "aria-label": `Themen abgehakt: ${u.topics_done} von ${u.topics_total}` }),
+    h("span", { class: "hint" }, `${u.topics_done} von ${plural(u.topics_total, "Thema", "Themen")} abgehakt`));
+  const more = upcoming.filter((u) => u.id !== n.id);
+  return h("section", { class: "card next-assessment", "aria-label": "Nächste Arbeiten" },
+    h("h2", {}, "Nächste Arbeiten"),
+    h("div", { class: "row" }, h("h3", {}, n.title), h("span", { class: `tag ${n.days_left <= 7 ? "warn" : "muted"}`, id: "next-countdown" }, countdown(n.days_left))),
     h("p", { class: "hint" }, `${n.kind_label} · ${n.subject}`),
+    mine && progress(mine),
     n.today.length > 0 && h("p", { id: "next-today" }, h("b", {}, "Heute im Plan: "), n.today.join(", ")),
     n.note && h("p", { class: "hint", id: "next-note" }, n.note),
+    more.length > 0 && h("ul", { class: "upcoming" }, more.map((u) =>
+      h("li", {}, h("b", {}, u.title), ` · ${u.subject} · `, h("span", { class: "tag muted" }, countdown(u.days_left)), progress(u)))),
     h("button", { onclick: () => nav.go("arbeiten") }, "Zur Arbeit"));
 }
 
@@ -111,7 +137,7 @@ function aiHint(nav) {
     h("button", { onclick: () => nav.go("einstellungen") }, "KI einrichten"));
 }
 
-function weakList(weak) {
+function weakList(weak, nav) {
   return h("ul", { class: "weak" }, weak.map((w) => {
     const btn = h("button", { onclick: async () => {
       btn.disabled = true; btn.textContent = "Erzeuge … (dauert etwas)";
@@ -122,7 +148,8 @@ function weakList(weak) {
       } catch (e) { toast(friendly(e)); btn.disabled = false; btn.textContent = "Lernzettel dazu"; }
     } }, "Lernzettel dazu");
     return h("li", { class: "card" },
-      h("div", {}, h("b", {}, w.title), h("div", { class: "hint" }, `${w.subject} · ${w.failures} von ${w.reviews} Antworten verfehlt (${w.percent} %)`)), btn);
+      h("div", {}, h("b", {}, w.title), h("div", { class: "hint" }, `${w.subject} · ${w.failures} von ${w.reviews} Antworten verfehlt (${w.percent} %)`)),
+      h("span", { class: "row" }, h("button", { class: "practice", onclick: () => nav.go("lernen", w.subject_id) }, "Dazu üben"), btn));
   }));
 }
 

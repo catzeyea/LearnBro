@@ -121,6 +121,20 @@ pub fn next_upcoming(list: &[Assessment], today_days: i64) -> Option<&Assessment
     })
 }
 
+/// Die nächsten `limit` Arbeiten ab heute (heute zählt mit), die noch nicht geschrieben sind (#135).
+pub fn upcoming(list: &[Assessment], today_days: i64, limit: usize) -> Vec<&Assessment> {
+    list.iter()
+        .filter(|a| {
+            a.status != "geschrieben"
+                && a.due_date
+                    .as_deref()
+                    .and_then(|d| days_until(d, today_days).ok())
+                    .is_some_and(|n| n >= 0)
+        })
+        .take(limit)
+        .collect()
+}
+
 /// Tage bis zur Arbeit (negativ = vorbei) bei gegebenem Heute (Tage seit 1970 in Ortszeit).
 pub fn days_until(due: &str, today_days: i64) -> Result<i64> {
     Ok(parse_date(due)? - today_days)
