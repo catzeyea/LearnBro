@@ -227,7 +227,7 @@ struct PreviewDto {
 fn preview_of(path: &str) -> CmdResult<PreviewDto> {
     let src = LocalFileSource::new(std::path::Path::new(path), ItemKind::File)
         .map_err(|e| e.to_string())?;
-    let p = import::preview(&src, &ImportOptions::default()).map_err(|e| e.to_string())?;
+    let p = import::preview(&src, &ImportOptions::local()).map_err(|e| e.to_string())?;
     Ok(PreviewDto {
         total_bytes: p.total_bytes(),
         importable: p

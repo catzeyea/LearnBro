@@ -92,7 +92,7 @@ Importer (`MaterialSource`) · Parser (+OCR) · Wissensbasis (Chunks, Embeddings
 - Fürs Handy: Lernzettel stehen schon im Lernpaket (`package export`, #29).
 
 ## Importer-Regeln
-- Datei-Whitelist (pdf, docx, pptx, txt, md, odt) und Größenlimit. Alles andere → `skipped` mit Grund.
+- Datei-Whitelist (pdf, docx, pptx, txt, md, odt) und Größenlimit (50 MB). Alles andere → `skipped` mit Grund. Beim Import eigener Dateien kommen Fotos und Scans (png, jpg, jpeg, tif, tiff, bmp) dazu: Text per OCR (Tesseract, `parse/image.rs`, #122); ohne installiertes Tesseract gibt es einen klaren Fehler. Aus dem Material entstehen Karten (`card new --item`) und Multiple Choice (`task new --item --type mc`), die Vorschau mit Abwählen gibt es in der App.
 - `assign` → `assignment` (Text über `mod_assign_get_assignments`), `url` → `link`, `label` → `text` (`description`), Foren vorerst überspringen.
 - Hochgeladene IHK-Prüfung → `exam` (bei Scan zuerst OCR).
 
