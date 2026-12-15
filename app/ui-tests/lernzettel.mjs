@@ -10,6 +10,23 @@ await page.screenshot({ path: `${out}/lernzettel.png` });
 assert.ok(await page.locator("text=Quelle: LA1 Blind-Doku.pdf, S. 3").count());
 await page.click("text=Als Webseite speichern");
 await page.waitForSelector("text=Gespeichert");
+// #160: Artefakt-Stil: Kopf mit Lesezeit, Inhalt, nummerierte Abschnitte, auf-/zuklappbar, Quellen als Chips
+assert.match(await page.textContent(".sheet-head"), /2 Abschnitte · etwa 1 Min\. Lesezeit/);
+assert.equal(await page.locator("nav.toc li").count(), 2);
+assert.equal(await page.locator("details.sec .num").count(), 2);
+assert.equal(await page.locator(".sheet .body strong").count(), 1);
+assert.equal(await page.locator("details.sec .src").count(), 2);
+await page.click("#sec-close");
+assert.equal(await page.locator("details.sec[open]").count(), 0);
+await page.click("nav.toc li:nth-child(2) button");
+assert.equal(await page.locator("details.sec[open]").count(), 1, "Klick im Inhalt öffnet den Abschnitt");
+await page.click("#sec-open");
+assert.equal(await page.locator("details.sec[open]").count(), 2);
+await page.setViewportSize({ width: 390, height: 800 });
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "kein seitliches Scrollen auf dem Handy");
+await page.screenshot({ path: `${out}/lernzettel-handy.png`, fullPage: true });
+await page.setViewportSize({ width: 1100, height: 800 });
+await page.screenshot({ path: `${out}/lernzettel-artefakt.png`, fullPage: true });
 // #142: KI-Label, Neu erzeugen mit anderer KI, alter bleibt bis zur Bestätigung
 assert.match(await page.textContent("article.sheet"), /Lokal · Ollama \(gpt-oss:20b\)/);
 await page.click(".regen-btn");

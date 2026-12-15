@@ -12,14 +12,25 @@ use crate::db::Db;
 use crate::error::Result;
 use crate::model::StudySheet;
 
-const CSS: &str = "@page{size:A4;margin:18mm}\
-body{font-family:Georgia,'Times New Roman',serif;font-size:11pt;line-height:1.4;max-width:170mm;margin:0 auto;color:#111}\
-h1{font-size:20pt;margin:0 0 6mm}h2{font-size:13pt;margin:6mm 0 2mm;break-after:avoid}\
-sup{font-size:8pt}ul,ol{margin:2mm 0 2mm 6mm;padding-left:4mm}p{margin:2mm 0}\
-code{font-family:monospace;font-size:10pt}\
-.notes{margin-top:8mm;border-top:1px solid #888;padding-top:3mm;font-size:9pt}\
-.notes li{margin:0}.model{margin-top:6mm;font-size:8.5pt;color:#555;font-style:italic}\
-section{break-inside:avoid-page}";
+const CSS: &str = "@page{size:A4;margin:16mm}\
+:root{--accent:#2f5fd0;--soft:#e8eefc;--line:#d9dde6;--muted:#586073}\
+*{box-sizing:border-box}\
+body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:11pt;line-height:1.6;max-width:760px;margin:0 auto;padding:24px 16px;color:#16181d;background:#fff}\
+header{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:16px}\
+.eyebrow{margin:0 0 4px;font-size:8.5pt;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700}\
+h1{font-size:22pt;line-height:1.2;margin:0 0 4px}.meta{margin:0;color:var(--muted);font-size:9.5pt}\
+h2{font-size:13pt;margin:0 0 6px;break-after:avoid}\
+nav.toc{background:var(--soft);border-radius:10px;padding:10px 16px;margin-bottom:16px}\
+nav.toc b{font-size:10pt}nav.toc ol{margin:4px 0 0;padding-left:22px;columns:2 220px}nav.toc a{color:inherit}\
+section{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0;break-inside:avoid-page}\
+sup{font-size:8pt}sup a{color:var(--accent);text-decoration:none}\
+ul,ol{margin:4px 0;padding-left:22px}p{margin:6px 0}\
+strong{background:var(--soft);border-radius:3px;padding:0 3px}\
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10pt;background:var(--soft);border-radius:3px;padding:0 3px}\
+.notes{margin-top:20px;border-top:1px solid var(--line);padding-top:8px;font-size:9pt;color:var(--muted)}\
+.notes li{margin:0}.model{margin-top:14px;font-size:8.5pt;color:var(--muted);font-style:italic}\
+@media (max-width:560px){body{padding:14px 10px}nav.toc ol{columns:1}section{padding:10px 12px}}\
+@media print{body{padding:0;max-width:none}nav.toc{background:none;border:1px solid var(--line)}}";
 
 /// Maskiert HTML-Sonderzeichen.
 pub fn escape(s: &str) -> String {
@@ -117,9 +128,33 @@ pub fn md_to_html(md: &str) -> String {
 
 /// Lernzettel als druckfertige HTML-Seite (A4, Quellen als Fußnoten).
 pub fn to_html(db: &Db, sheet: &StudySheet) -> Result<String> {
-    let mut body = format!("<h1>{}</h1>\n", escape(&sheet.title));
+    let minutes = {
+        let words: usize = sheet
+            .sections
+            .iter()
+            .map(|s| s.body.split_whitespace().count())
+            .sum();
+        (words / 200).max(1)
+    };
+    let n = sheet.sections.len();
+    let mut body = format!(
+        "<header>\n<p class=\"eyebrow\">Lernzettel</p>\n<h1>{}</h1>\n<p class=\"meta\">{n} {} · etwa {minutes} Min. Lesezeit</p>\n</header>\n",
+        escape(&sheet.title),
+        if n == 1 { "Abschnitt" } else { "Abschnitte" }
+    );
+    if n > 1 {
+        body.push_str("<nav class=\"toc\" aria-label=\"Inhalt\">\n<b>Auf einen Blick</b>\n<ol>\n");
+        for (i, s) in sheet.sections.iter().enumerate() {
+            body.push_str(&format!(
+                "<li><a href=\"#s{}\">{}</a></li>\n",
+                i + 1,
+                escape(&s.heading)
+            ));
+        }
+        body.push_str("</ol>\n</nav>\n");
+    }
     let mut notes: Vec<(String, String)> = Vec::new();
-    for s in &sheet.sections {
+    for (si, s) in sheet.sections.iter().enumerate() {
         let mut refs = Vec::new();
         for cid in &s.source_chunk_ids {
             let n = match notes.iter().position(|(id, _)| id == cid) {
@@ -132,7 +167,9 @@ pub fn to_html(db: &Db, sheet: &StudySheet) -> Result<String> {
             refs.push(format!("<sup><a href=\"#fn{n}\">{n}</a></sup>"));
         }
         body.push_str(&format!(
-            "<section>\n<h2>{} {}</h2>\n{}</section>\n",
+            "<section id=\"s{}\">\n<h2>{}. {} {}</h2>\n{}</section>\n",
+            si + 1,
+            si + 1,
             escape(&s.heading),
             refs.join(""),
             md_to_html(&s.body)

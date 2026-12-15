@@ -46,19 +46,33 @@ export async function render(root, nav) {
   const open = async (id) => {
     let sh;
     try { sh = await call("sheet_get", { id }); } catch (e) { reader.replaceChildren(err(e)); return; }
-    reader.replaceChildren(h("article", { class: "card sheet" },
-      h("div", { class: "row" }, h("h2", {}, sh.title), aiTag(sh.model, sh.model_kind),
-        h("button", { onclick: () => save(id) }, "Als Webseite speichern (zum Drucken)"),
-        h("button", { class: "regen-btn", onclick: () => regenerate(id, sh) }, "Mit anderer KI neu erzeugen"),
-        h("button", { class: "review-btn", onclick: (e) => review(id, e.currentTarget) }, "Von anderer KI prüfen lassen")),
+    const secs = sh.sections.map((s, i) => {
+      const body = h("div", { class: "body" });
+      body.innerHTML = s.body_html; // vom Kern bereits maskiert (kein Roh-HTML)
+      const el = h("details", { class: "sec", open: "", id: `sec-${i + 1}` },
+        h("summary", {}, h("span", { class: "num", "aria-hidden": "true" }, String(i + 1)), h("h3", {}, s.heading)),
+        body,
+        s.sources.length > 0 && h("p", { class: "srcs" }, h("span", { class: "hint" }, "Quelle: "), s.sources.map((q) => h("span", { class: "src" }, q))));
+      return { el, heading: s.heading, words: (body.textContent || "").trim().split(/\s+/).filter(Boolean).length };
+    });
+    const minutes = Math.max(1, Math.round(secs.reduce((n, x) => n + x.words, 0) / 200));
+    const toggleAll = (open) => secs.forEach((x) => { x.el.open = open; });
+    reader.replaceChildren(h("article", { class: "card sheet artifact" },
+      h("header", { class: "sheet-head" },
+        h("p", { class: "eyebrow" }, "Lernzettel"),
+        h("div", { class: "row" }, h("h2", {}, sh.title), aiTag(sh.model, sh.model_kind)),
+        h("p", { class: "hint meta" }, `${secs.length} ${secs.length === 1 ? "Abschnitt" : "Abschnitte"} · etwa ${minutes} Min. Lesezeit`),
+        h("div", { class: "row" },
+          h("button", { onclick: () => save(id) }, "Als Webseite speichern (zum Drucken)"),
+          h("button", { class: "regen-btn", onclick: () => regenerate(id, sh) }, "Mit anderer KI neu erzeugen"),
+          h("button", { class: "review-btn", onclick: (e) => review(id, e.currentTarget) }, "Von anderer KI prüfen lassen"))),
       h("div", { class: "regen" }),
       h("div", { class: "review", "aria-live": "polite" }),
-      sh.sections.map((s) => {
-        const body = h("div", { class: "body" });
-        body.innerHTML = s.body_html; // vom Kern bereits maskiert (kein Roh-HTML)
-        return h("section", {}, h("h3", {}, s.heading), body,
-          s.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", s.sources.join(" · ")));
-      })));
+      secs.length > 1 && h("nav", { class: "toc", "aria-label": "Inhalt" },
+        h("div", { class: "row" }, h("b", {}, "Auf einen Blick"),
+          h("span", { class: "row" }, h("button", { class: "link", id: "sec-open", onclick: () => toggleAll(true) }, "Alle aufklappen"), h("button", { class: "link", id: "sec-close", onclick: () => toggleAll(false) }, "Alle zuklappen"))),
+        h("ol", {}, secs.map((x, i) => h("li", {}, h("button", { class: "link", onclick: () => { x.el.open = true; x.el.scrollIntoView?.({ block: "start", behavior: "smooth" }); } }, x.heading))))),
+      secs.map((x) => x.el)));
     reader.scrollIntoView?.({ block: "nearest" });
   };
 

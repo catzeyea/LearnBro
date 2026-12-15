@@ -461,3 +461,21 @@ fn review_reports_problems_without_changing_the_sheet() {
     let ok = ScriptedLlm::new(&[r#"{"ok":true,"problems":["ignoriert"]}"#]);
     assert!(review(&db, &s, &ok, &g.sheet).unwrap().is_empty());
 }
+
+/// Lernzettel im Artefakt-Stil (#160): Kopf mit Lesezeit, Inhalt zum Anspringen, nummerierte
+/// Abschnitte mit Anker, mobil lesbar und druckbar.
+#[test]
+fn html_export_has_header_toc_numbered_sections_and_responsive_rules() {
+    let (mut db, s, item) = setup();
+    let m = ScriptedLlm::new(&[DRAFT]);
+    let (g, _) = run(&mut db, &s, &m, &Scope::Item { item_id: &item }, false).unwrap();
+    let html = html::to_html(&db, &g.sheet).unwrap();
+    assert!(html.contains("<p class=\"eyebrow\">Lernzettel</p>"));
+    assert!(html.contains("Min. Lesezeit"));
+    assert!(html.contains("<nav class=\"toc\""));
+    assert!(html.contains("<a href=\"#s1\">Überblick</a>"));
+    assert!(html.contains("<section id=\"s1\">"));
+    assert!(html.contains("<h2>1. Überblick"));
+    assert!(html.contains("@media (max-width:560px)"));
+    assert!(html.contains("@media print"));
+}
