@@ -117,6 +117,20 @@ mod tests {
         assert!(p.skipped.iter().any(|s| s.reason.contains("zu groß")));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// SYNTHETISCH: Fotos werden nur beim Import eigener Dateien angenommen (#122).
+    #[test]
+    fn images_are_importable_only_with_local_options() {
+        let dir = std::env::temp_dir().join(format!("lb_preview_img_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("scan.JPG"), [0u8; 4]).unwrap();
+        let src = LocalFileSource::new(&dir, ItemKind::File).unwrap();
+        let p = preview(&src, &ImportOptions::default()).unwrap();
+        assert!(p.importable.is_empty());
+        let p = preview(&src, &ImportOptions::local()).unwrap();
+        assert_eq!(p.importable.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

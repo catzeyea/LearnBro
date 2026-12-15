@@ -8,12 +8,14 @@
 //!   mit `quick-xml` (https://docs.rs/quick-xml) lesen. DOCX kennt keine
 //!   festen Seiten, deshalb ohne Seitenzahl.
 //! - TXT/MD: direkt als UTF-8.
+//! - Bilder (PNG, JPEG, TIFF, BMP): Text per OCR (Tesseract als externes Programm, #122).
 //!
 //! PPTX und ODT werden schon heruntergeladen, haben aber noch keinen Parser.
 
 pub mod chunk;
 pub mod docx;
 pub mod html;
+pub mod image;
 pub mod ocr;
 pub mod pdf;
 pub mod text;
@@ -44,6 +46,7 @@ pub fn default_parsers() -> Vec<Box<dyn Parser>> {
         Box::new(pdf::PdfParser),
         Box::new(docx::DocxParser),
         Box::new(text::TextParser),
+        Box::new(image::ImageParser::tesseract()),
     ]
 }
 

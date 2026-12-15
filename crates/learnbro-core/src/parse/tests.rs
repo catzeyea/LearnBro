@@ -157,6 +157,7 @@ fn parser_lookup_by_extension() {
     assert_eq!(parser_for(&ps, "PDF").unwrap().name(), "pdf");
     assert_eq!(parser_for(&ps, "docx").unwrap().name(), "docx");
     assert_eq!(parser_for(&ps, "md").unwrap().name(), "text");
+    assert_eq!(parser_for(&ps, "JPG").unwrap().name(), "image");
     assert!(parser_for(&ps, "pptx").is_none());
 }
 

@@ -198,6 +198,6 @@ pub fn import_path(
         &src,
         &subject,
         files_dir,
-        &super::ImportOptions::default(),
+        &super::ImportOptions::local(),
     )
 }

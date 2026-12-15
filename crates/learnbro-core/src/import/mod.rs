@@ -37,6 +37,10 @@ pub use preview::{preview, Preview};
 /// Erlaubte Dateiendungen (docs/DESIGN.md, Importer-Regeln).
 pub const DEFAULT_EXTENSIONS: &[&str] = &["pdf", "docx", "pptx", "txt", "md", "odt"];
 
+/// Zusätzliche Endungen beim Import eigener Dateien: Fotos und Scans per OCR (#122).
+/// Nicht für Moodle-Kurse (dort sind Bilder meist Symbole, kein Lernmaterial).
+pub const LOCAL_IMAGE_EXTENSIONS: &[&str] = crate::parse::image::IMAGE_EXTENSIONS;
+
 /// Datei in einer Quelle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteFile {
@@ -119,6 +123,16 @@ impl Default for ImportOptions {
             extensions: DEFAULT_EXTENSIONS.iter().map(|s| s.to_string()).collect(),
             force: false,
         }
+    }
+}
+
+impl ImportOptions {
+    /// Für eigene Dateien: wie [`Default`], dazu Fotos und Scans (OCR, #122).
+    pub fn local() -> Self {
+        let mut o = Self::default();
+        o.extensions
+            .extend(LOCAL_IMAGE_EXTENSIONS.iter().map(|s| s.to_string()));
+        o
     }
 }
 
@@ -404,7 +418,7 @@ impl Ctx<'_> {
         let stale_note = (stale > 0)
             .then(|| format!("{stale} Fragen/Karten/Lernzettel dazu als veraltet markiert"));
         if chunks.is_empty() {
-            let reason = "kein Text gefunden (Scan? OCR kommt später)";
+            let reason = "kein Text gefunden (Scan ohne erkennbaren Text?)";
             self.db
                 .set_item_status(&item.id, ItemStatus::Error, Some(reason))?;
             let note = match stale_note {

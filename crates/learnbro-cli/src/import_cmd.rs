@@ -268,7 +268,7 @@ fn import_local(
     if dry_run {
         let opts = ImportOptions {
             max_bytes: max_mb * 1024 * 1024,
-            ..ImportOptions::default()
+            ..ImportOptions::local()
         };
         print_preview(&import::preview(&src, &opts)?);
         return Ok(());
@@ -286,7 +286,7 @@ fn import_local(
     let opts = ImportOptions {
         max_bytes: max_mb * 1024 * 1024,
         force,
-        ..ImportOptions::default()
+        ..ImportOptions::local()
     };
     let report = import::import(&mut db, &src, &subject, &paths::files_dir(data_dir), &opts)?;
     print_report(&report);
