@@ -43,6 +43,8 @@ export async function render(root, nav) {
           onchange: async (e) => { try { await call("assessment_topic_done", { id: a.id, topic: t, done: e.target.checked }); toast(e.target.checked ? "Abgehakt." : "Wieder offen."); load(); } catch (err) { e.target.checked = !e.target.checked; toast(friendly(err)); } } }), ` ${t}`))),
       a.topics.length > 0 && h("p", { class: "hint" }, `${a.done_topics.length} von ${a.topics.length} Themen erledigt`),
       a.notes && h("p", { class: "hint" }, a.notes),
+      a.probes.length > 0 && h("ul", { class: "probes", "aria-label": "Probearbeiten" }, a.probes.map((p) => h("li", {},
+        `${p.title}${p.minutes ? ` · ${p.minutes} Min.` : ""} `, h("button", { class: "link play", onclick: () => nav.go("pruefung", { subjectId: a.subject_id, examId: p.id }) }, "Durchspielen")))),
       a.materials.length > 0 && h("p", { class: "hint", "data-materials": "" }, `Material: ${a.materials.join(", ")}`),
       a.grade && h("p", { class: "hint", "data-grade": "" }, `Ergebnis: ${a.grade}${a.result_notes ? ` · ${a.result_notes}` : ""}`),
       h("div", { class: "row" }, h("button", { onclick: () => edit(a) }, "Bearbeiten"),
@@ -179,11 +181,50 @@ export async function render(root, nav) {
       h("div", { class: "row" },
         h("button", { class: "gen-sheet", onclick: () => open("sheet") }, "Lernzettel"),
         h("button", { class: "gen-cards", onclick: () => open("cards") }, "Karten"),
-        h("button", { class: "gen-tasks", onclick: () => nav.go("pruefung") }, "Übungen und Probearbeit")),
+        h("button", { class: "gen-tasks", onclick: () => nav.go("pruefung") }, "Übungen"),
+        h("button", { class: "gen-probe", onclick: () => probe(a) }, "Probearbeit")),
       h("div", { class: "gen-slot" })));
     function open(kind) {
       host.querySelector(".gen-slot").replaceChildren(panel({ kind, subjects, subjectId: a.subject_id, presetTopic: topic, nav, onDone: () => load() }));
     }
+  }
+
+  // Probearbeit aus den Themen: Aufgabenmix, Schwierigkeit, Zeit und Punkte einstellbar (#140).
+  function probe(a) {
+    const slot = extra(a).querySelector(".gen-slot");
+    const TYPES = [["mc", "Multiple Choice"], ["free", "Freitext"], ["calc", "Rechnen"], ["case", "Fallaufgabe"]];
+    const count = h("input", { type: "number", id: "pr-count", min: "1", max: "15", value: "8", class: "num-in" });
+    const diff = h("select", { id: "pr-diff" }, [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]].map(([v, l]) => h("option", { value: v, selected: v === "medium" }, l)));
+    const minutes = h("input", { type: "number", id: "pr-min", min: "0", max: "600", value: "45", class: "num-in" });
+    const points = h("input", { type: "number", id: "pr-points", min: "1", placeholder: "Standard", class: "num-in" });
+    const types = h("div", { class: "row", role: "group", "aria-label": "Aufgabentypen" }, TYPES.map(([v, l]) => h("label", { class: "check" }, h("input", { type: "checkbox", value: v, checked: true }), ` ${l}`)));
+    const wahl = kiWahl({ purpose: "task", nav });
+    const go = h("button", { class: "primary", id: "pr-go" }, "Probearbeit erzeugen");
+    const out = h("div", { "aria-live": "polite" });
+    const field = (label, c, hint) => h("label", { class: "field" }, h("span", { class: "lbl" }, label), c, hint && h("span", { class: "hint" }, hint));
+    go.addEventListener("click", async () => {
+      const chosen = [...types.querySelectorAll("input:checked")].map((i) => i.value);
+      if (chosen.length === 0) { out.replaceChildren(h("p", { class: "error", role: "alert" }, "Wähle mindestens einen Aufgabentyp.")); return; }
+      go.disabled = true;
+      const p = progress({ title: "Probearbeit wird erzeugt …", steps: [["draft", "Aufgaben schreiben"], ["critique", "Gegen die Quellen prüfen"], ["revise", "Überarbeiten"]],
+        note: "Das dauert je nach KI ein paar Minuten." });
+      out.replaceChildren(p.el);
+      const unlisten = await listen("gen-step", (k) => p.step(k));
+      try {
+        const made = await call("probe_make", { id: a.id, count: Number(count.value) || 8, types: chosen.length === TYPES.length ? [] : chosen, difficulty: diff.value,
+          minutes: Number(minutes.value) || null, points: Number(points.value) || null, ai: wahl.value ?? null });
+        p.stop();
+        out.replaceChildren(h("div", { class: "card", role: "status" }, h("p", {}, `${made.title}: ${made.questions} Aufgaben${made.time_limit_minutes ? `, ${made.time_limit_minutes} Minuten` : ""} (KI: ${made.model}). Die Note folgt dem üblichen IHK-Schlüssel, der noch nicht geprüft ist.`),
+          h("div", { class: "row" }, h("button", { class: "primary", id: "pr-play", onclick: () => nav.go("pruefung", { subjectId: a.subject_id, examId: made.exam_id }) }, "Jetzt durchspielen"))));
+      } catch (e) { p.stop(); out.replaceChildren(errorBox(e, nav)); }
+      unlisten();
+      go.disabled = false;
+    });
+    slot.replaceChildren(h("section", { class: "card", "aria-label": "Probearbeit erzeugen" }, h("h3", {}, "Probearbeit erzeugen"),
+      h("p", { class: "hint" }, "Aus den Lernstellen und Themen dieser Arbeit, jede Aufgabe mit Quelle."),
+      h("div", { class: "form grid" }, field("Anzahl Aufgaben (1–15)", count), field("Schwierigkeit", diff), field("Zeit in Minuten (0 = ohne)", minutes), field("Gesamtpunkte (Richtwert)", points)),
+      h("div", { class: "form" }, h("span", { class: "lbl" }, "Aufgabenmix"), types), wahl.el, h("div", { class: "row" }, go), out));
+    wahl.refresh(a.subject_id);
   }
 
   // Nach der Arbeit: Note/Ergebnis und Notizen.

@@ -1816,6 +1816,13 @@ fn app_info() -> CmdResult<AppInfo> {
 }
 
 #[derive(Serialize)]
+struct ProbeRefDto {
+    id: String,
+    title: String,
+    minutes: Option<i64>,
+}
+
+#[derive(Serialize)]
 struct AssessmentDto {
     id: String,
     subject_id: String,
@@ -1834,6 +1841,8 @@ struct AssessmentDto {
     result_notes: String,
     /// Titel der Fotos/Materialien, die zur Arbeit gehören.
     materials: Vec<String>,
+    /// Probearbeiten dieser Arbeit (ID, Titel).
+    probes: Vec<ProbeRefDto>,
 }
 
 #[derive(serde::Deserialize)]
@@ -1855,6 +1864,7 @@ fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64)
         .map(|s| s.name)
         .unwrap_or_default();
     let materials = db.assessment_items(&a.id).unwrap_or_default();
+    let a_id = a.id.clone();
     AssessmentDto {
         days_left: a
             .due_date
@@ -1874,6 +1884,12 @@ fn assessment_dto(db: &Db, a: learnbro_core::assessment::Assessment, today: i64)
         grade: a.grade,
         result_notes: a.result_notes,
         materials: materials.into_iter().map(|(_, t)| t).collect(),
+        probes: db
+            .assessment_exams(&a_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, title, minutes)| ProbeRefDto { id, title, minutes })
+            .collect(),
     }
 }
 
@@ -1928,6 +1944,65 @@ fn assessment_update(id: String, input: AssessmentInputDto) -> CmdResult<()> {
 fn assessment_delete(id: String) -> CmdResult<()> {
     let (mut db, _) = open_db()?;
     db.assessment_delete(&id).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct ProbeMadeDto {
+    exam_id: String,
+    title: String,
+    questions: usize,
+    dropped: Vec<String>,
+    fixed: usize,
+    time_limit_minutes: Option<i64>,
+    model: String,
+}
+
+/// Probearbeit aus den Themen einer Arbeit erzeugen. Sendet `gen-step` wie die Generatoren.
+#[allow(clippy::too_many_arguments)] // flache Argumente, wie sie die Oberfläche schickt
+#[tauri::command]
+async fn probe_make(
+    app: tauri::AppHandle,
+    id: String,
+    count: usize,
+    types: Vec<String>,
+    difficulty: String,
+    minutes: Option<i64>,
+    points: Option<u32>,
+    ai: Option<String>,
+) -> CmdResult<ProbeMadeDto> {
+    use learnbro_core::model::{Difficulty, QuestionType};
+    use tauri::Emitter;
+    let ai = provider_of(ai)?;
+    let types = types
+        .iter()
+        .map(|t| QuestionType::parse(t).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let opts = learnbro_core::probe::ProbeOptions {
+        count,
+        types,
+        difficulty: Difficulty::parse(&difficulty).map_err(|e| e.to_string())?,
+        time_limit_minutes: minutes.filter(|m| *m > 0),
+        total_points: points,
+        critic: true,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made = assistant::make_probe(&dir, &id, &opts, ai, &mut |step| {
+            let _ = app.emit("gen-step", step);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(ProbeMadeDto {
+            exam_id: made.exam_id,
+            title: made.title,
+            questions: made.questions,
+            dropped: made.dropped,
+            fixed: made.fixed,
+            time_limit_minutes: made.time_limit_minutes,
+            model: made.model,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -2228,6 +2303,7 @@ pub fn run() {
             assessment_delete,
             assessment_plan,
             assessment_lights,
+            probe_make,
             photo_recognize,
             photo_save,
             topic_search,

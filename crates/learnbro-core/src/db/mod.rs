@@ -56,6 +56,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0013_topic_hits.sql"),
     include_str!("migrations/0014_assessment_items.sql"),
     include_str!("migrations/0015_card_model.sql"),
+    include_str!("migrations/0016_assessment_exams.sql"),
 ];
 
 /// Aktuelle Schema-Version, die dieser Code erwartet.

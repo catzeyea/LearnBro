@@ -43,8 +43,12 @@ export async function render(root, nav) {
       h("li", {}, h("button", { class: "card pick", onclick: () => start(e.id) },
         h("b", {}, e.title), h("span", { class: "hint" }, plural(e.questions, "Aufgabe", "Aufgaben"), e.stale && " · Material hat sich geändert"))))));
   };
+  // Sprung aus „Arbeiten“ (Probearbeit durchspielen): Fach wählen und die Prüfung gleich starten.
+  const jump = nav.arg && typeof nav.arg === "object" ? nav.arg : null;
+  if (jump?.subjectId && subjects.some((s) => s.id === jump.subjectId)) select.value = jump.subjectId;
   select.addEventListener("change", () => { load(); loadHistory(); });
   load(); loadHistory();
+  if (jump?.examId) start(jump.examId);
 
   async function start(examId) {
     let exam;

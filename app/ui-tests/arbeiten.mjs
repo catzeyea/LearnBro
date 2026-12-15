@@ -109,6 +109,28 @@ await page.click("#p-save");
 await page.waitForSelector("[data-materials]:has-text('Tafelbild (Foto)')");
 const saved = await page.evaluate(() => window.__CALLS.find((c) => c[0] === "photo_save")[1]);
 assert.equal(saved.text, "Ohmsches Gesetz: U = R · I");
+// #140: Probearbeit aus den Themen: Mix, Zeit, Punkte, danach durchspielen
+await page.click(".arbeit:has-text('Klassenarbeit 2b') .gen-btn");
+await page.click(".gen-probe");
+await page.waitForSelector("#pr-go");
+await page.fill("#pr-count", "6");
+await page.fill("#pr-min", "30");
+await page.fill("#pr-points", "40");
+await page.uncheck("#pr-go >> xpath=//ancestor::section//input[@value='case']");
+await page.click("#pr-go");
+await page.waitForSelector("#pr-play");
+const probeCall = await page.evaluate(() => window.__CALLS.find((c) => c[0] === "probe_make")[1]);
+assert.equal(probeCall.count, 6);
+assert.equal(probeCall.minutes, 30);
+assert.equal(probeCall.points, 40);
+assert.deepEqual(probeCall.types, ["mc", "free", "calc"]);
+// Nach dem Neuladen der Liste steht die Probearbeit an der Arbeit
+await page.selectOption("#af", "s2");
+await page.selectOption("#af", "");
+await page.waitForSelector(".arbeit:has-text('Klassenarbeit 2b') .probes li:has-text('30 Min.')");
+await page.click(".arbeit:has-text('Klassenarbeit 2b') .probes .play");
+await page.waitForFunction(() => location.hash === "#pruefung");
+await page.waitForFunction(() => window.__CALLS.some((c) => c[0] === "exam_load" && c[1].examId === "ex1"));
 await t.close();
 assert.deepEqual(t.errors, []);
 console.log("Arbeiten ok");

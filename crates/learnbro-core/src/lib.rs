@@ -23,6 +23,7 @@ pub mod package;
 pub mod parse;
 pub mod paths;
 pub mod plan;
+pub mod probe;
 pub mod rag;
 pub mod redact;
 pub mod scheduler;
