@@ -135,3 +135,31 @@ label.check.inline { display: inline-block; margin: 0 0 0 auto; }
 .opinion .differs { background: var(--accent-soft); text-decoration: underline dotted; text-underline-offset: 3px; }
 .opinion-verdict { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-top: var(--space-8); }
 .opinion-reco { margin: 0; color: var(--warn); font-weight: 600; }
+
+/* Lernzettel im Stil der Claude-Artefakte (Issue 160): ruhige Karten, Nummern, Hervorhebungen, gut lesbar auf Desktop und Handy. */
+.sheet.artifact { max-width: 78ch; margin-inline: auto; padding: var(--space-22) var(--space-22) var(--space-16); }
+.sheet-head { border-bottom: 1px solid var(--line); padding-bottom: var(--space-12); margin-bottom: var(--space-16); }
+.sheet-head .eyebrow { margin: 0 0 var(--space-4); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); font-weight: 700; }
+.sheet-head h2 { font-size: var(--fs-xl, 1.6rem); line-height: 1.2; }
+.sheet .meta { margin: var(--space-6) 0 var(--space-10); }
+.toc { background: var(--accent-soft); border-radius: var(--radius-md); padding: var(--space-10) var(--space-14); margin-bottom: var(--space-16); }
+.toc ol { margin: var(--space-6) 0 0; padding-left: var(--space-22); columns: 2 18rem; }
+.toc li { break-inside: avoid; margin: var(--space-2) 0; }
+details.sec { border: 1px solid var(--line); border-radius: var(--radius-md); margin: var(--space-10) 0; background: var(--panel); }
+details.sec > summary { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-14); cursor: pointer; list-style: none; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary::after { content: "▾"; margin-left: auto; color: var(--muted); }
+details.sec:not([open]) > summary::after { content: "▸"; }
+details.sec > summary h3 { margin: 0; font-size: var(--fs-md); }
+details.sec .num { display: inline-grid; place-items: center; min-width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: var(--fs-sm); font-weight: 700; }
+details.sec .body, details.sec .srcs { padding: 0 var(--space-14) var(--space-4) calc(var(--space-14) + 2.6em); }
+.sheet.artifact .body { line-height: 1.6; }
+.sheet.artifact .body strong { background: var(--accent-soft); border-radius: 4px; padding: 0 var(--space-4); font-weight: 650; }
+.sheet.artifact .body code { background: var(--accent-soft); border-radius: 4px; padding: 0 var(--space-4); }
+details.sec .srcs { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: center; margin: 0; padding-bottom: var(--space-12); }
+.src { border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-10); font-size: var(--fs-xs); color: var(--muted); }
+@media (max-width: 560px) {
+  .sheet.artifact { padding: var(--space-14) var(--space-10); }
+  details.sec .body, details.sec .srcs { padding-left: var(--space-14); }
+  .toc ol { columns: 1; }
+}
