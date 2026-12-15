@@ -767,6 +767,70 @@ pub fn regenerate_sheet(
     })
 }
 
+/// Ergebnis einer Probearbeit (#140).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProbeMade {
+    pub exam_id: String,
+    pub title: String,
+    pub questions: usize,
+    pub dropped: Vec<String>,
+    pub fixed: usize,
+    pub time_limit_minutes: Option<i64>,
+    pub model: String,
+    pub usage: RunUsage,
+}
+
+/// Erzeugt aus den Themen einer Arbeit eine Probearbeit (Übungsblatt mit Zeitlimit).
+pub fn make_probe(
+    data_dir: &Path,
+    assessment_id: &str,
+    opts: &crate::probe::ProbeOptions,
+    ai: Option<ProviderChoice>,
+    on_step: OnStep,
+) -> Result<ProbeMade> {
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let a = db
+        .assessment_get(assessment_id)?
+        .ok_or_else(|| Error::NotFound("Arbeit".into()))?;
+    let subject = subject_of(&db, &a.subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Task, opts.critic, ai, &log)?;
+    let model = main.name();
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    // Embeddings nur, wenn es weder Lernstellen noch Foto-Material gibt.
+    let needs_search =
+        db.topic_hits_list(&a.id)?.is_empty() && db.assessment_items(&a.id)?.is_empty();
+    let embedder;
+    let emb: Option<&dyn crate::llm::Embedder> = if needs_search {
+        embedder = cfg.embedder()?;
+        rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+        Some(&embedder)
+    } else {
+        None
+    };
+    let g = crate::probe::generate(&mut db, &subject, &a, models, emb, opts, &mut |s| {
+        on_step(match s {
+            crate::exercise::Step::Draft => "draft",
+            crate::exercise::Step::Critique => "critique",
+            crate::exercise::Step::Revise => "revise",
+        })
+    });
+    let usage = run_usage(&cfg, &log);
+    log.flush(&db)?;
+    let g = g?;
+    Ok(ProbeMade {
+        exam_id: g.exam.id.clone(),
+        title: g.exam.title.clone(),
+        questions: g.questions.len(),
+        dropped: g.dropped,
+        fixed: g.problems.len(),
+        time_limit_minutes: g.exam.time_limit_minutes,
+        model,
+        usage,
+    })
+}
+
 /// Erzeugt einen Lernzettel. `style`: `standard`, `glossary`, `cheatsheet`,
 /// `mindmap`, `comparison`, `beginner`; `length`: `short`, `normal`, `long`.
 pub fn make_sheet(

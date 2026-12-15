@@ -79,6 +79,35 @@ pub enum ArbeitCommand {
         #[arg(long)]
         subject: Option<String>,
     },
+    /// Erzeugt aus den Themen eine Probearbeit (Übungsblatt mit Zeitlimit)
+    Probe {
+        /// Nr. in der Liste
+        nr: usize,
+        /// Anzahl Aufgaben (1–15)
+        #[arg(long, short = 'n', default_value_t = 8)]
+        count: usize,
+        /// Aufgabentypen, mit Komma getrennt (Standard: gemischt)
+        #[arg(long = "type", value_enum, value_delimiter = ',')]
+        types: Vec<crate::task_cmd::TypeArg>,
+        /// Schwierigkeit
+        #[arg(long, value_enum, default_value = "mittel")]
+        difficulty: crate::task_cmd::DifficultyArg,
+        /// Zeitlimit in Minuten (0 = ohne)
+        #[arg(long, default_value_t = 45)]
+        minutes: i64,
+        /// Gewünschte Gesamtpunkte (Richtwert für die KI)
+        #[arg(long)]
+        points: Option<u32>,
+        /// Ohne Kritik durch das Modell
+        #[arg(long)]
+        no_critic: bool,
+        /// Fach der Liste (wie bei `list`)
+        #[arg(long)]
+        subject: Option<String>,
+        /// KI nur für diesen Aufruf
+        #[arg(long, value_enum)]
+        ai: Option<crate::ai_cmd::Choice>,
+    },
     /// Zeigt die Fortschritts-Ampel je Thema (Schätzung aus Karten- und Prüfungsantworten)
     Ampel {
         /// Nr. in der Liste
@@ -354,6 +383,56 @@ pub fn run(cmd: ArbeitCommand, data_dir: &Path) -> Result<()> {
                 };
                 learnbro_core::import::photo::save(&mut db, &a.id, &title, &r.text)?;
                 println!("Gespeichert als Material der Arbeit „{}“.", a.title);
+            }
+        }
+        ArbeitCommand::Probe {
+            nr,
+            count,
+            types,
+            difficulty,
+            minutes,
+            points,
+            no_critic,
+            subject,
+            ai,
+        } => {
+            let a = pick(&db, nr, subject.as_deref())?;
+            drop(db);
+            let opts = learnbro_core::probe::ProbeOptions {
+                count,
+                types: types.into_iter().map(Into::into).collect(),
+                difficulty: difficulty.into(),
+                time_limit_minutes: (minutes > 0).then_some(minutes),
+                total_points: points,
+                critic: !no_critic,
+            };
+            let mut on_step = |step: &'static str| {
+                eprintln!(
+                    "{}",
+                    match step {
+                        "draft" => "Entwurf schreiben …",
+                        "critique" => "Gegen die Quellen prüfen …",
+                        _ => "Überarbeiten …",
+                    }
+                )
+            };
+            let made = learnbro_core::assistant::make_probe(
+                data_dir,
+                &a.id,
+                &opts,
+                ai.map(Into::into),
+                &mut on_step,
+            )?;
+            println!(
+                "{}: {} Aufgaben, {}. KI: {}. Durchspielen in der App unter „Üben“.",
+                made.title,
+                made.questions,
+                made.time_limit_minutes
+                    .map_or("ohne Zeitlimit".to_string(), |m| format!("{m} Minuten")),
+                made.model
+            );
+            for d in &made.dropped {
+                println!("  verworfen: {d}");
             }
         }
         ArbeitCommand::Ampel { nr, subject } => {

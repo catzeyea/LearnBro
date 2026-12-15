@@ -137,6 +137,40 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Ordnet eine Probearbeit (Übungsblatt) einer Arbeit zu und setzt ihren Titel.
+    pub fn assessment_add_exam(
+        &mut self,
+        assessment_id: &str,
+        exam_id: &str,
+        title: &str,
+    ) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE exams SET title = ?2 WHERE id = ?1",
+            params![exam_id, title],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO assessment_exams (assessment_id, exam_id) VALUES (?1, ?2)",
+            params![assessment_id, exam_id],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Probearbeiten einer Arbeit (ID, Titel, Zeitlimit in Minuten), älteste zuerst.
+    pub fn assessment_exams(
+        &self,
+        assessment_id: &str,
+    ) -> Result<Vec<(String, String, Option<i64>)>> {
+        let mut st = self.conn.prepare(
+            "SELECT e.id, e.title, e.time_limit_minutes FROM assessment_exams a
+             JOIN exams e ON e.id = a.exam_id WHERE a.assessment_id = ?1
+             ORDER BY e.created_at, e.id",
+        )?;
+        let rows = st.query_map([assessment_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Löscht eine Arbeit.
     pub fn assessment_delete(&mut self, id: &str) -> Result<()> {
         if self
