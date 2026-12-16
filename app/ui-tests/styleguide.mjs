@@ -22,7 +22,7 @@ for (const theme of ["light", "dark"]) {
   await page.waitForSelector("#sg-buttons");
   for (const id of ["sg-buttons", "sg-icons", "sg-cards", "sg-notices", "sg-states", "sg-dialog", "sg-forms"]) assert.equal(await page.locator(`#${id}`).count(), 1, id);
   assert.ok((await page.locator("#sg-icons svg").count()) >= 12, "Icons als SVG");
-  assert.equal(await page.locator("#navlist .ico svg").count() >= 8, true, "Menü nutzt SVG-Icons");
+  assert.equal(await page.locator("#navlist .ico svg").count() >= 6, true, "Menü nutzt SVG-Icons");
   assert.equal(await page.locator('[role=alert]').count() >= 2, true);
   if (theme === "light") {
     // Dialog: Fokus im Dialog, Esc schließt

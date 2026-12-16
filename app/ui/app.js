@@ -19,8 +19,8 @@ const PAGES = [
   { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
-// Ansichten, die über alle Fächer gehen (Untermenü „Alle Fächer“); alles andere steht oben bzw. unten.
-const OVERVIEWS = ["lernen", "material", "lernzettel", "pruefung", "fragen"];
+// Menü: Heute, Arbeiten, Lernen (alle fälligen Karten), Fächer mit Fachliste, unten Hilfe und Einstellungen.
+// Material, Lernzettel, Üben und Chat gibt es je Fach als Tab (Fachseite) und über die Schnellsuche (Strg+K).
 const BOTTOM = ["hilfe", "einstellungen"];
 
 const view = document.getElementById("view");
@@ -35,7 +35,7 @@ const nav = {
     if (currentId() === id && !parseHash().subject) show(); else location.hash = `#${id}`;
   },
   /** Fachseite öffnen, optional mit Tab. */
-  goSubject(subjectId, tab = "uebersicht") {
+  goSubject(subjectId, tab = "fragen") {
     arg = null;
     keepArg = true;
     const hash = `#fach/${encodeURIComponent(subjectId)}/${tab}`;
@@ -64,7 +64,7 @@ const nav = {
 /** Hash lesen: `#fach/<id>/<tab>` (Fachseite) oder `#<seite>`. */
 function parseHash() {
   const [first, sub, tab] = location.hash.slice(1).split("/").map(decodeURIComponent);
-  if (first === "fach" && sub) return { id: "fach", subject: sub, tab: tab || "uebersicht" };
+  if (first === "fach" && sub) return { id: "fach", subject: sub, tab: tab || "fragen" };
   if (first === "styleguide") return { id: "styleguide", subject: null, tab: null };
   return { id: (PAGES.find((p) => p.id === first) ?? PAGES[0]).id, subject: null, tab: null };
 }
@@ -75,25 +75,12 @@ const item = (p) => h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, ti
   h("span", { class: "ico", "aria-hidden": "true" }, icon(p.icon)), p.label,
   h("span", { class: "badge", hidden: true }, "0")));
 
-/** Einklappbare Menügruppe, Zustand bleibt gemerkt. */
-function group(id, title, children) {
-  const key = `learnbro.nav.${id}`;
-  const open = localStorage.getItem(key) !== "0";
-  const list = h("ul", { id: `group-${id}`, hidden: !open }, children);
-  const btn = h("button", { type: "button", class: "grouphead", "aria-expanded": String(open), "aria-controls": `group-${id}`, onclick: () => {
-    const now = btn.getAttribute("aria-expanded") !== "true";
-    btn.setAttribute("aria-expanded", String(now)); list.hidden = !now; localStorage.setItem(key, now ? "1" : "0");
-  } }, title);
-  return h("li", { class: "group" }, btn, list);
-}
-
 function buildMenu() {
   const by = (id) => PAGES.find((p) => p.id === id);
-  const subjectLinks = subjectsCache.map((s) => h("li", {}, h("a", { id: `nav-fach-${s.id}`, href: `#fach/${encodeURIComponent(s.id)}/uebersicht`, class: "subj" }, s.name)));
+  const subjectLinks = subjectsCache.map((s) => h("li", {}, h("a", { id: `nav-fach-${s.id}`, href: `#fach/${encodeURIComponent(s.id)}/fragen`, class: "subj" }, s.name)));
   document.getElementById("navlist").replaceChildren(
-    item(by("heute")),
+    item(by("heute")), item(by("arbeiten")), item(by("lernen")),
     item(by("faecher")), ...subjectLinks.length ? [h("li", {}, h("ul", { class: "sublist", "aria-label": "Deine Fächer" }, subjectLinks))] : [],
-    group("alle", "Alle Fächer", OVERVIEWS.map((id) => item(by(id)))),
     ...BOTTOM.map((id) => item(by(id))));
 }
 

@@ -42,8 +42,8 @@ await narrow.waitForSelector("#navtoggle");
 assert.equal(await narrow.isVisible("#navlist"), false);
 await narrow.click("#navtoggle");
 assert.equal(await narrow.isVisible("#navlist"), true);
-await narrow.click("#nav-material");
-await narrow.waitForSelector("h1:has-text('Material')");
+await narrow.click("#nav-arbeiten");
+await narrow.waitForSelector("h1:has-text('Arbeiten')");
 assert.equal(await narrow.isVisible("#navlist"), false);
 // 4. Hell/Dunkel-Schalter überstimmt die Systemeinstellung und bleibt gemerkt
 const page = await t.page({ theme: "light" });

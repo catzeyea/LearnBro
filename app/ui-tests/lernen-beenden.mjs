@@ -54,7 +54,7 @@ await page.keyboard.press("3");
 await page.waitForTimeout(200);
 assert.equal(await answers(), before);
 // Prüfung abbrechen
-await page.click("#nav-pruefung");
+await page.goto(`${t.base}/#pruefung`);
 await page.click("text=Übungsblatt Netzwerke");
 await page.click("text=Prüfung starten");
 await page.waitForSelector("text=Welcher Standard");

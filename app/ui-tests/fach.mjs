@@ -5,6 +5,12 @@ import { start } from "./harness.mjs";
 const out = process.argv[2] ?? "/tmp/shots";
 const t = await start();
 const page = await t.page();
+// Fach öffnen: Chat ist der Einstieg, rechts die Studio-Leiste
+await page.goto(`${t.base}/#fach/s1/fragen`);
+await page.waitForSelector("#studio-lernzettel");
+assert.equal(await page.locator("aside.studio li").count(), 4);
+await page.click("#studio-lernzettel");
+await page.waitForSelector("#tab-lernzettel[aria-selected=true]");
 await page.goto(`${t.base}/#fach/s1/uebersicht`);
 await page.waitForSelector("#fachname");
 assert.equal(await page.textContent("#fachname"), "LF7 (Testdaten)");
@@ -13,7 +19,7 @@ assert.equal(await page.getAttribute("#nav-fach-s1", "aria-current"), "page");
 assert.equal(await page.locator("#navlist a.subj").count(), 2);
 await page.screenshot({ path: `${out}/fach-uebersicht.png` });
 // Tabs wechseln, das Fach bleibt, keine eigene Fach-Auswahl mehr
-for (const [tab, marker] of [["Material", "text=Was LearnBro gelesen hat"], ["Lernzettel", "text=LF7 Lernzettel Netzwerke"], ["Fragen", "textarea"], ["Üben", "text=Übungsblatt Netzwerke"]]) {
+for (const [tab, marker] of [["Quellen", "text=Was LearnBro gelesen hat"], ["Lernzettel", "text=LF7 Lernzettel Netzwerke"], ["Chat", "textarea"], ["Üben", "text=Übungsblatt Netzwerke"]]) {
   await page.click(`role=tab[name='${tab}']`);
   await page.waitForSelector(marker);
   assert.equal(await page.textContent("#fachname"), "LF7 (Testdaten)");
