@@ -1,5 +1,6 @@
 import { h } from "../dom.js";
 import { startTour } from "../tour.js";
+import { kiTutorial } from "../ki-hilfe.js";
 
 const FAQ = [
   ["Wo liegen meine Daten?", "Alles liegt lokal auf deinem Rechner: Material, Karten, Lernzettel und Lernverlauf. Es gibt kein Konto bei LearnBro."],
@@ -12,7 +13,8 @@ const FAQ = [
 
 export async function render(root, nav) {
   root.replaceChildren(h("h1", {}, "Hilfe"),
-    h("p", { class: "lead" }, "Antworten auf die häufigsten Fragen, und ein kurzer Rundgang, der dir die Bereiche der App zeigt."),
+    h("p", { class: "lead" }, "Hier richtest du die KI Schritt für Schritt ein, machst einen kurzen Rundgang durch die App und findest Antworten auf häufige Fragen."),
+    kiTutorial(nav),
     h("section", { class: "card hero" },
       h("div", {}, h("h2", {}, "Rundgang"), h("p", {}, "Sieben kurze Schritte durch das Menü. Du kannst ihn jederzeit beenden.")),
       h("button", { id: "tour-start", class: "primary", onclick: () => startTour(nav) }, "Rundgang starten")),

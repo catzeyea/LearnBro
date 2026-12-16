@@ -40,11 +40,63 @@ Alle Module sind austauschbar (Traits): Quelle, Parser, LLM-Provider, Embedding-
 
 Der PC-Teil steht: Import (Moodle, Dateien, Ordner), Textextraktion, Fach-Chat, Lernzettel, Übungsaufgaben, Prüfungen aus IHK-Vorlage, Karten mit SM-2, Lernpaket und adb-Transport. Dazu eine **Oberfläche** (Tauri 2), mit der man alles ohne Terminal benutzt: `learnbro-core` (Bibliothek inkl. SQLite + sqlite-vec), `learnbro-cli` (Binary `learnbro`) und `learnbro-app` (`app/src-tauri`, Oberfläche in `app/ui`). Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md) · Design und Datenmodell: [`docs/DESIGN.md`](docs/DESIGN.md) · Aufgaben und Ideen: Issues und Milestones.
 
-## App benutzen
+## Schnellstart: die App zum ersten Mal starten
+
+Diese Anleitung führt dich vom leeren Rechner bis zur ersten Lernkarte. Die Befehle sind für die **fish**-Shell.
+
+### 1. Voraussetzungen installieren
+
+- **Git** zum Herunterladen des Projekts.
+- **Rust** (stable) über [rustup.rs](https://rustup.rs). Danach ein neues Terminal öffnen und mit `cargo --version` prüfen.
+- **Systempakete für die Oberfläche** (Tauri 2). Auf Debian/Ubuntu:
+
+  ```fish
+  sudo apt install libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+  ```
+
+  Für andere Systeme gilt die Liste in den [Tauri-Voraussetzungen](https://v2.tauri.app/start/prerequisites/). Unter Linux braucht der Login zusätzlich einen laufenden Schlüsselbund-Dienst (z. B. GNOME Keyring oder KWallet).
+
+### 2. Projekt holen und App starten
 
 ```fish
+git clone https://github.com/catzeyea/LearnBro.git
+cd LearnBro
 cargo run -p learnbro-app
 ```
+
+Der erste Start dauert mehrere Minuten, weil alles gebaut wird. Danach öffnet sich das Fenster. Die Datenbank legt die App selbst an, ein `db init` ist für die App nicht nötig.
+
+### 3. KI einrichten (unten im Menü unter „Hilfe“)
+
+Ohne KI kannst du nichts erzeugen. **Hilfe → „KI einrichten, Schritt für Schritt“** führt dich durch vier Wege, LearnBro prüft und erledigt dabei das meiste selbst:
+
+| Weg | Wann sinnvoll | Was LearnBro übernimmt |
+|---|---|---|
+| **Lokal (Ollama)** | Grafikkarte ab etwa 8 GB, kostenlos, nichts geht ins Internet | prüft deinen Rechner, empfiehlt ein Modell, lädt es und das Such-Modell herunter |
+| **Claude mit Abo** (Claude Code) | du hast Claude Pro, Max oder Ultra | erkennt, ob Claude Code installiert und angemeldet ist, und stellt Modell und Denktiefe ein |
+| **Claude mit API-Key** | du willst pro Anfrage zahlen | prüft den Key kostenlos und legt ihn im Schlüsselbund ab |
+| **OpenAI oder andere** | OpenAI, OpenRouter, Mistral, Groq, Gemini, LM Studio … | prüft Adresse und Key, lädt die Modellliste |
+
+Unsicher? „Entscheide für mich“ prüft deinen Rechner und wählt lokal oder Cloud. Du selbst musst nur das installieren, was LearnBro nicht installieren darf: bei lokaler KI [Ollama](https://ollama.com/download), beim Abo [Claude Code](https://code.claude.com/docs/en/quickstart) samt Anmeldung im Terminal. Am Ende des Tutorials prüft „KI jetzt testen“, ob die KI antwortet. Cloud-KI bekommt Material nur aus Fächern, die du erlaubst.
+
+### 4. Material hinzufügen
+
+Im Menü **Fächer** ein Fach anlegen (z. B. LF7), dann **Material**: Dateien oder einen Ordner (PDF, DOCX, TXT, MD) hineinziehen oder bei Moodle anmelden und einen Kurs importieren. Moodle wird nur gelesen, das Passwort wird nie gespeichert.
+
+### 5. Karten erzeugen und lernen
+
+Unter **Lernen** Karten erzeugen lassen (jede mit Quelle), danach täglich die fälligen Karten durchgehen. Lernzettel, Fragen ans Material, Klassenarbeiten mit Countdown und Prüfungen zum Üben findest du in den Tabs der Fachseite.
+
+### Wenn etwas nicht klappt
+
+- **Fenster startet nicht, Build-Fehler zu webkit/gtk:** Systempakete aus Schritt 1 fehlen.
+- **„KI nicht bereit“:** Hilfe → KI einrichten, Weg wählen und „KI jetzt testen“.
+- **Ollama wird nicht erkannt:** Ollama starten und „Neu prüfen“ klicken.
+- **Claude Code nicht angemeldet:** im Terminal `claude` starten und anmelden, dann „Neu prüfen“.
+- **Keine Antwort beim Login (Linux):** Schlüsselbund-Dienst läuft nicht.
+- Mehr Log-Ausgabe: `set -x RUST_LOG debug`, dann die App starten. Datenordner: `~/.local/share/learnbro` (änderbar mit `set -x LEARNBRO_DATA_DIR PFAD`).
+
+## App benutzen
 
 Beim ersten Start führt die Startseite durch drei Schritte:
 

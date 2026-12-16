@@ -10,7 +10,7 @@ const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
 const GOALS = { make_cards: "Karten erzeugen", import: "Material importieren" };
 
 export async function render(root, nav) {
-  root.replaceChildren(h("h1", {}, "Heute"), h("p", { class: "lead" }, "Dein nächster Schritt auf einen Blick: was heute fällig ist, wo es noch hakt und was du als Nächstes tun kannst."));
+  root.replaceChildren(h("h1", {}, "Heute"), h("p", { class: "lead" }, "Hallo! Hier siehst du auf einen Blick, was heute fällig ist, wo es noch hakt und was du als Nächstes tun kannst."));
   let home;
   try {
     home = await call("home", { tzOffsetSecs: tzOffsetSecs() });
