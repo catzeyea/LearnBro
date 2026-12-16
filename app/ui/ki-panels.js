@@ -183,5 +183,6 @@ export async function openaiPanel(box, reload) {
     h("div", { class: "row end" }, i.has_key && h("button", { class: "link", onclick: async () => { await call("openai_forget"); toast("Key gelöscht."); reload(); } }, "Gespeicherten Key löschen"), connect), msg, models,
     h("p", { class: "hint warn" }, "Bei Cloud-Anbietern geht Material erst an den Anbieter, wenn du es unten für das Fach erlaubst. Der Key liegt nur im Schlüsselbund deines Systems und geht nur an die hier eingetragene Adresse."));
   sync();
-  if (i.model) models.replaceChildren(h("p", { class: "hint" }, `Aktuelles Modell: ${i.model}. Mit „Verbinden“ kannst du ein anderes wählen.`));
+  if (i.model) models.replaceChildren(h("p", { class: "hint" }, `Aktuelles Modell: ${i.model}. `,
+    h("button", { type: "button", class: "link", id: "oa-refresh", onclick: () => connect.click() }, "Modellliste vom Anbieter neu laden"), " (nutzt den gespeicherten Key)."));
 }
