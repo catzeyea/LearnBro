@@ -65,8 +65,7 @@ function studio(nav) {
   return h("aside", { class: "studio", "aria-label": "Studio" }, h("h2", {}, "Studio"),
     h("ul", {},
       row("studio-arbeit", "Arbeit", "Probearbeit mit Zeit und Quellen", "ueben"),
-      row("studio-lernzettel", "Lernzettel", "Zusammenfassung zum Lesen", "lernzettel"),
-      row("studio-karten", "Karten", "Karten lernen oder neue erzeugen", "karten"),
+      row("studio-lernen", "Lernen", "Lernzettel lesen, Karten lernen oder erzeugen", "lernen"),
       row("studio-quellen", "Quellen", "Material und Moodle", "material")));
 }
 
