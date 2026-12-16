@@ -878,6 +878,156 @@ pub fn make_probe(
     })
 }
 
+/// Wie ein Übungsblatt aus dem Fach-Chat heraus erzeugt werden soll (#175).
+#[derive(Debug, Clone)]
+pub struct ExamRequest {
+    /// 1 bis [`crate::exercise::MAX_COUNT`]
+    pub count: usize,
+    pub types: Vec<crate::model::QuestionType>,
+    pub difficulty: crate::model::Difficulty,
+    /// Zeitlimit in Minuten, `None` = ohne.
+    pub time_limit_minutes: Option<i64>,
+    /// KI nur für diesen Lauf; sonst gilt die Einstellung für Aufgaben.
+    pub ai: Option<ProviderChoice>,
+}
+
+/// Erzeugt ein Übungsblatt („Arbeit“) aus einem Fach, Material oder Thema, ohne dass es eine
+/// eingetragene Arbeit geben muss (#175). Jede Aufgabe hat eine Quelle.
+pub fn make_exam(
+    data_dir: &Path,
+    subject_id: &str,
+    source: &Source,
+    req: &ExamRequest,
+    on_step: OnStep,
+) -> Result<ProbeMade> {
+    if let Some(m) = req.time_limit_minutes {
+        if !(1..=600).contains(&m) {
+            return Err(Error::InvalidInput(
+                "Das Zeitlimit muss zwischen 1 und 600 Minuten liegen.".into(),
+            ));
+        }
+    }
+    let mut db = Db::open(&paths::db_path(data_dir))?;
+    let subject = subject_of(&db, subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let (main, critic) = generator(&cfg, Purpose::Task, true, req.ai, &log)?;
+    let model = main.name();
+    let models = Models::with_critic(main.as_ref(), critic.as_deref());
+    let embedder;
+    let scope = match (plain_scope(source), source) {
+        (Some(scope), _) => scope,
+        (None, Source::Topic(t)) => {
+            embedder = cfg.embedder()?;
+            rag::index_subject(&mut db, &subject, &embedder, false, &mut |_, _| {})?;
+            Scope::Topic {
+                topic: t,
+                embedder: &embedder,
+                k: 12,
+            }
+        }
+        (None, _) => unreachable!("nur Thema hat keinen einfachen Bereich"),
+    };
+    let sources = sheet::collect_sources(&db, &subject, &scope)?;
+    let opts = crate::exercise::Options {
+        count: req.count,
+        types: req.types.clone(),
+        difficulty: req.difficulty,
+        critic: true,
+        focus: match source {
+            Source::Topic(t) => Some(t.as_str()),
+            _ => None,
+        },
+    };
+    let extra = crate::exercise::Extra {
+        instructions: None,
+        time_limit_minutes: req.time_limit_minutes,
+        derived_from_item_id: None,
+    };
+    if let Scope::Topic { embedder, .. } = &scope {
+        crate::llm::ensure_locality(&db, &subject, embedder.locality())?;
+    }
+    let g = crate::exercise::generate_from_sources(
+        &mut db,
+        &subject,
+        models,
+        sources,
+        &opts,
+        &extra,
+        &mut |s| {
+            on_step(match s {
+                crate::exercise::Step::Draft => "draft",
+                crate::exercise::Step::Critique => "critique",
+                crate::exercise::Step::Revise => "revise",
+            })
+        },
+    );
+    let usage = run_usage(&cfg, &log);
+    log.flush(&db)?;
+    let g = g?;
+    Ok(ProbeMade {
+        exam_id: g.exam.id.clone(),
+        title: g.exam.title.clone(),
+        questions: g.questions.len(),
+        dropped: g.dropped,
+        fixed: g.problems.len(),
+        time_limit_minutes: g.exam.time_limit_minutes,
+        model,
+        usage,
+    })
+}
+
+/// Ergebnis der Gegenprüfung eines Übungsblatts (#175).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CrossChecked {
+    pub checks: Vec<crate::crosscheck::QuestionCheck>,
+    /// Anzeigename der prüfenden KI.
+    pub model: String,
+    /// `Some(true)` = lokal, `Some(false)` = Cloud.
+    pub local: bool,
+    pub usage: RunUsage,
+}
+
+/// Eine zweite KI löst jede Aufgabe des Übungsblatts selbst und vergleicht (#175). `ai` ist die
+/// prüfende KI; sonst gilt die Einstellung „Kritiker“. Es wird nichts verändert.
+pub fn crosscheck_exam(
+    data_dir: &Path,
+    exam_id: &str,
+    ai: Option<ProviderChoice>,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<CrossChecked> {
+    let db = Db::open(&paths::db_path(data_dir))?;
+    let exam = db
+        .get_exam(exam_id)?
+        .ok_or_else(|| Error::NotFound("Prüfung".into()))?;
+    let subject_id = exam
+        .subject_ids
+        .first()
+        .ok_or_else(|| Error::NotFound("Fach".into()))?;
+    let subject = subject_of(&db, subject_id)?;
+    let cfg = AiConfig::load(data_dir)?;
+    let log = UsageLog::new();
+    let choice = cfg.choice_for(Purpose::Critic, ai);
+    let checker: Box<dyn LlmProvider> = Box::new(Metered::new(
+        cfg.build(choice, &KeyringStore)?,
+        choice.id(),
+        "critic",
+        &log,
+    ));
+    crate::llm::ensure_allowed(&db, &subject, checker.as_ref())?;
+    let model = checker.name();
+    let local = checker.locality() == crate::llm::Locality::Local;
+    let checks = crate::crosscheck::crosscheck_exam(&db, checker.as_ref(), exam_id, on_progress);
+    let usage = run_usage(&cfg, &log);
+    log.flush(&db)?;
+    Ok(CrossChecked {
+        checks: checks?,
+        model,
+        local,
+        usage,
+    })
+}
+
 /// Erzeugt einen Lernzettel. `style`: `standard`, `glossary`, `cheatsheet`,
 /// `mindmap`, `comparison`, `beginner`; `length`: `short`, `normal`, `long`.
 pub fn make_sheet(

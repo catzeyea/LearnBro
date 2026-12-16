@@ -26,3 +26,4 @@ end
 - die übrigen: je ein Ablauf (Lernen, Material, Lernzettel, Fragen/Einstellungen, Erzeugen, Moodle, Material-Übersicht, Startseite, Prüfung, KI einrichten, Tagesziel)
 
 - `ersteinrichtung.mjs`: Startliste „Erste Schritte“ mit Hardwarefrage (lokal/Cloud), Ausblenden, Hilfeseite mit FAQ, Rundgang per Tastatur (Weiter/Zurück/Esc).
+- `arbeit-neu.mjs`: Neue Arbeit im Tab „Üben“ erzeugen, Gegenprüfung durch die andere KI (Übereinstimmung, Abweichung, unklar), ohne zweite KI.
