@@ -19,9 +19,9 @@ const PAGES = [
   { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
-// Menü: Heute, Arbeiten, Lernen (alle fälligen Karten), Fächer mit Fachliste, unten Hilfe und Einstellungen.
+// Menü: Heute, Arbeiten, Lernen (alle fälligen Karten), Fächer mit Fachliste, ganz unten Einstellungen und Hilfe.
 // Material, Lernzettel, Üben und Chat gibt es je Fach als Tab (Fachseite) und über die Schnellsuche (Strg+K).
-const BOTTOM = ["hilfe", "einstellungen"];
+const BOTTOM = ["einstellungen", "hilfe"];
 
 const view = document.getElementById("view");
 let arg = null;
@@ -81,7 +81,7 @@ function buildMenu() {
   document.getElementById("navlist").replaceChildren(
     item(by("heute")), item(by("arbeiten")), item(by("lernen")),
     item(by("faecher")), ...subjectLinks.length ? [h("li", {}, h("ul", { class: "sublist", "aria-label": "Deine Fächer" }, subjectLinks))] : [],
-    ...BOTTOM.map((id) => item(by(id))));
+    ...BOTTOM.map((id, n) => { const li = item(by(id)); if (n === 0) li.classList.add("bottom-start"); return li; }));
 }
 
 async function loadSubjects() {

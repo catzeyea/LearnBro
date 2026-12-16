@@ -1,6 +1,6 @@
 /* Bausteine: Button, Karte, Chip, Hinweisbox, Tabs, Tabelle, Fortschritt, Toast, Hilfe */
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-20); }
-.hero { display: flex; gap: var(--space-20); align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-20); box-shadow: var(--shadow-sm); }
+.hero { background: linear-gradient(135deg, var(--accent-soft), var(--panel) 70%); display: flex; gap: var(--space-20); align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .hero h2 { margin: 0 0 var(--space-4); font-size: var(--fs-lg); }
 .hero p { margin: 0; color: var(--muted); }
 button, .btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: var(--radius-md); padding: var(--space-6) var(--space-14); cursor: pointer; text-decoration: none; display: inline-block; }
@@ -100,3 +100,17 @@ dl.summary dd { margin: 0; }
 button.chip { border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit; font-size: var(--fs-xs); padding: var(--space-2) var(--space-10); }
 button.chip:hover { border-color: var(--accent); }
 button.tag-x { padding: 0 var(--space-4); }
+
+/* Freundlicher Feinschliff und geführte KI-Einrichtung (Hilfe) */
+button { transition: border-color var(--dur-fast), background var(--dur-fast), transform var(--dur-fast); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button.pick { gap: var(--space-6); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+button.pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.pick-ico { font-size: var(--fs-xl); line-height: 1; }
+.pick .tag { justify-self: start; }
+.ai-now { margin: var(--space-8) 0 var(--space-14); }
+.kihilfe-detail { margin-top: var(--space-16); }
+ol.howto { padding-left: var(--space-22); display: grid; gap: var(--space-6); }
+#ki-tutorial .picker { margin: var(--space-12) 0; }
+#ki-tutorial .setup { border-top: 1px dashed var(--line); }
+#navlist li.bottom-start { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
