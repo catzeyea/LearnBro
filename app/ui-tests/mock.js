@@ -39,6 +39,11 @@
     photo_recognize: () => ({ text: "Ohmsches Gesetz: U = R * I", warning: "Nur sehr wenig Text erkannt. Prüfe den Text unten und ergänze, was fehlt." }),
     photo_save: (a) => { const x = window.__ASM.find((y) => y.id === a.id); (x.materials = x.materials ?? []).push(`${a.title} (Foto)`); return "i9"; },
     assessment_lights: (a) => (window.__ASM.find((y) => y.id === a.id)?.topics ?? []).map((t, i) => ({ topic: t, light: ["red", "yellow", "green", "gray"][i % 4], label: ["Unsicher", "Teils sicher", "Sicher", "Noch keine Daten"][i % 4], cards: 3, answers: 10, failures: [5, 2, 0, 0][i % 4], explanation: i % 4 === 0 ? "5 von 10 Antworten waren falsch (50 %). Das ist eine Schätzung." : "Erklärung zu " + t })),
+    exam_make: (a) => { window.__EXAM_MAKE = a; return { exam_id: "ex9", title: "Übungsblatt: " + (a.value || "Fach"), questions: a.count, dropped: [], fixed: 0, time_limit_minutes: a.minutes, model: "Ollama (gpt-oss:20b)" }; },
+    exam_crosscheck: (a) => { window.__CROSS = a; return { model: "Claude (claude-test)", local: false, checks: [
+      { question_id: "q1", prompt: "Wie viele Hosts hat ein /26-Netz?", verdict: "match", other_answer: "62", reference: "62", note: "Beide wählen dieselbe Antwort." },
+      { question_id: "q2", prompt: "Wie groß ist ein VLAN-Tag?", verdict: "differs", other_answer: "4 Byte", reference: "2 Byte", note: "Die zweite KI nennt 4 Byte." },
+      { question_id: "q3", prompt: "Erkläre TCP.", verdict: "unclear", other_answer: "Verbindungsorientiert", reference: "Siehe Skript", note: "" }] }; },
     probe_make: (a) => { (window.__PROBES = window.__PROBES || {})[a.id] = [{ id: "ex1", title: "Probearbeit: Klassenarbeit 2b", minutes: a.minutes }]; return { exam_id: "ex1", title: "Probearbeit: Klassenarbeit 2b", questions: a.count, dropped: [], fixed: 0, time_limit_minutes: a.minutes, model: "Ollama (gpt-oss:20b)" }; },
     assessment_delete: (a) => { window.__ASM = window.__ASM.filter((x) => x.id !== a.id); return null; },
     stats_overview: () => ({ days: Array.from({ length: 30 }, (_, i) => ({ day: 20800 + i, cards: i >= 23 ? [5, 0, 12, 8, 20, 3, 14][i - 23] : 0, secs: i >= 23 ? [300, 0, 900, 600, 1500, 200, 1000][i - 23] : 0 })), streak_days: window.__STREAK_ON === false ? 0 : 3, show_streak: window.__SHOWSTREAK !== false, due_now: 15, learned_cards: 22, total_cards: 50 }),

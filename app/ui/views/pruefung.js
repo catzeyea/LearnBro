@@ -1,6 +1,7 @@
 import { call, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { fixSubject, h, plural } from "../dom.js";
+import { neueArbeit, runCheck } from "../arbeit-neu.js";
 
 let timer = null;
 const stopTimer = () => { clearInterval(timer); timer = null; };
@@ -34,14 +35,18 @@ export async function render(root, nav) {
   const load = async () => {
     let exams;
     try { exams = await call("exam_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(err(e)); return; }
+    const fresh = neueArbeit({ nav, subjectId: select.value, onMade: () => { /* Liste bleibt, bis man sie neu öffnet */ } });
     if (exams.length === 0) {
-      list.replaceChildren(h("div", { class: "card empty" }, h("h2", {}, "Hier gibt es noch keine Aufgaben"),
-        h("p", {}, "Übungsblätter und Prüfungen erzeugst du aktuell im Terminal: „learnbro task new“ für Übungsaufgaben, „learnbro exam new“ aus einer IHK-Vorlage. Die Oberfläche dafür folgt.")));
+      list.replaceChildren(fresh, h("p", { class: "hint" }, "Noch keine Arbeiten in diesem Fach. Erstelle oben die erste. Aus einer IHK-Vorlage entsteht eine Prüfung weiterhin im Terminal mit „learnbro exam new“."));
       return;
     }
-    list.replaceChildren(h("ul", { class: "sheetlist" }, exams.map((e) =>
-      h("li", {}, h("button", { class: "card pick", onclick: () => start(e.id) },
-        h("b", {}, e.title), h("span", { class: "hint" }, plural(e.questions, "Aufgabe", "Aufgaben"), e.stale && " · Material hat sich geändert"))))));
+    list.replaceChildren(fresh, h("ul", { class: "sheetlist" }, exams.map((e) => {
+      const slot = h("div", { class: "check-slot" });
+      return h("li", {}, h("button", { class: "card pick", onclick: () => start(e.id) },
+        h("b", {}, e.title), h("span", { class: "hint" }, plural(e.questions, "Aufgabe", "Aufgaben"), e.stale && " · Material hat sich geändert")),
+        h("div", { class: "row" }, h("button", { class: "check-btn", onclick: (ev) => { ev.currentTarget.disabled = true; runCheck(slot, e.id, nav, null).finally(() => { ev.currentTarget.disabled = false; }); } }, "Von der anderen KI gegenprüfen")),
+        slot);
+    })));
   };
   // Sprung aus „Arbeiten“ (Probearbeit durchspielen): Fach wählen und die Prüfung gleich starten.
   const jump = nav.arg && typeof nav.arg === "object" ? nav.arg : null;

@@ -2151,6 +2151,111 @@ async fn probe_make(
     .map_err(|e| e.to_string())?
 }
 
+/// Übungsblatt („Arbeit“) aus Fach, Material oder Thema erzeugen, ohne eingetragene Arbeit (#175).
+/// Sendet `gen-step` wie die Generatoren.
+#[allow(clippy::too_many_arguments)] // flache Argumente, wie sie die Oberfläche schickt
+#[tauri::command]
+async fn exam_make(
+    app: tauri::AppHandle,
+    subject_id: String,
+    kind: String,
+    value: String,
+    items: Option<Vec<String>>,
+    count: usize,
+    types: Vec<String>,
+    difficulty: String,
+    minutes: Option<i64>,
+    ai: Option<String>,
+) -> CmdResult<ProbeMadeDto> {
+    use learnbro_core::model::{Difficulty, QuestionType};
+    use tauri::Emitter;
+    let source = source_of(&kind, &value, &items.unwrap_or_default())?;
+    let types = types
+        .iter()
+        .map(|t| QuestionType::parse(t).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let req = assistant::ExamRequest {
+        count,
+        types,
+        difficulty: Difficulty::parse(&difficulty).map_err(|e| e.to_string())?,
+        time_limit_minutes: minutes.filter(|m| *m > 0),
+        ai: provider_of(ai)?,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let made = assistant::make_exam(&dir, &subject_id, &source, &req, &mut |step| {
+            let _ = app.emit("gen-step", step);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(ProbeMadeDto {
+            exam_id: made.exam_id,
+            title: made.title,
+            questions: made.questions,
+            dropped: made.dropped,
+            fixed: made.fixed,
+            time_limit_minutes: made.time_limit_minutes,
+            model: made.model,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct QuestionCheckDto {
+    question_id: String,
+    prompt: String,
+    /// `match`, `differs` oder `unclear`
+    verdict: &'static str,
+    other_answer: String,
+    reference: String,
+    note: String,
+}
+
+#[derive(Serialize)]
+struct CrossCheckDto {
+    checks: Vec<QuestionCheckDto>,
+    model: String,
+    local: bool,
+}
+
+/// Eine zweite KI löst jede Aufgabe selbst und vergleicht mit der Musterlösung (#175).
+/// Sendet je Aufgabe das Ereignis `crosscheck-progress` mit `[fertig, gesamt]`.
+#[tauri::command]
+async fn exam_crosscheck(
+    app: tauri::AppHandle,
+    exam_id: String,
+    ai: Option<String>,
+) -> CmdResult<CrossCheckDto> {
+    use tauri::Emitter;
+    let ai = provider_of(ai)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
+        let r = assistant::crosscheck_exam(&dir, &exam_id, ai, &mut |done, total| {
+            let _ = app.emit("crosscheck-progress", (done, total));
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(CrossCheckDto {
+            model: r.model,
+            local: r.local,
+            checks: r
+                .checks
+                .into_iter()
+                .map(|c| QuestionCheckDto {
+                    question_id: c.question_id,
+                    prompt: c.prompt,
+                    verdict: c.verdict.as_str(),
+                    other_answer: c.other_answer,
+                    reference: c.reference,
+                    note: c.note,
+                })
+                .collect(),
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[derive(Serialize)]
 struct LightDto {
     topic: String,
@@ -2639,6 +2744,8 @@ pub fn run() {
             moodle_check,
             moodle_update,
             exam_list,
+            exam_make,
+            exam_crosscheck,
             exam_load,
             exam_solution,
             exam_grade,

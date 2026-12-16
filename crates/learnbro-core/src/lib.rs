@@ -9,6 +9,7 @@ pub mod ampel;
 pub mod assessment;
 pub mod assistant;
 pub mod cards;
+pub mod crosscheck;
 pub mod db;
 pub mod error;
 pub mod examgen;
