@@ -2,6 +2,7 @@
 // bekannten Ansichten, aber für dieses Fach (ohne eigene Fach-Auswahl).
 import { call, friendly, tzOffsetSecs } from "../api.js";
 import { h, plural, toast } from "../dom.js";
+import { quizKarte } from "../quiz.js";
 
 export const TABS = [
   ["fragen", "Chat", "fragen"],
@@ -85,5 +86,6 @@ function overview(pane, nav, s) {
     h("button", { class: "primary big", id: "nextstep", onclick: () => nav.goSubject(s.id, step[2]) }, step[0])),
   h("div", { class: "stats" },
     ...[["Materialien", s.items, "material"], ["Textstücke", s.chunks, "material"], ["Karten", s.cards, "karten"], ["Fällig", s.due, "karten"], ["Lernzettel", s.sheets, "lernzettel"]].map(([label, n, t]) =>
-      h("a", { class: "stat", href: `#fach/${encodeURIComponent(s.id)}/${t}` }, h("b", {}, String(n)), h("span", {}, label)))));
+      h("a", { class: "stat", href: `#fach/${encodeURIComponent(s.id)}/${t}` }, h("b", {}, String(n)), h("span", {}, label)))),
+  quizKarte({ nav, subjectId: s.id }));
 }

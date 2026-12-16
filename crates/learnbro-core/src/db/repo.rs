@@ -626,6 +626,18 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Setzt den Titel eines Übungsblatts (z. B. „Quiz: Subnetting“).
+    pub fn set_exam_title(&mut self, id: &str, title: &str) -> Result<()> {
+        let n = self.conn.execute(
+            "UPDATE exams SET title = ?2 WHERE id = ?1",
+            params![id, title],
+        )?;
+        if n == 0 {
+            return Err(Error::NotFound("Prüfung".into()));
+        }
+        Ok(())
+    }
+
     /// Lädt ein Übungsblatt (Aufgaben-IDs in Reihenfolge).
     pub fn get_exam(&self, id: &str) -> Result<Option<Exam>> {
         let head = self

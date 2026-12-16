@@ -361,6 +361,15 @@ mod tests {
     }
 
     #[test]
+    fn exam_title_can_be_set() {
+        let mut db = Db::open_in_memory().unwrap();
+        let id = exam(&mut db);
+        db.set_exam_title(&id, "Quiz: Netze").unwrap();
+        assert_eq!(db.get_exam(&id).unwrap().unwrap().title, "Quiz: Netze");
+        assert!(db.set_exam_title("fehlt", "x").is_err());
+    }
+
+    #[test]
     fn solver_never_sees_the_reference_solution() {
         let mut db = Db::open_in_memory().unwrap();
         let id = exam(&mut db);

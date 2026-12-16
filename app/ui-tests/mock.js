@@ -39,7 +39,7 @@
     photo_recognize: () => ({ text: "Ohmsches Gesetz: U = R * I", warning: "Nur sehr wenig Text erkannt. Prüfe den Text unten und ergänze, was fehlt." }),
     photo_save: (a) => { const x = window.__ASM.find((y) => y.id === a.id); (x.materials = x.materials ?? []).push(`${a.title} (Foto)`); return "i9"; },
     assessment_lights: (a) => (window.__ASM.find((y) => y.id === a.id)?.topics ?? []).map((t, i) => ({ topic: t, light: ["red", "yellow", "green", "gray"][i % 4], label: ["Unsicher", "Teils sicher", "Sicher", "Noch keine Daten"][i % 4], cards: 3, answers: 10, failures: [5, 2, 0, 0][i % 4], explanation: i % 4 === 0 ? "5 von 10 Antworten waren falsch (50 %). Das ist eine Schätzung." : "Erklärung zu " + t })),
-    exam_make: (a) => { window.__EXAM_MAKE = a; return { exam_id: "ex9", title: "Übungsblatt: " + (a.value || "Fach"), questions: a.count, dropped: [], fixed: 0, time_limit_minutes: a.minutes, model: "Ollama (gpt-oss:20b)" }; },
+    exam_make: (a) => { window.__EXAM_MAKE = a; if (a.title) { window.__QUIZ = true; return { exam_id: "e1", title: a.title, questions: 2, dropped: [], fixed: 0, time_limit_minutes: null, model: "Ollama (gpt-oss:20b)" }; } return { exam_id: "ex9", title: "Übungsblatt: " + (a.value || "Fach"), questions: a.count, dropped: [], fixed: 0, time_limit_minutes: a.minutes, model: "Ollama (gpt-oss:20b)" }; },
     exam_crosscheck: (a) => { window.__CROSS = a; return { model: "Claude (claude-test)", local: false, checks: [
       { question_id: "q1", prompt: "Wie viele Hosts hat ein /26-Netz?", verdict: "match", other_answer: "62", reference: "62", note: "Beide wählen dieselbe Antwort." },
       { question_id: "q2", prompt: "Wie groß ist ein VLAN-Tag?", verdict: "differs", other_answer: "4 Byte", reference: "2 Byte", note: "Die zweite KI nennt 4 Byte." },
@@ -113,10 +113,12 @@
     moodle_check: () => ({ new: ["Neue Folien.pdf"], changed: ["Skript.pdf"], no_course: false }),
     moodle_update: () => ({ ignored: [], entries: [{ title: "Neue Folien.pdf", outcome: "new", detail: "9 Textstücke" }] }),
     exam_list: () => [{ id: "e1", title: "Übungsblatt Netzwerke (Testdaten)", questions: 2, stale: false, created_at: 1760000000 }],
-    exam_load: () => ({ title: "Übungsblatt Netzwerke (Testdaten)", time_limit_minutes: 30, total_points: 8, tasks: [
+    exam_load: () => (window.__QUIZ ? { title: "Quiz: Subnetting", time_limit_minutes: null, total_points: 8, tasks: [
+      { id: "q1", kind: "mc", prompt: "Welcher Standard dient der Maschinenkommunikation?", points: 4, choices: ["HTTP", "OPC UA", "SMTP"] },
+      { id: "q3", kind: "mc", prompt: "Wie viele Hosts hat ein /26-Netz?", points: 4, choices: ["62", "64", "30"] }] } : {title: "Übungsblatt Netzwerke (Testdaten)", time_limit_minutes: 30, total_points: 8, tasks: [
       { id: "q1", kind: "mc", prompt: "Welcher Standard dient der Maschinenkommunikation?", points: 4, choices: ["HTTP", "OPC UA", "SMTP"] },
       { id: "q2", kind: "free", prompt: "Erkläre den Unterschied zwischen Lastenheft und Pflichtenheft.", points: 4, choices: [] }] }),
-    exam_solution: (a) => (a.questionId === "q1"
+    exam_solution: (a) => (a.questionId === "q3" ? { solution: "2⁶ − 2 = 62", note: null, sources: ["Subnetting.pdf, S. 3"], max_points: 4, auto_points: a.answer === "a" ? 4 : 0, correct_choice: 0 } : a.questionId === "q1"
       ? { solution: "OPC UA", note: null, sources: ["Skript.pdf, S. 3"], max_points: 4, auto_points: a.answer === "b" ? 4 : 0, correct_choice: 1 }
       : { solution: "Das Lastenheft nennt die Wünsche des Auftraggebers, das Pflichtenheft die Umsetzung.", note: null, sources: ["Skript.pdf, S. 7"], max_points: 4, auto_points: null, correct_choice: null }),
     exam_save_result: (a) => { window.__SAVED = a; return { attempt_id: "att1", got: 4, total: 8, percent: 50, grade: 4 }; }, exam_history: () => (window.__SAVED ? [{ id: "att1", exam_id: "e1", exam_title: "Übung", finished_at: 1760000000, duration_secs: 600, timed_out: false, got: 4, total: 8, grade: 4 }] : []), exam_to_cards: () => 1, exam_flag: () => null,

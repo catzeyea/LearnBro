@@ -889,6 +889,8 @@ pub struct ExamRequest {
     pub time_limit_minutes: Option<i64>,
     /// KI nur für diesen Lauf; sonst gilt die Einstellung für Aufgaben.
     pub ai: Option<ProviderChoice>,
+    /// Titel des Blatts; `None` = Titel vom Modell.
+    pub title: Option<String>,
 }
 
 /// Erzeugt ein Übungsblatt („Arbeit“) aus einem Fach, Material oder Thema, ohne dass es eine
@@ -964,7 +966,16 @@ pub fn make_exam(
     );
     let usage = run_usage(&cfg, &log);
     log.flush(&db)?;
-    let g = g?;
+    let mut g = g?;
+    if let Some(t) = req
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        db.set_exam_title(&g.exam.id, t)?;
+        g.exam.title = t.to_string();
+    }
     Ok(ProbeMade {
         exam_id: g.exam.id.clone(),
         title: g.exam.title.clone(),
