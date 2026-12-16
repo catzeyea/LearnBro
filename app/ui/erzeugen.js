@@ -1,5 +1,5 @@
 // Gemeinsames Panel: Karten oder Lernzettel aus dem Material erzeugen.
-import { call } from "./api.js";
+import { call, tzOffsetSecs } from "./api.js";
 import { h } from "./dom.js";
 import { listen, progress } from "./progress.js";
 import { kiWahl } from "./ki-wahl.js";
@@ -23,6 +23,16 @@ const CARD_TYPES = [
 const MAX_CARDS = 30;
 const MEMORY = "lb.karten.optionen";
 
+/** Mögliche Themen eines Fachs: Material-Titel, Themen eingetragener Arbeiten, schwache Themen. Ohne Doppelte. */
+export async function topicSuggestions(subjectId, items = null) {
+  const out = [];
+  const add = (t) => { const v = String(t ?? "").trim(); if (v && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v); };
+  try { (await call("assessment_list", { subjectId, tzOffsetSecs: tzOffsetSecs() })).forEach((a) => a.topics.forEach(add)); } catch { /* ohne Arbeiten */ }
+  try { (await call("weak_topics", { limit: 50 })).filter((w) => w.subject_id === subjectId).forEach((w) => add(w.title)); } catch { /* ohne Schwächen */ }
+  try { (items ?? await call("items_of", { subjectId })).forEach((i) => add(i.title)); } catch { /* ohne Material */ }
+  return out;
+}
+
 const field = (label, control, help) => h("label", { class: "field" }, h("span", { class: "lbl" }, label), control, help && h("span", { class: "hint" }, help));
 const options = (rows, value) => rows.map(([v, l]) => h("option", { value: v, selected: v === value }, l));
 const load = () => { try { return JSON.parse(localStorage.getItem(MEMORY)) ?? {}; } catch { return {}; } };
@@ -44,7 +54,8 @@ export function panel({ kind, subjects, subjectId, onDone, nav, presetTopic = nu
   if (presetTopic) mode.value = "topic";
   const item = h("select", { id: "gen-item" });
   const itemsBox = h("div", { class: "itemsbox", role: "group", "aria-label": "Materialien" });
-  const topic = h("input", { type: "text", id: "gen-topic", placeholder: "z. B. OPC UA", value: presetTopic ?? "" });
+  const topic = h("input", { type: "text", id: "gen-topic", placeholder: "z. B. OPC UA", value: presetTopic ?? "", list: "gen-topic-list", autocomplete: "off" });
+  const topicList = h("datalist", { id: "gen-topic-list" });
   const count = h("input", { type: "number", id: "gen-count", min: "1", max: String(MAX_CARDS), value: String(mem.count ?? 10), class: "num-in" });
   const difficulty = h("select", { id: "gen-diff" }, DIFFICULTIES.map(([v, l]) => h("option", { value: v, selected: v === (mem.difficulty ?? "standard") }, l)));
   const cardType = h("select", { id: "gen-type" }, CARD_TYPES.map(([v, l]) => h("option", { value: v, selected: v === (mem.cardType ?? "mixed") }, l)));
@@ -53,7 +64,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav, presetTopic = nu
   const wahl = kiWahl({ purpose: cards ? "task" : "sheet", nav });
   const override = { get value() { return wahl.value ?? ""; }, addEventListener: (_, f) => wahl.onChange(f) };
   const itemField = field("Material", item);
-  const topicField = field("Thema", topic, "Sucht die passendsten Textstücke zum Thema.");
+  const topicField = field("Thema", [topic, topicList], "Tippe selbst oder wähle einen Vorschlag aus deinem Fach. Gesucht werden die passendsten Textstücke.");
   const diffHelp = h("span", { class: "hint" });
   const typeHelp = h("span", { class: "hint" });
   const out = h("div", { "aria-live": "polite" });
@@ -85,6 +96,7 @@ export function panel({ kind, subjects, subjectId, onDone, nav, presetTopic = nu
   const loadItems = async () => {
     try {
       const items = await call("items_of", { subjectId: subj.value });
+      topicSuggestions(subj.value, items).then((ts) => topicList.replaceChildren(...ts.map((t) => h("option", { value: t }))));
       item.replaceChildren(...items.map((i) => h("option", { value: i.id }, i.title)));
       itemsBox.replaceChildren(...items.map((i) => h("label", { class: "check" },
         h("input", { type: "checkbox", value: i.id, onchange: () => est.refresh() }), ` ${i.title}`)));
