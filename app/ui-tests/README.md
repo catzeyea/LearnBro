@@ -27,3 +27,4 @@ end
 
 - `ersteinrichtung.mjs`: Startliste „Erste Schritte“ mit Hardwarefrage (lokal/Cloud), Ausblenden, Hilfeseite mit FAQ, Rundgang per Tastatur (Weiter/Zurück/Esc).
 - `arbeit-neu.mjs`: Neue Arbeit im Tab „Üben“ erzeugen, Gegenprüfung durch die andere KI (Übereinstimmung, Abweichung, unklar), ohne zweite KI.
+- `quiz.mjs`: Quiz im Studio eines Fachs: erzeugen (nur Multiple Choice), Auflösung mit Quelle, Auswertung, Ergebnis speichern, falsche Fragen zu Karten, Beenden.

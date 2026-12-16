@@ -180,3 +180,11 @@ details.sec .srcs { display: flex; flex-wrap: wrap; gap: var(--space-6); align-i
 .crosscheck .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-12); margin: var(--space-8) 0; font-size: var(--fs-sm); }
 @media (max-width: 700px) { .crosscheck .cmp { grid-template-columns: minmax(0, 1fr); } }
 ul.sheetlist .check-slot { margin-top: var(--space-8); }
+
+/* Quiz (Issue 176) */
+.quiz .choices { display: grid; gap: var(--space-8); margin: var(--space-12) 0; }
+.quiz-choice { text-align: left; }
+.quiz-choice.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--panel)); }
+.quiz-choice.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--panel)); }
+.quiz-choice.right::after { content: " ✓"; color: var(--good); } .quiz-choice.wrong::after { content: " ✖"; color: var(--bad); }
+.quiz-feedback p { margin: var(--space-6) 0; }

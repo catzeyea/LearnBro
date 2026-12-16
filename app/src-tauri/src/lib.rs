@@ -2166,6 +2166,7 @@ async fn exam_make(
     difficulty: String,
     minutes: Option<i64>,
     ai: Option<String>,
+    title: Option<String>,
 ) -> CmdResult<ProbeMadeDto> {
     use learnbro_core::model::{Difficulty, QuestionType};
     use tauri::Emitter;
@@ -2180,6 +2181,7 @@ async fn exam_make(
         difficulty: Difficulty::parse(&difficulty).map_err(|e| e.to_string())?,
         time_limit_minutes: minutes.filter(|m| *m > 0),
         ai: provider_of(ai)?,
+        title,
     };
     tauri::async_runtime::spawn_blocking(move || {
         let dir = paths::data_dir(None).map_err(|e| e.to_string())?;
