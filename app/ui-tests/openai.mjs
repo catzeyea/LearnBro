@@ -30,6 +30,11 @@ await page.waitForSelector("text=Wird verwendet: gpt-synth-2");
 let calls = await page.evaluate(() => window.__CALLS);
 assert.deepEqual(calls.find((c) => c[0] === "openai_connect" && c[1].key === "SYNTH-key")[1], { baseUrl: "https://api.openai.com/v1", key: "SYNTH-key", jsonObject: false });
 assert.deepEqual(calls.find((c) => c[0] === "openai_apply")[1], { model: "gpt-synth-2" });
+// Modellliste später neu laden, ohne Key neu einzugeben (nutzt den gespeicherten)
+await page.click("#oa-refresh");
+await page.waitForSelector("#oa-model");
+calls = await page.evaluate(() => window.__CALLS);
+assert.equal(calls.filter((c) => c[0] === "openai_connect").at(-1)[1].key, null);
 // Der Key steht nirgends im Text der Seite
 assert.ok(!(await page.textContent("body")).includes("SYNTH-key"));
 // Anbieter wechseln: lokaler Server braucht keinen Key
