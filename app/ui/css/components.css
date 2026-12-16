@@ -3,9 +3,9 @@
 .hero { display: flex; gap: var(--space-20); align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .hero h2 { margin: 0 0 var(--space-4); font-size: var(--fs-lg); }
 .hero p { margin: 0; color: var(--muted); }
-button, .btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: var(--radius-md); padding: var(--space-9) var(--space-16); cursor: pointer; text-decoration: none; display: inline-block; }
+button, .btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: var(--radius-md); padding: var(--space-6) var(--space-14); cursor: pointer; text-decoration: none; display: inline-block; }
 button:hover, .btn:hover { border-color: var(--accent); }
-button.primary, .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.primary, .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 500; }
 button.big { padding: var(--space-12) var(--space-22); font-size: var(--fs-md); }
 button:disabled { opacity: .5; cursor: default; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-12); margin: var(--space-16) 0; }
@@ -14,7 +14,7 @@ button:disabled { opacity: .5; cursor: default; }
 .stat span { color: var(--muted); font-size: var(--fs-sm); }
 .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-10); }
 .steps li { counter-increment: s; display: flex; gap: var(--space-12); align-items: center; padding: var(--space-12) var(--space-14); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
+.steps li::before { content: counter(s); width: 26px; height: 26px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
 .steps li.done::before { content: "✓"; background: var(--good); color: var(--bg); }
 .steps li div { flex: 1; }
 .steps small { display: block; color: var(--muted); }
@@ -60,7 +60,7 @@ section.card textarea { width: 100%; font: inherit; padding: var(--space-10) var
 .form.grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; } .field { display: grid; gap: var(--space-4); font-size: var(--fs-sm); } .field .lbl { font-weight: 600; color: var(--text); }
 .field select, .field input[type="text"] { min-width: 0; width: 100%; } .field .num-in { width: 100%; }
 button.danger { background: var(--bad); color: var(--on-bad); border-color: var(--bad); }
-.helpwrap { display: inline; } button.help { width: 1.5em; height: 1.5em; padding: 0; margin-left: var(--space-6); border-radius: 50%; font-size: var(--fs-xs); line-height: 1; vertical-align: middle; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
+.helpwrap { display: inline; } button.help { width: 1.5em; height: 1.5em; padding: 0; margin-left: var(--space-6); border-radius: var(--radius-sm); font-size: var(--fs-xs); line-height: 1; vertical-align: middle; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; }
 .helptext { display: block; margin: var(--space-6) 0; padding: var(--space-8) var(--space-12); border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: var(--radius-xs); font-size: .88rem; font-weight: 400; color: var(--text); }
 .tabs { display: flex; gap: var(--space-6); flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: var(--space-14) 0 var(--space-18); }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; padding: var(--space-10) var(--space-14); font: inherit; cursor: pointer; color: var(--muted); }

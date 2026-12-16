@@ -3,13 +3,13 @@
 nav { background: var(--panel); border-right: 1px solid var(--line); padding: var(--space-16) var(--space-12); display: flex; flex-direction: column; }
 .brand { font-weight: 700; font-size: var(--fs-lg); padding: var(--space-4) var(--space-12) var(--space-16); }
 nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-nav a { display: flex; gap: var(--space-10); align-items: center; padding: var(--space-10) var(--space-12); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
+nav a { display: flex; gap: var(--space-10); align-items: center; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
 nav a:hover { background: var(--accent-soft); }
-nav a[aria-current="page"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+nav a[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 nav .ico { width: 1.4em; text-align: center; }
 .nav-foot { margin-top: auto; padding: var(--space-12); color: var(--muted); font-size: var(--fs-xs); display: grid; gap: 6px; }
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-text); border-radius: var(--radius-pill); font-size: var(--fs-xs); padding: 0 var(--space-8); }
-nav a[aria-current="page"] .badge { background: var(--accent-text); color: var(--accent); }
+
 main { min-width: 0; padding: var(--space-28) var(--space-36); max-width: 980px; width: 100%; outline: none; }
 #navtoggle { display: none; }
 @media (max-width: 760px) {
