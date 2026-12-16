@@ -4,11 +4,11 @@ import { call, friendly, tzOffsetSecs } from "../api.js";
 import { h, plural, toast } from "../dom.js";
 
 export const TABS = [
-  ["uebersicht", "Übersicht", null],
-  ["material", "Material", "material"],
+  ["fragen", "Chat", "fragen"],
+  ["uebersicht", "Studio", null],
+  ["material", "Quellen", "material"],
   ["lernzettel", "Lernzettel", "lernzettel"],
   ["karten", "Karten", "lernen"],
-  ["fragen", "Fragen", "fragen"],
   ["ueben", "Üben", "pruefung"],
 ];
 const TAB_OF_VIEW = Object.fromEntries(TABS.filter((t) => t[2]).map((t) => [t[2], t[0]]));
@@ -25,7 +25,7 @@ export async function render(root, nav) {
     root.replaceChildren(h("h1", {}, "Fach nicht gefunden"), h("p", {}, "Dieses Fach gibt es nicht mehr."), h("button", { class: "primary", onclick: () => nav.go("faecher") }, "Zu deinen Fächern"));
     return;
   }
-  const tab = TABS.some((t) => t[0] === nav.tab) ? nav.tab : "uebersicht";
+  const tab = TABS.some((t) => t[0] === nav.tab) ? nav.tab : "fragen";
   const cloud = ai?.subjects?.find((x) => x.id === subjectId);
   const pct = s.cards > 0 ? Math.round(((s.cards - s.due) / s.cards) * 100) : 0;
 

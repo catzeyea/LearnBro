@@ -163,3 +163,12 @@ details.sec .srcs { display: flex; flex-wrap: wrap; gap: var(--space-6); align-i
   details.sec .body, details.sec .srcs { padding-left: var(--space-14); }
   .toc ol { columns: 1; }
 }
+
+/* Fach-Chat mit Studio-Leiste */
+.chatgrid { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: var(--space-20); align-items: start; }
+.studio h2 { margin: 0 0 var(--space-8); font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.studio ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.studio li { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-12); border-top: 1px solid var(--line); }
+.studio li:first-child { border-top: 0; }
+.studio li > div { flex: 1; min-width: 0; } .studio small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+@media (max-width: 900px) { .chatgrid { grid-template-columns: minmax(0, 1fr); } }

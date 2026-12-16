@@ -28,9 +28,10 @@ export async function render(root, nav) {
   const refreshAi = async () => { const r = await ai.refresh(select.value); aiName = r?.purpose?.ready ? r.purpose.model : ""; };
   select.addEventListener("change", () => { history = []; log.replaceChildren(); refreshAi(); });
   refreshAi();
-  root.append(h("div", { class: "row" }, h("label", {}, "Fach: "), select), ai.el, log,
+  const main = h("div", { class: "chatmain" }, h("div", { class: "row" }, h("label", {}, "Fach: "), select), ai.el, log,
     h("div", { class: "composer" }, input, send),
     h("p", { class: "hint" }, "Enter sendet, Umschalt+Enter macht eine neue Zeile. Die KI kann sich irren: prüfe wichtige Antworten an der Quelle."));
+  root.append(nav.subject ? h("div", { class: "chatgrid" }, main, studio(nav)) : main);
 
   const ask = async () => {
     const q = input.value.trim();
@@ -57,13 +58,25 @@ export async function render(root, nav) {
   input.focus();
 }
 
+/** Studio-Leiste im Fach-Chat: alles, was sich aus dem Fach erzeugen lässt, ein Klick entfernt. */
+function studio(nav) {
+  const go = (tab) => () => nav.goSubject(nav.subject, tab);
+  const row = (id, title, note, tab) => h("li", {}, h("div", {}, h("b", {}, title), h("small", {}, note)), h("button", { id, onclick: go(tab) }, "Öffnen"));
+  return h("aside", { class: "studio", "aria-label": "Studio" }, h("h2", {}, "Studio"),
+    h("ul", {},
+      row("studio-arbeit", "Arbeit", "Probearbeit mit Zeit und Quellen", "ueben"),
+      row("studio-lernzettel", "Lernzettel", "Zusammenfassung zum Lesen", "lernzettel"),
+      row("studio-karten", "Karten", "Karten lernen oder neue erzeugen", "karten"),
+      row("studio-quellen", "Quellen", "Material und Moodle", "material")));
+}
+
 function answer(a, ctx) {
   const second = h("div", { class: "second", "aria-live": "polite" });
   return h("div", { class: "msg bot" }, h("p", { class: "atext" }, a.text),
     a.uncited && h("p", { class: "hint warn" }, "Diese Antwort nennt keine Quelle. Bitte mit Vorsicht lesen."),
     a.sources.length > 0 && h("ul", { class: "sources" }, a.sources.map((s) =>
       h("li", {}, h("b", {}, `[${s.n}] `), s.title, s.pages && `, ${s.pages}`))),
-    ctx && h("div", { class: "row" }, h("button", { class: "second-btn", onclick: (e) => secondOpinion(e.currentTarget, second, a, ctx) }, "Zweite Meinung der anderen KI")),
+    ctx && h("div", { class: "row" }, h("button", { class: "second-btn", onclick: (e) => secondOpinion(e.currentTarget, second, a, ctx) }, "Gegenprüfen mit der anderen KI")),
     second);
 }
 

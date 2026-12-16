@@ -29,7 +29,7 @@ export async function render(root, nav) {
 function row(s, nav, root) {
   const li = h("li", { class: "card fachrow", "data-id": s.id });
   const view = () => {
-    li.replaceChildren(h("a", { class: "fachlink", href: `#fach/${encodeURIComponent(s.id)}/uebersicht` }, h("b", {}, s.name)),
+    li.replaceChildren(h("a", { class: "fachlink", href: `#fach/${encodeURIComponent(s.id)}/fragen` }, h("b", {}, s.name)),
       h("span", { class: "hint" }, `${plural(s.items, "Material", "Materialien")} · ${plural(s.cards, "Karte", "Karten")}${s.due ? ` · ${s.due} fällig` : ""}`),
       h("span", { class: "row" },
         h("button", { class: "link", "aria-label": `${s.name} umbenennen`, onclick: edit }, "Umbenennen"),
