@@ -19,6 +19,7 @@ await page.evaluate(() => {
   document.querySelector("#s1").addEventListener("change", (e) => window.__changes.push(e.target.value));
 });
 await page.waitForSelector(".dd-btn >> nth=2");
+await page.waitForTimeout(300); // Ansicht hat fertig gerendert
 // Auslöser hat Name, Rolle und zeigt die Auswahl
 const btn = page.locator("#lab .dd >> nth=0").locator(".dd-btn");
 assert.equal(await btn.getAttribute("role"), "combobox");
@@ -43,6 +44,8 @@ assert.equal(await page.inputValue("#s1"), "c");
 await page.evaluate(() => { document.querySelector("#s1").value = "a"; });
 assert.match(await btn.textContent(), /Claude/);
 // Das Popover liegt im Fenster und klappt nach oben, wenn unten kein Platz ist
+await btn.scrollIntoViewIfNeeded(); // sonst scrollt der Klick die Seite und schließt das Popover wieder
+await page.waitForTimeout(200);
 await btn.click();
 const r = await page.locator("#lab .dd-pop >> nth=0").boundingBox();
 assert.ok(r.y >= 0 && r.y + r.height <= 400, `Popover im Fenster: ${JSON.stringify(r)}`);
