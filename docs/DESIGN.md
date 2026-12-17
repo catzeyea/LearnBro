@@ -278,3 +278,10 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Nach dem Prüfen zeigt die Leiste Feedback mit der richtigen Lösung: grün (eingetippt und richtig), rot (eingetippt, weicht ab) oder blau (zum Selbstbewerten), darin die vier Bewertungsknöpfe. Tasten wie bisher (Leertaste, 1–4, Z, E, ?, Esc).
 - Abschlussbildschirm mit Zusammenfassung (gelernt, gewusst, nochmal). Auf schmalen Fenstern ist die Navigationsleiste während der Lektion ausgeblendet (`body.lesson-mode`).
 - Test: `app/ui-tests/lektion.mjs`.
+
+### Gamification (Issue 188)
+- `app/ui/gamify.js`: XP, Statusleiste und Animationen. XP gibt es für abgeschlossene Lektionen: 10 Grundpunkte, +2 je gewusster Karte, +1 je „Nochmal“-Karte. Der Stand liegt auf dem Gerät (localStorage `lb.xp`: gesamt und heute), nicht im Lernpaket.
+- Startseite: oben Serie (Tage in Folge, aus dem Kern, folgt der Einstellung „Lernserie anzeigen“), XP gesamt (+ heute) und Tagesziel.
+- Abschluss: Konfetti (reine CSS-Animation), XP zählt hoch, Pop/Wackeln beim Feedback. Bei „reduzierte Bewegung“ gibt es kein Konfetti, keine Animation und keinen Zähler.
+- Später denkbar: Maskottchen, Abzeichen, Herzen, Ranglisten (bewusst noch nicht gebaut).
+- Test: `app/ui-tests/gamification.mjs`.
