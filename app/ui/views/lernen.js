@@ -3,7 +3,8 @@ import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
-import { skeleton } from "../components/ui.js";
+import { meter, skeleton } from "../components/ui.js";
+import { icon } from "../icons.js";
 import { LESSON_SIZE, recordLesson } from "../path-state.js";
 
 const BUTTONS = [
@@ -20,10 +21,10 @@ function stopKeys() {
 }
 
 /** Beim Verlassen der Ansicht (Menüwechsel) Tastenkürzel abräumen. */
-export const leave = stopKeys;
+export function leave() { stopKeys(); document.body.classList.remove("lesson-mode"); }
 
 export async function render(root, nav) {
-  stopKeys();
+  leave();
   root.replaceChildren(h("h1", {}, "Lernen"));
   let home;
   try {
@@ -164,34 +165,43 @@ async function session(root, nav, home, subjectId) {
 
   const draw = () => {
     stopKeys();
-    root.replaceChildren(h("h1", {}, "Lernen"), h("p", { class: "lead" }, subject?.name ?? ""));
+    document.body.classList.add("lesson-mode");
+    root.replaceChildren(h("h1", { class: "sr-only" }, "Lernen"));
     if (i >= cards.length) return finish();
     const c = cards[i];
     const answerBox = typeMode && !shown ? h("textarea", { id: "typed", rows: "2", "aria-label": "Deine Antwort", placeholder: "Deine Antwort (optional) …" }) : null;
+    // Feedback nach dem Prüfen: grün (eingetippt und richtig), rot (eingetippt, weicht ab) oder neutral (selbst bewerten).
+    const match = typed && norm(typed) === norm(c.back);
+    const tone = !shown ? "" : !typed ? "info" : match ? "ok" : "bad";
+    const title = tone === "ok" ? "Richtig!" : tone === "bad" ? "Nicht ganz. Vergleiche mit der Lösung" : "Lösung";
     root.append(
-      h("div", { class: "row" }, h("button", { class: "link", id: "end", onclick: end, title: "Sitzung verlassen (Esc)" }, "← Beenden"),
-        h("span", { class: "hint" }, "Tastenkürzel: "), h("button", { class: "link", onclick: helpDialog, "aria-keyshortcuts": "?" }, "? Hilfe")),
-      h("div", { id: "endbar", class: "row", role: "alert" }),
-      h("div", { class: "progress-row" },
-        h("progress", { max: total(), value: done, "aria-label": "Fortschritt" }),
-        h("span", { class: "hint" }, `Karte ${Math.min(done + 1, total())} von ${total()}`)),
-      h("section", { class: "card flash" },
-        h("div", { class: "side" }, "Frage"), h("p", { class: "text" }, c.front), answerBox,
-        shown && [h("hr"), typed && h("div", {}, h("div", { class: "side" }, "Deine Antwort"), h("p", { class: "text", id: "typed-out" }, typed),
-            h("p", { class: norm(typed) === norm(c.back) ? "ok" : "hint", id: "typed-cmp" }, norm(typed) === norm(c.back) ? "✓ stimmt wörtlich überein" : "Weicht vom Kartentext ab, vergleiche selbst.")),
-          h("div", { class: "side" }, "Antwort"), h("p", { class: "text" }, c.back),
-          c.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", c.sources.join(" · "),
-            h("button", { class: "link", id: "open-src", onclick: () => nav.go("material", subjectId) }, " Quelle öffnen"))]),
-      shown
-        ? h("div", { class: "rate" }, BUTTONS.map((b) =>
-            h("button", { class: b.n === 3 ? "primary" : "", onclick: () => rate(b.n), "aria-keyshortcuts": String(b.n), title: b.help },
-              h("b", {}, b.label), h("small", {}, `${b.hint} · Taste ${b.n}`))))
-        : h("div", { class: "rate" }, h("button", { class: "primary big", id: "reveal", onclick: reveal }, "Antwort zeigen ", h("small", {}, "(Leertaste)"))),
-      h("div", { class: "row" },
-        lastRated && h("button", { id: "undo", onclick: undo, "aria-keyshortcuts": "z" }, "↶ Rückgängig (Z)"),
-        h("button", { id: "edit", onclick: edit, "aria-keyshortcuts": "e" }, "Karte bearbeiten (E)"),
-        h("label", { class: "check inline" }, h("input", { type: "checkbox", id: "typemode", checked: typeMode, onchange: (e) => { typeMode = e.target.checked; sessionStorage.setItem("learnbro.lernen.type", typeMode ? "1" : "0"); draw(); } }), " Antwort selbst eintippen")),
-      h("p", { class: "hint" }, h("button", { class: "link", onclick: report, title: "Die Karte wird nicht mehr abgefragt, bis du sie unter „Alle Karten ansehen“ wieder aufnimmst." }, "Diese Karte ist fehlerhaft")));
+      h("div", { class: "lesson" },
+        h("div", { class: "lesson-top" },
+          h("button", { class: "icon", id: "end", onclick: end, title: "Lektion verlassen (Esc)", "aria-label": "Lektion beenden" }, icon("x")),
+          meter(done, total(), "Fortschritt in der Lektion"),
+          h("span", { class: "hint lesson-count" }, `Karte ${Math.min(done + 1, total())} von ${total()}`),
+          h("button", { class: "link", onclick: helpDialog, "aria-keyshortcuts": "?", title: "Tastenkürzel" }, "?")),
+        h("div", { id: "endbar", class: "row", role: "alert" }),
+        h("section", { class: "card flash lesson-card" },
+          h("div", { class: "side" }, "Frage"), h("p", { class: "text" }, c.front), answerBox,
+          shown && typed && h("div", {}, h("div", { class: "side" }, "Deine Antwort"), h("p", { class: "text", id: "typed-out" }, typed),
+            h("p", { class: match ? "ok" : "hint", id: "typed-cmp" }, match ? "✓ stimmt wörtlich überein" : "Weicht vom Kartentext ab, vergleiche selbst."))),
+        h("div", { class: "row lesson-tools" },
+          lastRated && h("button", { id: "undo", onclick: undo, "aria-keyshortcuts": "z" }, "↶ Rückgängig (Z)"),
+          h("button", { id: "edit", onclick: edit, "aria-keyshortcuts": "e" }, "Karte bearbeiten (E)"),
+          h("label", { class: "check inline" }, h("input", { type: "checkbox", id: "typemode", checked: typeMode, onchange: (e) => { typeMode = e.target.checked; sessionStorage.setItem("learnbro.lernen.type", typeMode ? "1" : "0"); draw(); } }), " Antwort selbst eintippen"),
+          h("button", { class: "link", onclick: report, title: "Die Karte wird nicht mehr abgefragt, bis du sie unter „Alle Karten ansehen“ wieder aufnimmst." }, "Diese Karte ist fehlerhaft")),
+        // Feste Leiste unten: erst „Prüfen“, danach Feedback mit der richtigen Lösung und der Bewertung.
+        shown
+          ? h("div", { class: `lesson-bar feedback ${tone}`, id: "feedback", role: "status" },
+              h("div", { class: "feedback-head" }, icon(tone === "ok" ? "check" : tone === "bad" ? "x" : "info"), h("b", {}, title)),
+              h("p", { class: "text solution" }, c.back),
+              c.sources.length > 0 && h("p", { class: "hint" }, "Quelle: ", c.sources.join(" · "),
+                h("button", { class: "link", id: "open-src", onclick: () => nav.go("material", subjectId) }, " Quelle öffnen")),
+              h("div", { class: "rate" }, BUTTONS.map((b) =>
+                h("button", { class: b.n === 3 ? "primary" : "", onclick: () => rate(b.n), "aria-keyshortcuts": String(b.n), title: b.help },
+                  h("b", {}, b.label), h("small", {}, `${b.hint} · Taste ${b.n}`)))))
+          : h("div", { class: "lesson-bar" }, h("button", { class: "primary big", id: "reveal", onclick: reveal }, "Prüfen ", h("small", {}, "(Leertaste)")))));
     keyHandler = (e) => {
       if (e.target.closest?.("input,textarea,dialog")) return;
       if (e.key === "?") { e.preventDefault(); helpDialog(); }
@@ -273,14 +283,19 @@ async function session(root, nav, home, subjectId) {
     let weak = [];
     try { weak = (await call("weak_topics", {})).filter((w) => w.subject_id === subjectId).slice(0, 3); } catch { /* ohne Liste */ }
     const rest = (subject?.due ?? 0) - done;
-    root.append(h("div", { class: "card empty" },
+    const good = Math.max(done - again, 0);
+    const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, n), h("span", {}, label));
+    document.body.classList.remove("lesson-mode");
+    root.append(h("div", { class: "card empty lesson-done" },
       h("h2", {}, done === 0 ? "Keine Karte fällig" : "Geschafft! 🎉"),
-      h("p", {}, done === 0 ? "Hier ist gerade nichts zu tun." : `${plural(done, "Karte", "Karten")} gelernt, davon ${again}× „Nochmal“. Die kommen bald wieder.`),
+      h("p", {}, done === 0 ? "Hier ist gerade nichts zu tun." : "Lektion abgeschlossen. Die „Nochmal“-Karten kommen bald wieder."),
+      done > 0 && h("div", { class: "stats", id: "summary" }, stat(done, "Karten gelernt"), stat(good, "gewusst"), stat(again, "nochmal")),
+      done > 0 && meter(good, done, `${good} von ${done} Karten gewusst`, "gold"),
       done > 0 && rest > 0 && h("p", { class: "hint" }, `Noch ${plural(rest, "Karte", "Karten")} fällig.`),
       weak.length > 0 && h("div", { id: "weak" }, h("p", {}, "Hier wackelt es noch:"), h("ul", { class: "plain" }, weak.map((w) => h("li", {}, `${w.title} (${w.percent} % richtig)`)))),
       h("div", { class: "row" },
         h("button", { class: "primary", id: "again", onclick: () => nav.go("lernen", subjectId) }, "Noch eine Runde"),
-        h("button", { onclick: () => nav.go("heute") }, "Zur Startseite"))));
+        h("button", { onclick: () => nav.go("heute") }, "Zurück zum Lernpfad"))));
   };
   draw();
 }
