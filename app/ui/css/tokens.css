@@ -1,18 +1,27 @@
 /* Design-Tokens: Farben (hell/dunkel), Abstände, Radien, Schatten, Schrift, Zeiten. Keine festen Werte in Regeln. */
 :root {
-  --bg: #f2f2f5; --panel: #fff; --text: #1c1c1e; --muted: #6a6a70; --line: #d8d8dd;
-  --accent: #0a63e0; --accent-text: #fff; --accent-soft: #e4ecfa;
-  --good: #1f7a4d; --warn: #9a5b00; --bad: #b3261e; --radius: 12px;
+  --bg: #f7f7f7; --panel: #fff; --text: #3c3c3c; --muted: #6b6b6b; --line: #e5e5e5;
+  --accent: #187a00; --accent-text: #fff; --accent-soft: #e3f6d6; --accent-edge: #115a00;
+  --good: #187a00; --warn: #a65f00; --bad: #d33131; --radius: 16px;
+  /* Duolingo-nahe, aber eigene Töne: Kantenfarben für 3D-Knöpfe, Zweitfarben für Abschnitte */
+  --edge: #cfcfcf; --bad-edge: #a82323;
+  --blue: #1472c4; --blue-soft: #ddf0ff; --blue-edge: #0e5694;
+  --orange: #c26a00; --orange-soft: #ffe9cc; --orange-edge: #8f4e00;
+  --purple: #7a45c9; --purple-soft: #eee2ff; --purple-edge: #5a2fa0;
+  --gold: #e6a100; --gold-edge: #b27a00; --xp: #e6a100; --flame: #e8590c;
+  --ok-bg: #d7ffb8; --bad-bg: #ffdfe0; --locked: #e5e5e5; --locked-edge: #cfcfcf;
   color-scheme: light dark;
   /* Abstände (px-Wert im Namen, damit die Skala lesbar bleibt) */
   --space-2: 2px; --space-4: 4px; --space-6: 6px; --space-8: 8px; --space-9: 9px; --space-10: 10px; --space-12: 12px; --space-14: 14px; --space-16: 16px; --space-18: 18px; --space-20: 20px; --space-22: 22px; --space-24: 24px; --space-28: 28px; --space-32: 32px; --space-36: 36px; --space-40: 40px;
   /* Radien */
-  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-pill: 999px;
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 12px; --radius-lg: 20px; --radius-pill: 999px;
   /* Schatten */
   --shadow-sm: 0 1px 2px rgb(0 0 0 / .06), 0 2px 8px rgb(0 0 0 / .04); --shadow-pop: 0 10px 30px rgb(0 0 0 / .2); --shadow-tour: 0 8px 30px rgb(0 0 0 / .25);
   /* Schrift */
   --fs-xs: .75rem; --fs-sm: .9rem; --fs-md: 1rem; --fs-lg: 1.25rem; --fs-xl: 1.6rem; --fs-2xl: 2.2rem;
-  --font: system-ui, "Segoe UI", sans-serif;
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
+  /* Kanten (3D-Effekt) und Rahmen */
+  --edge-h: 4px; --border-w: 2px; --tap: 48px;
   /* Zeiten */
   --dur-fast: .15s; --dur-base: .25s;
   /* Zustandsfarben, weich (Hinweisboxen) */
@@ -21,14 +30,26 @@
 /* Dunkel: nach Systemeinstellung (außer „Hell“ ist erzwungen) oder per Schalter (`data-theme`). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1c1c1e; --panel: #262629; --text: #f2f2f4; --muted: #a1a1a8; --line: #3b3b40;
-    --accent: #4c94ff; --accent-text: #06101f; --accent-soft: #1f2e45;
-    --good: #5fcf94; --warn: #e0a64a; --bad: #f08a82; --on-bad: #1a0a09;
+    --bg: #131f24; --panel: #1b2a31; --text: #eef3f5; --muted: #a3b3ba; --line: #2f424b;
+    --accent: #58cc02; --accent-text: #0b2400; --accent-soft: #1f3a17; --accent-edge: #3a8f00;
+    --good: #7ddc2a; --warn: #ffb347; --bad: #ff7a7a; --on-bad: #2b0707; --bad-edge: #b94040;
+    --edge: #0d171b;
+    --blue: #49b0ff; --blue-soft: #16344a; --blue-edge: #1f7fc4;
+    --orange: #ffa94d; --orange-soft: #3d2b14; --orange-edge: #c27a22;
+    --purple: #b794ff; --purple-soft: #2a2145; --purple-edge: #7b57c9;
+    --gold: #ffc800; --gold-edge: #c79a00; --xp: #ffc800; --flame: #ff8a3d;
+    --ok-bg: #1f3a17; --bad-bg: #432024; --locked: #2f424b; --locked-edge: #223239;
   }
 }
 :root[data-theme="dark"] {
-    --bg: #1c1c1e; --panel: #262629; --text: #f2f2f4; --muted: #a1a1a8; --line: #3b3b40;
-    --accent: #4c94ff; --accent-text: #06101f; --accent-soft: #1f2e45;
-    --good: #5fcf94; --warn: #e0a64a; --bad: #f08a82; --on-bad: #1a0a09;
+    --bg: #131f24; --panel: #1b2a31; --text: #eef3f5; --muted: #a3b3ba; --line: #2f424b;
+    --accent: #58cc02; --accent-text: #0b2400; --accent-soft: #1f3a17; --accent-edge: #3a8f00;
+    --good: #7ddc2a; --warn: #ffb347; --bad: #ff7a7a; --on-bad: #2b0707; --bad-edge: #b94040;
+    --edge: #0d171b;
+    --blue: #49b0ff; --blue-soft: #16344a; --blue-edge: #1f7fc4;
+    --orange: #ffa94d; --orange-soft: #3d2b14; --orange-edge: #c27a22;
+    --purple: #b794ff; --purple-soft: #2a2145; --purple-edge: #7b57c9;
+    --gold: #ffc800; --gold-edge: #c79a00; --xp: #ffc800; --flame: #ff8a3d;
+    --ok-bg: #1f3a17; --bad-bg: #432024; --locked: #2f424b; --locked-edge: #223239;
 }
 :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
