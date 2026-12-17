@@ -233,3 +233,22 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
   .lesson-card .text { font-size: var(--fs-lg); }
 }
 .lesson-done { color: var(--text); } .lesson-done h2 { font-size: var(--fs-xl); } .lesson-done .row { margin-top: var(--space-16); justify-content: center; }
+
+/* Gamification (Issue 188): Kennzahlen, XP, Animationen. Alle Bewegung entfällt bei „reduzierte Bewegung“. */
+.status-bar { display: flex; flex-wrap: wrap; gap: var(--space-12); margin: var(--space-8) 0 var(--space-16); }
+.status-chip { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-14); border: var(--border-w) solid var(--line); border-radius: var(--radius-pill); background: var(--panel); font-size: var(--fs-md); }
+.status-chip span { color: var(--muted); font-size: var(--fs-sm); }
+.status-chip.flame svg { color: var(--flame); fill: var(--flame); } .status-chip.xp svg { color: var(--xp); fill: var(--xp); } .status-chip.goal-chip svg { color: var(--muted); } .status-chip.done { border-color: var(--accent); } .status-chip.done svg { color: var(--good); }
+.xp-gain { font-size: var(--fs-xl); font-weight: 800; color: var(--xp); display: flex; align-items: center; justify-content: center; gap: var(--space-6); margin: var(--space-8) 0; } .xp-gain svg { fill: var(--xp); width: 1.2em; height: 1.2em; }
+.lesson-done { position: relative; overflow: hidden; animation: pop var(--dur-base) ease-out; }
+.feedback.ok .feedback-head svg { animation: pop var(--dur-base) ease-out; } .feedback.ok { animation: rise var(--dur-base) ease-out; } .feedback.bad { animation: shake .3s ease-in-out; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } to { transform: scale(1); opacity: 1; } }
+@keyframes rise { from { transform: translateY(24px); opacity: .4; } }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -12px; width: 10px; height: 14px; border-radius: 2px; animation: fall 1.8s ease-in forwards; }
+.confetti i.c0 { left: 8%; background: var(--accent); } .confetti i.c1 { left: 22%; background: var(--blue); animation-delay: .1s; } .confetti i.c2 { left: 36%; background: var(--gold); animation-delay: .2s; } .confetti i.c3 { left: 50%; background: var(--flame); animation-delay: .05s; }
+.confetti i.c4 { left: 64%; background: var(--purple); animation-delay: .15s; } .confetti i.c5 { left: 78%; background: var(--accent); animation-delay: .25s; } .confetti i.c6 { left: 92%; background: var(--gold); animation-delay: .12s; }
+.confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
+@keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }

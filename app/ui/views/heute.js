@@ -4,6 +4,7 @@ import { h, plural, toast } from "../dom.js";
 import { startTour } from "../tour.js";
 import { statsCard } from "../stats.js";
 import { pathView } from "../path.js";
+import { statusBar } from "../gamify.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -24,7 +25,7 @@ export async function render(root, nav) {
   const weak = await call("weak_topics", { limit: 5 }).catch(() => []);
   const next = await call("assessment_next", { tzOffsetSecs: tzOffsetSecs() }).catch(() => null);
   const upcoming = await call("assessment_upcoming", { tzOffsetSecs: tzOffsetSecs(), limit: 3 }).catch(() => []);
-  root.append(hero(home, nav, ai, next), aiState(ai, nav), nextAssessment(next, upcoming, nav), goalBar(home), stats(home));
+  root.append(statusBar(home), hero(home, nav, ai, next), aiState(ai, nav), nextAssessment(next, upcoming, nav), goalBar(home), stats(home));
   const noMaterial = home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0);
   const todo = !(ai?.ready && home.subjects.some((s) => s.chunks > 0) && home.subjects.some((s) => s.cards > 0) && home.today > 0);
   if (noMaterial) {
@@ -128,7 +129,6 @@ function stats(home) {
   const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, n), h("span", {}, label));
   return h("div", { class: "stats" },
     stat(home.today, "heute gelernt"),
-    ...(home.show_streak === false ? [] : [stat(home.streak_days, home.streak_days === 1 ? "Tag in Folge" : "Tage in Folge")]),
     stat(total("due"), "Karten fällig"),
     stat(total("items"), "Materialien"));
 }

@@ -5,6 +5,7 @@ import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
 import { meter, skeleton } from "../components/ui.js";
 import { icon } from "../icons.js";
+import { addXp, confetti, countUp, lessonXp } from "../gamify.js";
 import { LESSON_SIZE, recordLesson } from "../path-state.js";
 
 const BUTTONS = [
@@ -282,13 +283,18 @@ async function session(root, nav, home, subjectId) {
     sessionStorage.removeItem(SAVE_KEY);
     let weak = [];
     try { weak = (await call("weak_topics", {})).filter((w) => w.subject_id === subjectId).slice(0, 3); } catch { /* ohne Liste */ }
+    const gained = lessonXp(done, again);
+    const totalXp = gained > 0 ? addXp(gained).total : null;
     const rest = (subject?.due ?? 0) - done;
     const good = Math.max(done - again, 0);
     const stat = (n, label) => h("div", { class: "stat" }, h("b", {}, n), h("span", {}, label));
     document.body.classList.remove("lesson-mode");
+    const xpNum = h("b", { id: "xp-gained" }, String(gained));
     root.append(h("div", { class: "card empty lesson-done" },
+      done > 0 && confetti(),
       h("h2", {}, done === 0 ? "Keine Karte fällig" : "Geschafft! 🎉"),
       h("p", {}, done === 0 ? "Hier ist gerade nichts zu tun." : "Lektion abgeschlossen. Die „Nochmal“-Karten kommen bald wieder."),
+      gained > 0 && h("p", { class: "xp-gain", id: "xp-line" }, icon("star"), "+", xpNum, " XP ", h("span", { class: "hint" }, `(gesamt ${totalXp})`)),
       done > 0 && h("div", { class: "stats", id: "summary" }, stat(done, "Karten gelernt"), stat(good, "gewusst"), stat(again, "nochmal")),
       done > 0 && meter(good, done, `${good} von ${done} Karten gewusst`, "gold"),
       done > 0 && rest > 0 && h("p", { class: "hint" }, `Noch ${plural(rest, "Karte", "Karten")} fällig.`),
@@ -296,6 +302,7 @@ async function session(root, nav, home, subjectId) {
       h("div", { class: "row" },
         h("button", { class: "primary", id: "again", onclick: () => nav.go("lernen", subjectId) }, "Noch eine Runde"),
         h("button", { onclick: () => nav.go("heute") }, "Zurück zum Lernpfad"))));
+    if (gained > 0) countUp(xpNum, gained);
   };
   draw();
 }
