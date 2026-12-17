@@ -272,3 +272,9 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Erledigte Lektionen des Tages zählt das Gerät (localStorage `lb.path.done`, nur Zähler).
 - Navigation: breit als Seitenleiste, schmal (bis 760 px) als Leiste unten; KI-Anzeige und Darstellungsschalter hinter „Menü“ oben.
 - Test: `app/ui-tests/lernpfad.mjs`.
+
+### Lektionsansicht (Issue 187)
+- Lernsitzung in `app/ui/views/lernen.js`: eine Karte pro Bildschirm, oben X (Beenden mit Rückfrage, wenn schon Karten bewertet sind) und Fortschrittsbalken, unten die feste Leiste mit „Prüfen“.
+- Nach dem Prüfen zeigt die Leiste Feedback mit der richtigen Lösung: grün (eingetippt und richtig), rot (eingetippt, weicht ab) oder blau (zum Selbstbewerten), darin die vier Bewertungsknöpfe. Tasten wie bisher (Leertaste, 1–4, Z, E, ?, Esc).
+- Abschlussbildschirm mit Zusammenfassung (gelernt, gewusst, nochmal). Auf schmalen Fenstern ist die Navigationsleiste während der Lektion ausgeblendet (`body.lesson-mode`).
+- Test: `app/ui-tests/lektion.mjs`.
