@@ -259,3 +259,9 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Hilfe (ganz unten im Menü) enthält „KI einrichten, Schritt für Schritt“ (`app/ui/ki-hilfe.js`): vier Wege (lokal/Ollama, Claude-Abo, Claude-API-Key, OpenAI-kompatibel), „Entscheide für mich“ (nutzt `ollama_info`: ab 8 GB VRAM lokal, sonst Claude-Abo) und „KI jetzt testen“. Die Einrichtung selbst übernehmen dieselben Panels wie in den Einstellungen (`ki-panels.js`), keine neue Logik im Backend.
 - Optik: rundere Karten mit leichtem Schatten, sanfter Verlauf auf Hero-Karten, Trennlinie über Einstellungen/Hilfe im Menü, freundlicherer Einleitungstext auf „Heute“.
 - Test: `app/ui-tests/ki-hilfe.mjs`.
+
+### Design-System im Duolingo-Stil (Issue 185)
+- Stil als Vorbild, eigene Farben, Namen und Formen (keine Figuren, kein Logo). Alle Farben, Radien, Kanten (`--edge-h`, `--border-w`) und Mindestgröße (`--tap`, 48 px) stehen in `app/ui/css/tokens.css`, hell und dunkel.
+- Knöpfe haben eine dicke Unterkante und sinken beim Drücken ab; deaktiviert ist grau, Fokus ein blauer Ring.
+- Neue Bausteine in `components/ui.js`: `tile` (Auswahlkachel, auch richtig/falsch), `meter` (Fortschrittsbalken als Pille), `sectionHead` (farbige Abschnittsüberschrift). Beispiele: `#styleguide`.
+- Dunkelmodus: automatisch nach System oder per Schalter im Menü (automatisch, hell, dunkel).

@@ -1,7 +1,7 @@
 // Interne Seite für die Entwicklung: zeigt alle Bausteine (Grundlage für Screenshot-Tests). Aufruf: #styleguide
 import { h, toast } from "../dom.js";
 import { ICON_NAMES, icon } from "../icons.js";
-import { bar, button, card, chip, dialog, emptyState, notice, skeleton } from "../components/ui.js";
+import { bar, button, card, chip, dialog, emptyState, meter, notice, sectionHead, skeleton, tile } from "../components/ui.js";
 
 export async function render(root) {
   root.replaceChildren(h("div", { class: "sg" },
@@ -9,6 +9,10 @@ export async function render(root) {
     h("section", { id: "sg-buttons" }, h("h2", {}, "Buttons"), h("div", { class: "row" },
       button("Normal"), button("Primär", { variant: "primary" }), button("Gefährlich", { variant: "danger" }), button("Link", { variant: "link" }),
       button("Deaktiviert", { disabled: true }), button("", { iconName: "plus", label: "Hinzufügen" }))),
+    h("section", { id: "sg-tiles" }, h("h2", {}, "Auswahlkacheln und Fortschritt"), h("div", { class: "tiles" },
+      tile("Normal", { key: "1" }), tile("Gewählt", { key: "2", selected: true }), tile("Richtig", { key: "3", state: "right" }), tile("Falsch", { key: "4", state: "wrong" }), tile("Deaktiviert", { key: "5", disabled: true })),
+      h("div", { class: "sg-meters" }, meter(3, 10, "Beispiel grün"), meter(6, 10, "Beispiel blau", "blue"), meter(9, 10, "Beispiel gold", "gold"))),
+    h("section", { id: "sg-heads" }, h("h2", {}, "Abschnittsüberschriften"), sectionHead("Mathe", "Abschnitt 1", ""), sectionHead("Deutsch", "Abschnitt 2", "blue"), sectionHead("Englisch", "Abschnitt 3", "orange"), sectionHead("Physik", "Abschnitt 4", "purple")),
     h("section", { id: "sg-icons" }, h("h2", {}, "Icons"), h("div", { class: "row ico" }, ICON_NAMES.map((n) => h("span", { class: "ico", title: n }, icon(n))))),
     h("section", { id: "sg-cards" }, h("h2", {}, "Karte, Chip, Fortschritt"), card("Titel der Karte", h("p", {}, "Text in einer Karte."),
       h("div", { class: "row" }, chip("neutral"), chip("lokal", "local"), chip("Cloud", "cloud"), chip("aus", "off")), bar(60, 100, "Beispiel 60 Prozent"))),

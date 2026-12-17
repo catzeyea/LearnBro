@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"]) {
   const page = await t.page({ theme, height: 900 });
   await page.goto(`${t.base}/#styleguide`);
   await page.waitForSelector("#sg-buttons");
-  for (const id of ["sg-buttons", "sg-icons", "sg-cards", "sg-notices", "sg-states", "sg-dialog", "sg-forms"]) assert.equal(await page.locator(`#${id}`).count(), 1, id);
+  for (const id of ["sg-buttons", "sg-tiles", "sg-heads", "sg-icons", "sg-cards", "sg-notices", "sg-states", "sg-dialog", "sg-forms"]) assert.equal(await page.locator(`#${id}`).count(), 1, id);
   assert.ok((await page.locator("#sg-icons svg").count()) >= 12, "Icons als SVG");
   assert.equal(await page.locator("#navlist .ico svg").count() >= 6, true, "Menü nutzt SVG-Icons");
   assert.equal(await page.locator('[role=alert]').count() >= 2, true);

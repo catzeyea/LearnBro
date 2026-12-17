@@ -37,3 +37,21 @@ export function dialog(title, body, actions) {
 
 /** Fortschrittsbalken mit Beschriftung. */
 export const bar = (value, max, label) => h("progress", { value, max, "aria-label": label });
+
+/** Auswahlkachel (Antwort, Option). `state`: "" | "right" | "wrong". Gewählt wird per `aria-pressed`. */
+export function tile(text, { selected = false, state = "", key, onclick, disabled = false, ...rest } = {}) {
+  return h("button", { type: "button", class: `tile ${state}`.trim(), "aria-pressed": String(selected), onclick, disabled, ...rest },
+    key && h("span", { class: "tile-key", "aria-hidden": "true" }, key), h("span", {}, text));
+}
+
+/** Fortschrittsbalken als Pille. `tone`: "" | "blue" | "gold". Der Anteil wird per CSSOM gesetzt (die App-CSP verbietet `style`-Attribute). */
+export function meter(value, max, label, tone = "") {
+  const fill = h("div", { class: "meter-fill" });
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  const el = h("div", { class: `meter ${tone}`.trim(), role: "progressbar", "aria-label": label, "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(value) }, h("div", { class: "meter-track" }, fill));
+  fill.style.setProperty("width", `${pct}%`);
+  return el;
+}
+
+/** Farbige Abschnittsüberschrift. `tone`: "" (grün) | "blue" | "orange" | "purple". */
+export const sectionHead = (title, text, tone = "", ...extra) => h("header", { class: `section-head ${tone}`.trim() }, h("div", {}, h("h2", {}, title), text && h("p", {}, text)), ...extra);
