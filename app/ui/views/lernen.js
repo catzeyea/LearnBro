@@ -124,7 +124,7 @@ function goalPicker() {
   return box;
 }
 
-const SHORTCUTS = [["Leertaste / Enter", "Antwort zeigen"], ["1 2 3 4", "Nochmal, Schwer, Gut, Einfach"], ["Z", "Letzte Bewertung rückgängig machen"], ["E", "Karte bearbeiten"], ["?", "Diese Hilfe"]];
+const SHORTCUTS = [["Leertaste / Enter", "Prüfen (Antwort zeigen)"], ["1 2 3 4", "Nochmal, Schwer, Gut, Einfach"], ["Z", "Letzte Bewertung rückgängig machen"], ["E", "Karte bearbeiten"], ["?", "Diese Hilfe"]];
 
 function helpDialog() {
   const d = h("dialog", { id: "keyhelp", "aria-label": "Tastaturkürzel" }, h("h2", {}, "Tastaturkürzel"),

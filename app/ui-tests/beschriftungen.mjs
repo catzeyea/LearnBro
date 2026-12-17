@@ -21,8 +21,8 @@ for (const id of ["heute", "lernen", "material", "lernzettel", "pruefung", "frag
 // Bewertungsknöpfe erklären, wann die Karte wiederkommt
 await page.goto(`${t.base}/#lernen`);
 await page.click(".picker .pick >> nth=0");
-await page.waitForSelector("button:has-text('Antwort zeigen')");
-await page.click("button:has-text('Antwort zeigen')");
+await page.waitForSelector("#reveal");
+await page.click("#reveal");
 const tips = await page.locator(".rate button").evaluateAll((bs) => bs.map((b) => b.title));
 assert.equal(tips.length, 4);
 for (const x of tips) assert.ok(x.length > 10);
