@@ -188,3 +188,21 @@ ul.sheetlist .check-slot { margin-top: var(--space-8); }
 .quiz-choice.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--panel)); }
 .quiz-choice.right::after { content: " ✓"; color: var(--good); } .quiz-choice.wrong::after { content: " ✖"; color: var(--bad); }
 .quiz-feedback p { margin: var(--space-6) 0; }
+
+/* Lernpfad (Issue 186): runde Knoten in leichter Kurve, Zustände erledigt / aktuell / später (frei wählbar) */
+.path { margin: var(--space-24) 0; display: grid; gap: var(--space-24); }
+.path-nodes { list-style: none; margin: 0; padding: var(--space-16) 0; display: grid; gap: var(--space-14); }
+.path-nodes li { display: grid; justify-self: center; min-width: 96px; justify-items: center; gap: var(--space-4); position: relative; }
+.path-nodes li.pos-0 { transform: translateX(-72px); } .path-nodes li.pos-1 { transform: translateX(-36px); } .path-nodes li.pos-3 { transform: translateX(36px); } .path-nodes li.pos-4 { transform: translateX(72px); }
+button.node { --btn-edge: var(--edge); width: 76px; height: 70px; min-height: 0; padding: 0; border-radius: 50%; border: 0; box-shadow: 0 var(--space-8) 0 var(--btn-edge); margin-bottom: var(--space-8); color: var(--panel); }
+button.node svg { width: 2em; height: 2em; stroke-width: 2.4; }
+button.node.done { --btn-edge: var(--gold-edge); background: var(--gold); }
+button.node.current { --btn-edge: var(--accent-edge); background: var(--accent); color: var(--accent-text); outline: var(--space-8) solid var(--accent-soft); outline-offset: var(--space-2); }
+button.node.later { --btn-edge: var(--locked-edge); background: var(--locked); color: var(--muted); }
+button.node.later:hover { background: var(--accent-soft); color: var(--accent); }
+button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-shadow: 0 var(--space-2) 0 var(--btn-edge); }
+.node-label { font-weight: 700; font-size: var(--fs-sm); text-align: center; } .node-label small { display: block; font-weight: 400; color: var(--muted); }
+.node-start { position: absolute; top: calc(-1 * var(--space-14)); background: var(--panel); color: var(--accent); border: var(--border-w) solid var(--line); border-radius: var(--radius-md); padding: 0 var(--space-10); font-weight: 800; font-size: var(--fs-xs); text-transform: uppercase; animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+.path-note { text-align: center; }
+@media (max-width: 400px) { .path-nodes li.pos-0 { transform: translateX(-48px); } .path-nodes li.pos-1 { transform: translateX(-24px); } .path-nodes li.pos-3 { transform: translateX(24px); } .path-nodes li.pos-4 { transform: translateX(48px); } }
