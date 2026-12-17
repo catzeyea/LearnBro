@@ -149,3 +149,4 @@ h1 { font-weight: 800; }
 .tag, .chip { font-weight: 700; }
 @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } }
 .sg-meters { display: grid; gap: var(--space-12); margin-top: var(--space-16); } .sg section > .section-head + .section-head { margin-top: var(--space-12); }
+@media (max-width: 760px) { #toast { bottom: calc(var(--tap) + var(--space-36)); } }

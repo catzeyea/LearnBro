@@ -4,6 +4,7 @@ import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
 import { skeleton } from "../components/ui.js";
+import { LESSON_SIZE, recordLesson } from "../path-state.js";
 
 const BUTTONS = [
   { n: 1, label: "Nochmal", hint: "nicht gewusst", help: "Die Karte kommt bald wieder." },
@@ -267,6 +268,7 @@ async function session(root, nav, home, subjectId) {
   };
   const finish = async () => {
     saveTime();
+    if (done > 0) for (let n = Math.max(1, Math.floor(done / LESSON_SIZE)); n > 0; n--) recordLesson(subjectId);
     sessionStorage.removeItem(SAVE_KEY);
     let weak = [];
     try { weak = (await call("weak_topics", {})).filter((w) => w.subject_id === subjectId).slice(0, 3); } catch { /* ohne Liste */ }

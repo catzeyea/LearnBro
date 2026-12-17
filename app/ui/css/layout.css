@@ -4,8 +4,9 @@ nav { background: var(--panel); border-right: 1px solid var(--line); padding: va
 .brand { font-weight: 700; font-size: var(--fs-lg); padding: var(--space-4) var(--space-12) var(--space-16); }
 nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
 nav a { display: flex; gap: var(--space-10); align-items: center; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
-nav a:hover { background: var(--accent-soft); }
-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+nav a { border: var(--border-w) solid transparent; font-weight: 700; }
+nav a:hover { background: var(--line); }
+nav a[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 nav .ico { width: 1.4em; text-align: center; }
 .nav-foot { margin-top: auto; padding: var(--space-12); color: var(--muted); font-size: var(--fs-xs); display: grid; gap: 6px; }
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-text); border-radius: var(--radius-pill); font-size: var(--fs-xs); padding: 0 var(--space-8); }
@@ -14,12 +15,19 @@ main { min-width: 0; padding: var(--space-28) var(--space-36); max-width: 980px;
 #navtoggle { display: none; }
 @media (max-width: 760px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
+  /* Schmal: oben nur Kopfzeile (Name, „Mehr“ für KI/Darstellung), die Hauptnavigation sitzt als Leiste unten. */
   nav { border-right: 0; border-bottom: 1px solid var(--line); padding: var(--space-8) var(--space-12); flex-direction: column; position: sticky; top: 0; z-index: 20; max-height: 100vh; overflow-y: auto; }
   nav .navhead { display: flex; align-items: center; justify-content: space-between; } .brand { padding: 4px 0; }
-  #navtoggle { display: inline-block; }
-  nav:not(.open) #navlist, nav:not(.open) .nav-foot { display: none; }
-  main { padding: var(--space-20) var(--space-16); }
-  .tour { left: 16px; }
+  #navtoggle { display: inline-flex; min-height: 40px; }
+  nav:not(.open) .nav-foot { display: none; }
+  #navlist { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: space-around; gap: 0; padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom)); background: var(--panel); border-top: var(--border-w) solid var(--line); }
+  #navlist > li { flex: 1; min-width: 0; } #navlist .sublist, #navlist li:has(> .sublist) { display: none; }
+  #navlist a { flex-direction: column; gap: 0; padding: var(--space-4) var(--space-2); font-size: var(--fs-xs); text-align: center; min-height: var(--tap); justify-content: center; }
+  nav #navlist li.bottom-start { margin: 0; padding: 0; border: 0; }
+  #navlist .badge { position: absolute; top: 0; right: 14%; margin: 0; }
+  #navlist a { position: relative; }
+  main { padding: var(--space-20) var(--space-16) calc(var(--tap) + var(--space-36)); }
+  .tour { left: 16px; bottom: calc(var(--tap) + var(--space-24)); }
 }
 .navhead { display: block; }
 table { display: block; overflow-x: auto; max-width: 100%; }

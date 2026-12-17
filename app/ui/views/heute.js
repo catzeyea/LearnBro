@@ -3,6 +3,7 @@ import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { startTour } from "../tour.js";
 import { statsCard } from "../stats.js";
+import { pathView } from "../path.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -29,6 +30,7 @@ export async function render(root, nav) {
   if (noMaterial) {
     root.append(h("h2", {}, "Los geht’s"), steps(home, nav, ai));
   } else {
+    root.append(h("h2", {}, "Dein Lernpfad"), pathView(home, nav));
     if (todo && !startHidden()) root.append(startCard(home, nav, ai, () => render(root, nav)));
     else if (ai && !ai.ready) root.append(aiHint(nav));
     if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak, nav));

@@ -39,12 +39,15 @@ for (const theme of ["light", "dark"]) {
 const narrow = await t.page({ width: 360 });
 await narrow.goto(`${t.base}/#heute`);
 await narrow.waitForSelector("#navtoggle");
-assert.equal(await narrow.isVisible("#navlist"), false);
-await narrow.click("#navtoggle");
+// Schmal: Hauptnavigation als Leiste unten, „Menü“ öffnet KI-Anzeige und Darstellungsschalter
 assert.equal(await narrow.isVisible("#navlist"), true);
+assert.equal(await narrow.evaluate(() => { const r = document.getElementById("navlist").getBoundingClientRect(); return Math.round(r.bottom) === innerHeight; }), true, "Leiste sitzt unten");
+assert.equal(await narrow.isVisible("#themebtn"), false);
+await narrow.click("#navtoggle");
+assert.equal(await narrow.isVisible("#themebtn"), true);
 await narrow.click("#nav-arbeiten");
 await narrow.waitForSelector("h1:has-text('Arbeiten')");
-assert.equal(await narrow.isVisible("#navlist"), false);
+assert.equal(await narrow.isVisible("#themebtn"), false);
 // 4. Hell/Dunkel-Schalter überstimmt die Systemeinstellung und bleibt gemerkt
 const page = await t.page({ theme: "light" });
 await page.goto(`${t.base}/#heute`);
