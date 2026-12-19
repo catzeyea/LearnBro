@@ -10,7 +10,7 @@ await page.waitForSelector("text=Hier hakt es noch");
 await page.waitForSelector("section[aria-label='Erste Schritte'] >> text=KI einrichten");
 await page.screenshot({ path: `${out}/heute-schwach.png`, fullPage: true });
 assert.match(await page.textContent("#ai-state"), /KI nicht bereit: kein Modell gewählt/);
-assert.match(await page.textContent("#hero-go"), /Weiter lernen|KI einrichten/);
+assert.match(await page.textContent("#hero-go"), /Weiterlernen|KI einrichten/);
 await page.click("text=Lernzettel dazu");
 await page.waitForSelector("text=Erledigt");
 const calls = await page.evaluate(() => window.__CALLS);

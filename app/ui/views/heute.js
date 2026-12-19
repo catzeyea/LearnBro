@@ -5,6 +5,7 @@ import { startTour } from "../tour.js";
 import { statsCard } from "../stats.js";
 import { pathView } from "../path.js";
 import { statusBar } from "../gamify.js";
+import { lastLesson, recents } from "../recent.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -31,7 +32,7 @@ export async function render(root, nav) {
   if (noMaterial) {
     root.append(h("h2", {}, "Los geht’s"), steps(home, nav, ai));
   } else {
-    root.append(h("h2", {}, "Dein Lernpfad"), pathView(home, nav));
+    root.append(recentList(home, nav), h("h2", {}, "Dein Lernpfad"), pathView(home, nav));
     if (todo && !startHidden()) root.append(startCard(home, nav, ai, () => render(root, nav)));
     else if (ai && !ai.ready) root.append(aiHint(nav));
     if (weak.length > 0) root.append(h("h2", {}, "Hier hakt es noch"), weakList(weak, nav));
@@ -61,7 +62,10 @@ function hero(home, nav, ai, next) {
   } else if (home.next_action === "study") {
     title = `${plural(home.next_count, "Karte ist", "Karten sind")} heute fällig`;
     text = subj ? `Am meisten in „${subj}“. Kurz und regelmäßig lernen merkt man sich am besten.` : "";
-    label = "Weiter lernen"; target = "lernen"; arg = home.next_subject_id ?? null;
+    // Ein Tap führt zur zuletzt bearbeiteten Lerneinheit, solange dort noch Karten fällig sind (#195).
+    const last = lastLesson(home.subjects);
+    if (last) { title = `Weiter in „${last.name}“`; text = `${plural(last.due, "Karte ist", "Karten sind")} fällig. Du warst zuletzt hier, es geht gleich weiter.`; }
+    label = "Weiterlernen"; target = "lernen"; arg = last ? last.id : home.next_subject_id ?? null;
   } else if (ai && !ai.ready) {
     title = "Richte zuerst eine KI ein";
     text = "Ohne KI kannst du lernen, aber keine neuen Karten, Lernzettel oder Antworten erzeugen.";
@@ -185,4 +189,13 @@ function subjectTable(home, nav) {
   return h("table", {},
     h("thead", {}, h("tr", {}, h("th", {}, "Fach"), h("th", { class: "num" }, "Materialien"), h("th", { class: "num" }, "Karten"), h("th", { class: "num" }, "Fällig"), h("th", {}))),
     h("tbody", {}, home.subjects.map(row)));
+}
+
+// Zuletzt genutzt: bis zu drei Einträge, nur Fächer, die es noch gibt (#195).
+function recentList(home, nav) {
+  const items = recents().filter((r) => home.subjects.some((s) => s.id === r.subjectId)).slice(0, 3);
+  if (items.length === 0) return null;
+  return h("section", { class: "recent", id: "recent", "aria-label": "Zuletzt genutzt" }, h("h2", {}, "Zuletzt genutzt"),
+    h("ul", { class: "recent-list" }, items.map((r) => h("li", {}, h("button", { type: "button", class: "card pick", onclick: () => (r.kind === "lesson" ? nav.go("lernen", r.subjectId) : nav.goSubject(r.subjectId, "uebersicht")) },
+      h("b", {}, r.name), h("span", { class: "hint" }, r.kind === "lesson" ? "Karten lernen" : "Fachseite öffnen"))))));
 }

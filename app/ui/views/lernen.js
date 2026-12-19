@@ -4,6 +4,7 @@ import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
 import { meter, skeleton } from "../components/ui.js";
+import { touchRecent } from "../recent.js";
 import { icon } from "../icons.js";
 import { addXp, confetti, countUp, lessonXp } from "../gamify.js";
 import { LESSON_SIZE, recordLesson } from "../path-state.js";
@@ -140,6 +141,7 @@ const norm = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").tri
 
 async function session(root, nav, home, subjectId) {
   const subject = home.subjects.find((s) => s.id === subjectId);
+  touchRecent("lesson", subjectId, subject?.name);
   let cards;
   try {
     cards = await call("study_queue", { subjectId, limit: goalLimit() });
