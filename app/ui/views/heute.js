@@ -5,6 +5,7 @@ import { startTour } from "../tour.js";
 import { statsCard } from "../stats.js";
 import { pathView } from "../path.js";
 import { statusBar } from "../gamify.js";
+import { onboardingSeen, startOnboarding } from "../onboarding.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -29,6 +30,8 @@ export async function render(root, nav) {
   const noMaterial = home.subjects.length === 0 || home.subjects.every((s) => s.chunks === 0);
   const todo = !(ai?.ready && home.subjects.some((s) => s.chunks > 0) && home.subjects.some((s) => s.cards > 0) && home.today > 0);
   if (noMaterial) {
+    // Erster Start: kurze Einführung, überspringbar. Danach geht es mit Material weiter (#197).
+    if (!onboardingSeen()) startOnboarding((finished) => { if (finished) nav.go("material"); });
     root.append(h("h2", {}, "Los geht’s"), steps(home, nav, ai));
   } else {
     root.append(h("h2", {}, "Dein Lernpfad"), pathView(home, nav));

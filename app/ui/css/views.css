@@ -252,3 +252,9 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
 @keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }
+/* Onboarding (Issue 197) */
+.onboarding-body { display: grid; gap: var(--space-12); min-width: min(380px, 80vw); }
+.onb-step { display: flex; gap: var(--space-16); align-items: flex-start; }
+.onb-step h3, .onb-step p { margin: 0 0 var(--space-4); }
+.onb-ico { flex: none; width: 56px; height: 56px; border-radius: var(--radius-pill); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.onb-ico svg { width: 28px; height: 28px; }

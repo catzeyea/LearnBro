@@ -260,6 +260,11 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Optik: rundere Karten mit leichtem Schatten, sanfter Verlauf auf Hero-Karten, Trennlinie über Einstellungen/Hilfe im Menü, freundlicherer Einleitungstext auf „Heute“.
 - Test: `app/ui-tests/ki-hilfe.mjs`.
 
+### Onboarding und Leerzustände (Issue #197)
+- Beim ersten Start ohne Material öffnet „Heute“ eine kurze Einführung (`app/ui/onboarding.js`): drei Schritte (Material, Karten/Lernzettel, täglich lernen) mit Fortschrittsbalken, „Zurück“, „Weiter“ und jederzeit „Überspringen“ (auch Esc). Am Ende führt „Los geht’s“ zum Material. Gemerkt wird nur, dass sie gesehen wurde (`lb.onboarding.gesehen`); wer schon Material hat, bekommt sie nicht aufgedrängt. Unter Hilfe → „Einführung ansehen“ lässt sie sich wiederholen.
+- Jede leere Ansicht nutzt `emptyState` mit Erklärung und passender Aktion (siehe #194). Der Test prüft Lernen, Fragen, Lernzettel, Üben, Arbeiten und Fächer.
+- Der Test `app/ui-tests/onboarding.mjs` prüft außerdem, dass jeder Knopf und Link ohne sichtbaren Text eine Beschriftung (`aria-label` oder `title`) hat. Das Test-Harness setzt das Onboarding standardmäßig auf „gesehen“ (Option `onboarding: true`).
+
 ### Design-System im Duolingo-Stil (Issue 185)
 - Stil als Vorbild, eigene Farben, Namen und Formen (keine Figuren, kein Logo). Alle Farben, Radien, Kanten (`--edge-h`, `--border-w`) und Mindestgröße (`--tap`, 48 px) stehen in `app/ui/css/tokens.css`, hell und dunkel.
 - Knöpfe haben eine dicke Unterkante und sinken beim Drücken ab; deaktiviert ist grau, Fokus ein blauer Ring.

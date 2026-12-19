@@ -24,12 +24,13 @@ export async function start() {
   const errors = [];
   return {
     base, errors,
-    async page({ scenario = "lernen", theme = "light", width = 1000, height = 700, handlers = "" } = {}) {
+    async page({ scenario = "lernen", theme = "light", width = 1000, height = 700, handlers = "", onboarding = false } = {}) {
       const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme });
       const page = await ctx.newPage();
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
       await page.addInitScript(`window.__SCENARIO=${JSON.stringify(scenario)};${handlers}`);
+      if (!onboarding) await page.addInitScript(`try { localStorage.setItem("lb.onboarding.gesehen", "1"); } catch {}`);
       await page.addInitScript(mockSrc);
       return page;
     },
