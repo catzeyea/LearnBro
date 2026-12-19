@@ -7,7 +7,7 @@ Konsole Fehler meldet oder ein Ablauf nicht klappt.
 ```fish
 mkdir -p /tmp/shots
 set -x NODE_PATH (npm root -g)   # Playwright muss global installiert sein
-for f in shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige schaetzung karten-optionen ergebnis claude-code openai einstellungen beschriftungen
+for f in navigation shot sauber lernen material lernzettel ki erzeugen moodle bibliothek heute pruefung kieinrichten tagesziel karten fortschritt ki-anzeige schaetzung karten-optionen ergebnis claude-code openai einstellungen beschriftungen
     node app/ui-tests/$f.mjs /tmp/shots
 end
 ```

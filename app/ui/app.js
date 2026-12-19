@@ -15,13 +15,21 @@ const PAGES = [
   { id: "arbeiten", icon: "target", label: "Arbeiten", desc: "Klassenarbeiten, Tests und Prüfungen mit Datum und Themen vorbereiten" },
   { id: "pruefung", icon: "target", label: "Üben", desc: "Eine Prüfung oder ein Übungsblatt wie im Ernstfall durchspielen" },
   { id: "fragen", icon: "chat", label: "Fragen stellen", desc: "Fragen an dein Material stellen, die Antwort nennt die Quelle" },
+  { id: "fortschritt", icon: "chart", label: "Fortschritt", desc: "Deine Woche, Lernserie, Punkte und Schwachstellen" },
   { id: "hilfe", icon: "help", label: "Hilfe", desc: "Antworten auf häufige Fragen und ein kurzer Rundgang durch die App" },
   { id: "einstellungen", icon: "settings", label: "Einstellungen", desc: "KI wählen, Datenschutz festlegen, Konten verwalten" },
 ];
 
-// Menü: Heute, Arbeiten, Lernen (alle fälligen Karten), Fächer mit Fachliste, ganz unten Einstellungen und Hilfe.
-// Material, Lernzettel, Üben und Chat gibt es je Fach als Tab (Fachseite) und über die Schnellsuche (Strg+K).
-const BOTTOM = ["einstellungen", "hilfe"];
+// Vier Hauptbereiche (#193). Jede Seite gehört genau einem Bereich; die Fachfunktionen (Material, Lernzettel,
+// Üben, Chat) gehören zu „Inhalte“ und stehen als Tabs auf der Fachseite (Fächer → Fach → Tab, 3 Klicks) sowie in der Schnellsuche.
+export const AREAS = [
+  { id: "lernen", label: "Lernen", pages: ["heute", "lernen"] },
+  { id: "inhalte", label: "Inhalte", pages: ["faecher", "arbeiten"] },
+  { id: "fortschritt", label: "Fortschritt", pages: ["fortschritt"] },
+  { id: "profil", label: "Profil", pages: ["einstellungen", "hilfe"] },
+];
+// Seiten, die nur über Fachseite oder Schnellsuche erreichbar sind (keine eigene Menüzeile), mit ihrem Bereich.
+const SUBPAGES = { material: "inhalte", lernzettel: "inhalte", pruefung: "inhalte", fragen: "inhalte" };
 
 const view = document.getElementById("view");
 let arg = null;
@@ -78,10 +86,9 @@ const item = (p) => h("li", {}, h("a", { id: `nav-${p.id}`, href: `#${p.id}`, ti
 function buildMenu() {
   const by = (id) => PAGES.find((p) => p.id === id);
   const subjectLinks = subjectsCache.map((s) => h("li", {}, h("a", { id: `nav-fach-${s.id}`, href: `#fach/${encodeURIComponent(s.id)}/fragen`, class: "subj" }, s.name)));
-  document.getElementById("navlist").replaceChildren(
-    item(by("heute")), item(by("arbeiten")), item(by("lernen")),
-    item(by("faecher")), ...subjectLinks.length ? [h("li", {}, h("ul", { class: "sublist", "aria-label": "Deine Fächer" }, subjectLinks))] : [],
-    ...BOTTOM.map((id, n) => { const li = item(by(id)); if (n === 0) li.classList.add("bottom-start"); return li; }));
+  document.getElementById("navlist").replaceChildren(...AREAS.flatMap((area) => [
+    h("li", { class: "nav-group", id: `area-${area.id}`, role: "presentation" }, area.label),
+    ...area.pages.flatMap((id) => [item(by(id)), ...(id === "faecher" && subjectLinks.length ? [h("li", {}, h("ul", { class: "sublist", "aria-label": "Deine Fächer" }, subjectLinks))] : [])])]));
 }
 
 async function loadSubjects() {

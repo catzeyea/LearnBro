@@ -20,6 +20,7 @@ const PATHS = {
   play: "M8 5l11 7-11 7z",
   flame: "M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z",
   edit: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
+  chart: "M4 20V10M10 20V4M16 20v-8M22 20H2",
 };
 
 /** SVG-Icon als Element. `name` aus PATHS, `label` setzt einen Namen für Screenreader (sonst dekorativ). */
