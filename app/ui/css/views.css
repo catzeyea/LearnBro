@@ -252,3 +252,10 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
 @keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }
+/* Tagesziel erreicht (Issue 198): Karte unten in der Mitte, blendet sich nach wenigen Sekunden aus, bei reduzierter Bewegung bleibt sie stehen, bis man „Weiter“ wählt */
+.celebrate { position: fixed; left: 50%; bottom: calc(var(--tap) + var(--space-36)); transform: translateX(-50%); z-index: 40; width: min(92vw, 420px); background: var(--panel); border: var(--border-w) solid var(--gold); box-shadow: var(--shadow-pop); border-radius: var(--radius); padding: var(--space-20); text-align: center; display: grid; gap: var(--space-8); justify-items: center; overflow: hidden; animation: pop var(--dur-base) ease-out, celebrate-out .5s ease-in 5s forwards; }
+.celebrate > svg { width: 2em; height: 2em; color: var(--gold); }
+.celebrate h2 { margin: 0; } .celebrate p { margin: 0; }
+@keyframes celebrate-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .celebrate { animation: none; } }
+.subj-prog { flex-wrap: nowrap; min-width: 140px; } .subj-prog .meter { flex: 1; }

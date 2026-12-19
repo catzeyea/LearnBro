@@ -5,6 +5,7 @@ import { startTour } from "../tour.js";
 import { statsCard } from "../stats.js";
 import { pathView } from "../path.js";
 import { statusBar } from "../gamify.js";
+import { meter } from "../components/ui.js";
 
 const HIDE_KEY = "lb.start.aus";
 const startHidden = () => localStorage.getItem(HIDE_KEY) === "1";
@@ -181,8 +182,16 @@ function subjectTable(home, nav) {
     h("td", { class: "num" }, s.items),
     h("td", { class: "num" }, s.cards),
     h("td", { class: "num" }, s.due),
+    h("td", { class: "prog" }, subjectMeter(s)),
     h("td", {}, s.due > 0 && h("button", { onclick: () => nav.go("lernen", s.id) }, "Lernen")));
   return h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Fach"), h("th", { class: "num" }, "Materialien"), h("th", { class: "num" }, "Karten"), h("th", { class: "num" }, "Fällig"), h("th", {}))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Fach"), h("th", { class: "num" }, "Materialien"), h("th", { class: "num" }, "Karten"), h("th", { class: "num" }, "Fällig"), h("th", {}, "Fortschritt"), h("th", {}))),
     h("tbody", {}, home.subjects.map(row)));
+}
+
+// Fortschritt je Fach: Anteil der Karten, die gerade nicht fällig sind (#198). Zahl steht daneben, nicht nur der Balken.
+function subjectMeter(s) {
+  if (s.cards === 0) return h("span", { class: "hint" }, "noch keine Karten");
+  const pct = Math.round(((s.cards - s.due) / s.cards) * 100);
+  return h("div", { class: "row subj-prog" }, meter(s.cards - s.due, s.cards, `${s.name}: ${pct} % der Karten sicher`, "blue"), h("span", { class: "hint" }, `${pct} %`));
 }

@@ -46,3 +46,30 @@ export function statusBar(home) {
     chip("st-xp", "star", x.total, x.today > 0 ? `XP (+${x.today} heute)` : "XP", "xp"),
     home.daily_goal ? chip("st-goal", "check", `${Math.min(home.today, home.daily_goal)}/${home.daily_goal}`, "Tagesziel", home.today >= home.daily_goal ? "goal-chip done" : "goal-chip") : null);
 }
+
+// Tagesziel erreicht (#198): kurze Bestätigung, einmal pro Tag, jederzeit überspringbar (Knopf, Esc oder Klick daneben).
+const GOAL_KEY = "lb.goal.gefeiert";
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+/** Wurde das Tagesziel durch die gerade gelernten Karten (`done`) erst jetzt erreicht und heute noch nicht gefeiert? */
+export function goalJustReached(home, done) {
+  const goal = home?.daily_goal ?? 0;
+  if (!(goal > 0) || !(done > 0)) return false;
+  if (!(home.today < goal && home.today + done >= goal)) return false;
+  try { return localStorage.getItem(GOAL_KEY) !== dayKey(); } catch { return true; }
+}
+
+/** Kleine Karte „Tagesziel geschafft“ mit Konfetti. Verschwindet nach wenigen Sekunden von selbst; `Überspringen` blendet sie sofort aus. */
+export function goalCelebration(home, onClose = () => {}) {
+  try { localStorage.setItem(GOAL_KEY, dayKey()); } catch { /* egal */ }
+  const streak = home.show_streak === false ? 0 : (home.streak_days ?? 0);
+  const box = h("div", { class: "celebrate", id: "goal-celebrate", role: "status" });
+  const close = () => { if (!box.isConnected) return; box.remove(); document.removeEventListener("keydown", onKey); onClose(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  box.addEventListener("animationend", (e) => { if (e.animationName === "celebrate-out") close(); });
+  box.append(confetti(), icon("check"), h("h2", {}, "Tagesziel geschafft! 🎯"),
+    h("p", {}, `${home.daily_goal} Karten für heute sind erledigt.`, streak > 0 && ` Serie: ${streak} ${streak === 1 ? "Tag" : "Tage"} in Folge.`),
+    h("button", { type: "button", id: "goal-skip", class: "primary", onclick: close }, "Weiter"));
+  return box;
+}

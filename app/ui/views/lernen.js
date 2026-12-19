@@ -5,7 +5,7 @@ import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
 import { meter, skeleton } from "../components/ui.js";
 import { icon } from "../icons.js";
-import { addXp, confetti, countUp, lessonXp } from "../gamify.js";
+import { addXp, confetti, countUp, goalCelebration, goalJustReached, lessonXp } from "../gamify.js";
 import { LESSON_SIZE, recordLesson } from "../path-state.js";
 
 const BUTTONS = [
@@ -303,6 +303,8 @@ async function session(root, nav, home, subjectId) {
         h("button", { class: "primary", id: "again", onclick: () => nav.go("lernen", subjectId) }, "Noch eine Runde"),
         h("button", { onclick: () => nav.go("heute") }, "Zurück zum Lernpfad"))));
     if (gained > 0) countUp(xpNum, gained);
+    // Tagesziel gerade erreicht: kurze, überspringbare Bestätigung (#198)
+    if (goalJustReached(home, done)) { root.append(goalCelebration(home)); root.querySelector("#goal-skip")?.focus({ preventScroll: true }); }
   };
   draw();
 }
