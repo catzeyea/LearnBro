@@ -285,3 +285,7 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Abschluss: Konfetti (reine CSS-Animation), XP zählt hoch, Pop/Wackeln beim Feedback. Bei „reduzierte Bewegung“ gibt es kein Konfetti, keine Animation und keinen Zähler.
 - Später denkbar: Maskottchen, Abzeichen, Herzen, Ranglisten (bewusst noch nicht gebaut).
 - Test: `app/ui-tests/gamification.mjs`.
+
+### Designsystem vervollständigt (Issue #194)
+- Neuer Baustein `field(label, control, hint)` (sichtbare Beschriftung plus Hinweis). `emptyState(titel, text, aktion)` nimmt `{ label, onclick }` und baut den primären Knopf selbst; alle Leerzustände der Ansichten nutzen ihn (Test `styleguide.mjs` schlägt bei handgebauten `card empty` an).
+- Texteingaben, Zahl-, Datums- und Auswahlfelder haben wie Knöpfe mindestens `--tap` (48 px) Höhe; der Test prüft Klickflächen unter 44 px.

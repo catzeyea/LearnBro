@@ -1,6 +1,7 @@
 // Arbeiten: Klassenarbeit, Test, Klausur, Zwischen- und Abschlussprüfung vorbereiten. Nach Datum sortiert, mit Countdown.
 import { call, friendly, tzOffsetSecs } from "../api.js";
 import { errorBox } from "../errors.js";
+import { emptyState } from "../components/ui.js";
 import { h, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { kiWahl } from "../ki-wahl.js";
@@ -31,9 +32,9 @@ export async function render(root, nav) {
     try { list = await call("assessment_list", { subjectId: filter.value || null, tzOffsetSecs: tzOffsetSecs() }); }
     catch (e) { box.replaceChildren(errorBox(e, nav)); return; }
     if (list.length === 0) {
-      box.replaceChildren(h("div", { class: "card empty" }, h("h2", {}, "Noch keine Arbeit"),
-        h("p", {}, subjects.length === 0 ? "Lege zuerst ein Fach an oder importiere Material, dann kannst du hier eine Arbeit vorbereiten." : "Lege eine Arbeit mit Datum und Themen an. Du siehst dann, wie viele Tage noch bleiben, und kannst gezielt dafür lernen."),
-        subjects.length > 0 && h("button", { class: "primary", onclick: () => edit(null) }, "Erste Arbeit anlegen")));
+      box.replaceChildren(emptyState("Noch keine Arbeit",
+        subjects.length === 0 ? "Lege zuerst ein Fach an oder importiere Material, dann kannst du hier eine Arbeit vorbereiten." : "Lege eine Arbeit mit Datum und Themen an. Du siehst dann, wie viele Tage noch bleiben, und kannst gezielt dafür lernen.",
+        subjects.length > 0 ? { label: "Erste Arbeit anlegen", onclick: () => edit(null) } : { label: "Material hinzufügen", onclick: () => nav.go("material") }));
       return;
     }
     box.replaceChildren(h("ul", { class: "sheetlist" }, list.map((a) => h("li", { class: "card arbeit", "data-id": a.id },
