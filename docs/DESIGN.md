@@ -272,6 +272,8 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Erledigte Lektionen des Tages zählt das Gerät (localStorage `lb.path.done`, nur Zähler).
 - Navigation: breit als Seitenleiste, schmal (bis 760 px) als Leiste unten; KI-Anzeige und Darstellungsschalter hinter „Menü“ oben.
 - Test: `app/ui-tests/lernpfad.mjs`.
+- Stationen (Issue 199): Status als Text und Aria-Beschriftung: **offen**, **begonnen** (heute mindestens eine Karte der Lektion bewertet, aber nicht fertig; Vermerk `begun` in `lb.path.done`) oder **abgeschlossen**. Die aktuelle Station trägt Ring und die Marke „Start“ bzw. „Weiter“.
+- Ein Tap auf eine Station öffnet unter dem Pfad des Fachs eine Detailkarte (`app/ui/path.js`): Inhalt, Status und Startaktion („Lektion starten“, „Weitermachen“, „Nochmal üben“, „Karten erzeugen“, „Material hinzufügen“). Erst der Knopf startet. Erneutes Antippen, „Schließen“ oder Esc schließt sie, der Fokus kehrt zur Station zurück.
 
 ### Lektionsansicht (Issue 187)
 - Lernsitzung in `app/ui/views/lernen.js`: eine Karte pro Bildschirm, oben X (Beenden mit Rückfrage, wenn schon Karten bewertet sind) und Fortschrittsbalken, unten die feste Leiste mit „Prüfen“.

@@ -15,11 +15,53 @@ for (const theme of ["light", "dark"]) {
     // Spätere Lektion ist frei wählbar (nicht deaktiviert)
     const later = page.locator("#lernpfad .node.later").first();
     if (await later.count()) assert.equal(await later.isDisabled(), false);
+    // Antippen zeigt Inhalt und Startaktion, gestartet wird erst dort (#199)
     await page.locator("#lernpfad .node.current").first().click();
+    await page.waitForSelector(".node-detail:not([hidden])");
+    assert.equal(await page.locator("#reveal").count(), 0, "Antippen startet noch nicht");
+    assert.match(await page.textContent(".node-detail:not([hidden])"), /fällige Karte/);
+    assert.equal(await page.locator(".node.current[aria-expanded=true]").count(), 1);
+    await page.screenshot({ path: `${out}/lernpfad-detail.png`, fullPage: true });
+    await page.click(".node-detail:not([hidden]) button.primary");
     await page.waitForSelector("#reveal");
   }
   await page.screenshot({ path: `${out}/lernpfad-${theme}.png`, fullPage: true });
   await page.close();
+}
+// Status: offen, begonnen, abgeschlossen (als Text), aktuelle Station hervorgehoben
+{
+  const p = await t.page({ scenario: "lernen" });
+  await p.goto(`${t.base}/#heute`);
+  await p.waitForSelector("#lernpfad .node");
+  const first = p.locator("#lernpfad .node.current").first();
+  assert.equal(await first.getAttribute("data-status"), "offen");
+  assert.equal(await p.locator("#lernpfad .node-start").first().textContent(), "Start");
+  assert.match(await first.getAttribute("aria-label"), /offen, als Nächstes empfohlen/);
+  assert.ok((await p.locator("#lernpfad .node-status").first().textContent()).length > 3, "Status als Text");
+  // Eine Karte bewerten und die Lektion verlassen: begonnen
+  await first.click();
+  await p.click(".node-detail:not([hidden]) button.primary");
+  await p.waitForSelector("#reveal");
+  await p.keyboard.press("Space"); await p.keyboard.press("3"); await p.waitForTimeout(100);
+  await p.click("#end");
+  const dlg = p.locator("button:has-text('Beenden')").last();
+  if (await dlg.count()) await dlg.click().catch(() => {});
+  await p.goto(`${t.base}/#heute`);
+  await p.waitForSelector("#lernpfad .node");
+  const again = p.locator("#lernpfad .node.current").first();
+  assert.equal(await again.getAttribute("data-status"), "begonnen");
+  assert.equal(await p.locator("#lernpfad .node-start").first().textContent(), "Weiter");
+  await again.click();
+  assert.equal((await p.textContent(".node-detail:not([hidden]) button.primary")).trim(), "Weitermachen");
+  assert.match(await p.textContent(".node-detail:not([hidden]) .tag"), /begonnen/);
+  // Esc schließt die Detailkarte, Fokus kehrt zur Station zurück
+  await p.keyboard.press("Tab"); await p.keyboard.press("Escape");
+  assert.equal(await p.locator(".node-detail:not([hidden])").count(), 0);
+  assert.equal(await p.evaluate(() => document.activeElement.classList.contains("node")), true);
+  // Nochmaliges Antippen schließt ebenfalls
+  await again.click(); await again.click();
+  assert.equal(await p.locator(".node-detail:not([hidden])").count(), 0);
+  await p.close();
 }
 // Schmal: Navigation unten
 const narrow = await t.page({ scenario: "lernen", width: 390, height: 800 });

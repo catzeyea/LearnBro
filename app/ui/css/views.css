@@ -252,3 +252,9 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
 @keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }
+/* Lernpfad: Status als Text, Detailkarte einer Station (Issue 199) */
+.node-status { font-weight: 700; } .node-status::before { content: "● "; }
+button.node.started { outline-style: dashed; }
+.node-detail { margin: var(--space-8) auto 0; max-width: 460px; background: var(--panel); border: var(--border-w) solid var(--accent); border-radius: var(--radius); padding: var(--space-16); animation: pop var(--dur-base) ease-out; }
+.node-detail h3, .node-detail p { margin: 0 0 var(--space-8); }
+.tag.status-begonnen { background: var(--orange-soft); color: var(--orange); } .tag.status-abgeschlossen { background: var(--accent-soft); color: var(--accent); }
