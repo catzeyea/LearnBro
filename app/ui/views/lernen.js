@@ -6,7 +6,7 @@ import { aiTag } from "../ai-info.js";
 import { meter, skeleton } from "../components/ui.js";
 import { icon } from "../icons.js";
 import { addXp, confetti, countUp, lessonXp } from "../gamify.js";
-import { LESSON_SIZE, recordLesson } from "../path-state.js";
+import { LESSON_SIZE, recordLesson, setLessonBegun } from "../path-state.js";
 
 const BUTTONS = [
   { n: 1, label: "Nochmal", hint: "nicht gewusst", help: "Die Karte kommt bald wieder." },
@@ -152,7 +152,10 @@ async function session(root, nav, home, subjectId) {
   const resumed = saved?.subjectId === subjectId ? saved : null;
   let i = 0, shown = false, done = resumed?.done ?? 0, again = resumed?.again ?? 0, lastRated = null, typed = "", typeMode = sessionStorage.getItem("learnbro.lernen.type") === "1";
   const total = () => cards.length + (resumed?.done ?? 0);
-  const persist = () => sessionStorage.setItem(SAVE_KEY, JSON.stringify({ subjectId, done, again }));
+  const persist = () => {
+    sessionStorage.setItem(SAVE_KEY, JSON.stringify({ subjectId, done, again }));
+    setLessonBegun(subjectId, done > 0);
+  };
   // Aktive Lernzeit: Abstände zwischen Aktionen zählen höchstens zwei Minuten, Pausen nicht.
   const startedAt = Math.floor(Date.now() / 1000);
   let lastTick = Date.now(), active = 0, timeSaved = false;

@@ -269,6 +269,7 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 ### Lernpfad und Navigation (Issue 186)
 - Startseite „Heute“ zeigt unter dem nächsten Schritt den **Lernpfad** (`app/ui/path.js`, Aufbau in `path-state.js`): ein Abschnitt je Fach mit farbiger Überschrift, darin runde Knoten in leichter Kurve.
 - Eine **Lektion** ist ein Stapel von bis zu 10 fälligen Karten. Zustände: erledigt (gold, heute geschafft), aktuell (grün, „Start“), später (grau). „Später“ ist **nicht gesperrt**: jede Lektion lässt sich jederzeit antippen, der Pfad empfiehlt nur eine Reihenfolge.
+- Jede Station zeigt ihren Status als Text (Issue 199): **offen**, **begonnen** (mindestens eine Karte bewertet, Lektion nicht beendet) oder **abgeschlossen**. Ein Tap klappt Inhalt und Startknopf auf, erst dieser startet.
 - Erledigte Lektionen des Tages zählt das Gerät (localStorage `lb.path.done`, nur Zähler).
 - Navigation: breit als Seitenleiste, schmal (bis 760 px) als Leiste unten; KI-Anzeige und Darstellungsschalter hinter „Menü“ oben.
 - Test: `app/ui-tests/lernpfad.mjs`.

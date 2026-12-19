@@ -205,6 +205,7 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .node-start { position: absolute; top: calc(-1 * var(--space-14)); background: var(--panel); color: var(--accent); border: var(--border-w) solid var(--line); border-radius: var(--radius-md); padding: 0 var(--space-10); font-weight: 800; font-size: var(--fs-xs); text-transform: uppercase; animation: bob 1.4s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-4px); } }
 .path-note { text-align: center; }
+.path-nodes li.node-detail { justify-self: stretch; justify-items: stretch; width: 100%; max-width: 360px; margin: 0 auto; text-align: center; }
 @media (max-width: 400px) { .path-nodes li.pos-0 { transform: translateX(-48px); } .path-nodes li.pos-1 { transform: translateX(-24px); } .path-nodes li.pos-3 { transform: translateX(24px); } .path-nodes li.pos-4 { transform: translateX(48px); } }
 
 /* Lektionsansicht (Issue 187): eine Aufgabe pro Bildschirm, oben Fortschritt, unten feste Leiste */

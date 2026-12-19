@@ -15,7 +15,15 @@ for (const theme of ["light", "dark"]) {
     // Spätere Lektion ist frei wählbar (nicht deaktiviert)
     const later = page.locator("#lernpfad .node.later").first();
     if (await later.count()) assert.equal(await later.isDisabled(), false);
-    await page.locator("#lernpfad .node.current").first().click();
+    // Status sichtbar, Tap zeigt Inhalt und Startaktion
+    const current = page.locator("#lernpfad .node.current").first();
+    assert.equal(await page.locator("#lernpfad .node-status").first().textContent(), "Offen");
+    await current.click();
+    assert.match(await page.locator("#lernpfad .node-detail").textContent(), /fällige Karte/);
+    await current.click();
+    assert.equal(await page.locator("#lernpfad .node-detail").count(), 0, "zweiter Tap schließt");
+    await current.click();
+    await page.locator("#lernpfad .node-go").click();
     await page.waitForSelector("#reveal");
   }
   await page.screenshot({ path: `${out}/lernpfad-${theme}.png`, fullPage: true });

@@ -13,12 +13,20 @@ export const lessonsDoneToday = (subjectId) => read().by[subjectId] ?? 0;
 /** Eine abgeschlossene Lektion für das Fach vermerken. */
 export function recordLesson(subjectId) {
   const v = read(); v.by[subjectId] = (v.by[subjectId] ?? 0) + 1;
+  delete v.begun?.[subjectId];
+  localStorage.setItem(KEY, JSON.stringify(v));
+}
+/** Merken, ob die aktuelle Lektion des Fachs angefangen, aber noch nicht abgeschlossen ist. */
+export function setLessonBegun(subjectId, begun) {
+  const v = read();
+  v.begun = { ...v.begun, [subjectId]: begun };
   localStorage.setItem(KEY, JSON.stringify(v));
 }
 
 /**
  * Pfad aus den Heute-Daten bauen. Abschnitt je Fach, Knoten je Lektion.
  * Zustände: `done` (heute geschafft), `current` (als Nächstes empfohlen), `later` (später dran, aber frei wählbar).
+ * `begun` markiert die aktuelle Lektion, wenn sie angefangen, aber noch nicht abgeschlossen ist.
  */
 export function buildPath(home) {
   return home.subjects.map((s, i) => {
@@ -29,7 +37,7 @@ export function buildPath(home) {
     if (s.cards > 0) {
       const left = Math.min(Math.ceil(s.due / LESSON_SIZE), Math.max(MAX_NODES - done, 0));
       for (let n = 0; n < left; n++) nodes.push({ state: n === 0 ? "current" : "later", label: `Lektion ${done + n + 1}`, kind: "lesson", subjectId: s.id,
-        cards: Math.min(LESSON_SIZE, s.due - n * LESSON_SIZE) });
+        begun: n === 0 && !!read().begun?.[s.id], cards: Math.min(LESSON_SIZE, s.due - n * LESSON_SIZE) });
       if (left === 0 && done === 0) nodes.push({ state: "done", label: "Alles wiederholt", kind: "rest", subjectId: s.id });
     } else if (s.chunks > 0) {
       nodes.push({ state: "current", label: "Karten erzeugen", kind: "make", subjectId: s.id });
