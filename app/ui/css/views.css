@@ -252,3 +252,4 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
 @keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }
+.recent-list { list-style: none; margin: 0 0 var(--space-16); padding: 0; display: grid; gap: var(--space-8); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

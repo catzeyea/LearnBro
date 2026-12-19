@@ -11,7 +11,7 @@ const answers = () => page.evaluate(() => window.__CALLS.filter((c) => c[0] === 
 // Ein Fach mit fälligen Karten: Lernen zeigt die Auswahl, springt nicht in die Sitzung
 await page.goto(`${t.base}/#lernen`);
 await page.waitForSelector(".pick");
-// „Weiter lernen“ auf der Startseite startet die Sitzung
+// „Weiterlernen“ auf der Startseite startet die Sitzung
 await page.goto(`${t.base}/#heute`);
 await page.click("#hero-go");
 await page.waitForSelector("#reveal");

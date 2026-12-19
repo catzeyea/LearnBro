@@ -3,6 +3,7 @@
 import { call, friendly, tzOffsetSecs } from "../api.js";
 import { h, plural, toast } from "../dom.js";
 import { quizKarte } from "../quiz.js";
+import { touchRecent } from "../recent.js";
 
 export const TABS = [
   ["fragen", "Chat", "fragen"],
@@ -27,6 +28,7 @@ export async function render(root, nav) {
     root.replaceChildren(h("h1", {}, "Fach nicht gefunden"), h("p", {}, "Dieses Fach gibt es nicht mehr."), h("button", { class: "primary", onclick: () => nav.go("faecher") }, "Zu deinen Fächern"));
     return;
   }
+  touchRecent("fach", subjectId, s.name);
   const wanted = TAB_ALIAS[nav.tab] ?? nav.tab;
   const tab = TABS.some((t) => t[0] === wanted) ? wanted : "fragen";
   const cloud = ai?.subjects?.find((x) => x.id === subjectId);
