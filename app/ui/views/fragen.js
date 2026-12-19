@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { fixSubject, h } from "../dom.js";
+import { emptyState } from "../components/ui.js";
 import { progress } from "../progress.js";
 import { kiWahl } from "../ki-wahl.js";
 import { errorBox } from "../errors.js";
@@ -10,8 +11,7 @@ export async function render(root, nav) {
   let subjects;
   try { subjects = (await call("list_subjects")); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
-    root.append(h("div", { class: "card empty" }, h("h2", {}, "Noch kein Material"), h("p", {}, "Importiere zuerst Dateien, dann kannst du Fragen stellen."),
-      h("button", { class: "primary", onclick: () => nav.go("material") }, "Material hinzufügen")));
+    root.append(emptyState("Noch kein Material", "Importiere zuerst Dateien, dann kannst du Fragen stellen.", { label: "Material hinzufügen", onclick: () => nav.go("material") }));
     return;
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));

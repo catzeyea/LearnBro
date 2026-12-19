@@ -41,7 +41,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: var(--ra
 button.link { border: 0; background: none; padding: var(--space-4) var(--space-6); min-height: 0; color: var(--muted); text-decoration: underline; font-weight: 500; }
 button.link:hover:not(:disabled) { background: none; }
 button.link, button.link:active:not(:disabled) { transform: none; box-shadow: none; margin-bottom: 0; }
-select, input[type="text"] { font: inherit; padding: var(--space-9) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); color: var(--text); min-width: 220px; }
+select, input[type="text"], input[type="number"], input[type="date"], input[type="password"], input[type="search"] { font: inherit; min-height: var(--tap); padding: var(--space-9) var(--space-12); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); color: var(--text); min-width: 220px; }
 input.invalid { border-color: var(--bad); }
 label.check { display: block; margin-top: var(--space-12); }
 ul.result { list-style: none; padding: 0; display: grid; gap: var(--space-6); }

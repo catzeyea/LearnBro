@@ -1,5 +1,6 @@
 import { call, friendly } from "../api.js";
 import { fixSubject, h, toast } from "../dom.js";
+import { emptyState } from "../components/ui.js";
 import { panel } from "../erzeugen.js";
 import { errorBox } from "../errors.js";
 import { aiTag } from "../ai-info.js";
@@ -14,8 +15,7 @@ export async function render(root, nav) {
   let subjects;
   try { subjects = await call("list_subjects"); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
-    root.append(h("div", { class: "card empty" }, h("h2", {}, "Noch kein Fach"), h("p", {}, "Importiere zuerst Material."),
-      h("button", { class: "primary", onclick: () => nav.go("material") }, "Material hinzufügen")));
+    root.append(emptyState("Noch kein Fach", "Importiere zuerst Material.", { label: "Material hinzufügen", onclick: () => nav.go("material") }));
     return;
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));
@@ -30,8 +30,7 @@ export async function render(root, nav) {
     let sheets;
     try { sheets = await call("sheet_list", { subjectId: select.value }); } catch (e) { list.replaceChildren(err(e)); return; }
     if (sheets.length === 0) {
-      list.replaceChildren(h("div", { class: "card empty" }, h("h2", {}, "Hier gibt es noch keinen Lernzettel"),
-        h("p", {}, "Lass dir eines aus deinem Material erzeugen.")));
+      list.replaceChildren(emptyState("Hier gibt es noch keinen Lernzettel", "Lass dir einen aus deinem Material erzeugen. Unten wählst du Umfang und Stil."));
       list.append(panel({ kind: "sheet", subjects, subjectId: select.value, nav }));
       return;
     }

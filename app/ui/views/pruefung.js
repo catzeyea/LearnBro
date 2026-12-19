@@ -1,6 +1,7 @@
 import { call, friendly } from "../api.js";
 import { errorBox } from "../errors.js";
 import { fixSubject, h, plural } from "../dom.js";
+import { emptyState } from "../components/ui.js";
 import { neueArbeit, runCheck } from "../arbeit-neu.js";
 
 let timer = null;
@@ -15,8 +16,7 @@ export async function render(root, nav) {
   let subjects;
   try { subjects = await call("list_subjects"); } catch (e) { root.append(err(e)); return; }
   if (subjects.length === 0) {
-    root.append(h("div", { class: "card empty" }, h("h2", {}, "Noch kein Fach"), h("p", {}, "Importiere zuerst Material."),
-      h("button", { class: "primary", onclick: () => nav.go("material") }, "Material hinzufügen")));
+    root.append(emptyState("Noch kein Fach", "Importiere zuerst Material.", { label: "Material hinzufügen", onclick: () => nav.go("material") }));
     return;
   }
   const select = h("select", { "aria-label": "Fach" }, subjects.map((s) => h("option", { value: s.id }, s.name)));

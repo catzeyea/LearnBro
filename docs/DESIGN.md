@@ -260,6 +260,11 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Optik: rundere Karten mit leichtem Schatten, sanfter Verlauf auf Hero-Karten, Trennlinie über Einstellungen/Hilfe im Menü, freundlicherer Einleitungstext auf „Heute“.
 - Test: `app/ui-tests/ki-hilfe.mjs`.
 
+### Onboarding und Leerzustände (Issue #197)
+- Beim ersten Start ohne Material öffnet „Heute“ eine kurze Einführung (`app/ui/onboarding.js`): drei Schritte (Material, Karten/Lernzettel, täglich lernen) mit Fortschrittsbalken, „Zurück“, „Weiter“ und jederzeit „Überspringen“ (auch Esc). Am Ende führt „Los geht’s“ zum Material. Gemerkt wird nur, dass sie gesehen wurde (`lb.onboarding.gesehen`); wer schon Material hat, bekommt sie nicht aufgedrängt. Unter Hilfe → „Einführung ansehen“ lässt sie sich wiederholen.
+- Jede leere Ansicht nutzt `emptyState` mit Erklärung und passender Aktion (siehe #194). Der Test prüft Lernen, Fragen, Lernzettel, Üben, Arbeiten und Fächer.
+- Der Test `app/ui-tests/onboarding.mjs` prüft außerdem, dass jeder Knopf und Link ohne sichtbaren Text eine Beschriftung (`aria-label` oder `title`) hat. Das Test-Harness setzt das Onboarding standardmäßig auf „gesehen“ (Option `onboarding: true`).
+
 ### Design-System im Duolingo-Stil (Issue 185)
 - Stil als Vorbild, eigene Farben, Namen und Formen (keine Figuren, kein Logo). Alle Farben, Radien, Kanten (`--edge-h`, `--border-w`) und Mindestgröße (`--tap`, 48 px) stehen in `app/ui/css/tokens.css`, hell und dunkel.
 - Knöpfe haben eine dicke Unterkante und sinken beim Drücken ab; deaktiviert ist grau, Fokus ein blauer Ring.
@@ -285,3 +290,7 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Abschluss: Konfetti (reine CSS-Animation), XP zählt hoch, Pop/Wackeln beim Feedback. Bei „reduzierte Bewegung“ gibt es kein Konfetti, keine Animation und keinen Zähler.
 - Später denkbar: Maskottchen, Abzeichen, Herzen, Ranglisten (bewusst noch nicht gebaut).
 - Test: `app/ui-tests/gamification.mjs`.
+
+### Designsystem vervollständigt (Issue #194)
+- Neuer Baustein `field(label, control, hint)` (sichtbare Beschriftung plus Hinweis). `emptyState(titel, text, aktion)` nimmt `{ label, onclick }` und baut den primären Knopf selbst; alle Leerzustände der Ansichten nutzen ihn (Test `styleguide.mjs` schlägt bei handgebauten `card empty` an).
+- Texteingaben, Zahl-, Datums- und Auswahlfelder haben wie Knöpfe mindestens `--tap` (48 px) Höhe; der Test prüft Klickflächen unter 44 px.

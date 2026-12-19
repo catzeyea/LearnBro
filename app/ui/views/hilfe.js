@@ -1,6 +1,7 @@
 import { h } from "../dom.js";
 import { startTour } from "../tour.js";
 import { kiTutorial } from "../ki-hilfe.js";
+import { startOnboarding } from "../onboarding.js";
 
 const FAQ = [
   ["Wo liegen meine Daten?", "Alles liegt lokal auf deinem Rechner: Material, Karten, Lernzettel und Lernverlauf. Es gibt kein Konto bei LearnBro."],
@@ -18,6 +19,9 @@ export async function render(root, nav) {
     h("section", { class: "card hero" },
       h("div", {}, h("h2", {}, "Rundgang"), h("p", {}, "Sieben kurze Schritte durch das Menü. Du kannst ihn jederzeit beenden.")),
       h("button", { id: "tour-start", class: "primary", onclick: () => startTour(nav) }, "Rundgang starten")),
+    h("section", { class: "card hero" },
+      h("div", {}, h("h2", {}, "Einführung"), h("p", {}, "Drei kurze Schritte: Material, Karten, täglich lernen.")),
+      h("button", { id: "onb-again", onclick: () => startOnboarding() }, "Einführung ansehen")),
     h("h2", {}, "Häufige Fragen"),
     FAQ.map(([q, a]) => h("details", { class: "card faq" }, h("summary", {}, q), h("p", {}, a))),
     h("section", { class: "card" },

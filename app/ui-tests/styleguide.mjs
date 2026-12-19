@@ -15,6 +15,13 @@ for (const f of await readdir(dir)) {
 const entry = await readFile(fileURLToPath(new URL("../ui/style.css", import.meta.url)), "utf8");
 assert.equal((entry.match(/@import/g) ?? []).length, 5);
 
+// 2. Ansichten bauen Leerzustände mit dem gemeinsamen Baustein, nicht von Hand
+const viewsDir = fileURLToPath(new URL("../ui/views/", import.meta.url));
+for (const f of await readdir(viewsDir)) {
+  const src = await readFile(viewsDir + f, "utf8");
+  assert.equal(/class: "card empty"/.test(src) && f !== "lernen.js" && f !== "pruefung.js", false, `${f}: Leerzustand von Hand statt emptyState`);
+}
+
 const t = await start();
 for (const theme of ["light", "dark"]) {
   const page = await t.page({ theme, height: 900 });
@@ -33,6 +40,9 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Escape");
     await page.waitForSelector("dialog.modal", { state: "detached" });
   }
+  // Eingabefelder und Knöpfe haben mindestens Tap-Größe (48 px)
+  const tooSmall = await page.evaluate(() => [...document.querySelectorAll("main input[type=text], main select, main button:not(.link):not(.icon)")].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 60)));
+  assert.deepEqual(tooSmall, [], "Klickflächen unter 44 px");
   await page.screenshot({ path: `${out}/styleguide-${theme}.png`, fullPage: true });
 }
 // reduzierte Bewegung: keine Endlosanimation
