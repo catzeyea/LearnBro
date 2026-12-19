@@ -266,6 +266,12 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Neue Bausteine in `components/ui.js`: `tile` (Auswahlkachel, auch richtig/falsch), `meter` (Fortschrittsbalken als Pille), `sectionHead` (farbige Abschnittsüberschrift). Beispiele: `#styleguide`.
 - Dunkelmodus: automatisch nach System oder per Schalter im Menü (automatisch, hell, dunkel).
 
+### Hauptnavigation in vier Bereichen (Issue #193)
+- Bereiche (`AREAS` in `app/ui/app.js`): **Lernen** (Heute, Lernen), **Inhalte** (Fächer mit Fachliste, Arbeiten), **Fortschritt** (neue Seite: Woche, Serie/XP, Schwachstellen), **Profil** (Einstellungen, Hilfe). Breit als Seitenleiste mit Gruppenüberschriften, schmal als Leiste unten ohne Überschriften; „Hilfe“ steht schmal im Menü oben.
+- Fachfunktionen (Material, Lernzettel, Üben, Chat) gehören zu „Inhalte“ und sind in drei Klicks erreichbar: Fächer → Fach → Tab. Zusätzlich über die Schnellsuche (Strg+K, jetzt auch Fortschritt und Arbeiten).
+- Der aktive Punkt trägt `aria-current="page"` (grün hinterlegt). Die Schwachstellen-Liste liegt in `app/ui/weak.js` und wird auf Heute und Fortschritt genutzt.
+- Test: `app/ui-tests/navigation.mjs`.
+
 ### Lernpfad und Navigation (Issue 186)
 - Startseite „Heute“ zeigt unter dem nächsten Schritt den **Lernpfad** (`app/ui/path.js`, Aufbau in `path-state.js`): ein Abschnitt je Fach mit farbiger Überschrift, darin runde Knoten in leichter Kurve.
 - Eine **Lektion** ist ein Stapel von bis zu 10 fälligen Karten. Zustände: erledigt (gold, heute geschafft), aktuell (grün, „Start“), später (grau). „Später“ ist **nicht gesperrt**: jede Lektion lässt sich jederzeit antippen, der Pfad empfiehlt nur eine Reihenfolge.
@@ -285,9 +291,3 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Abschluss: Konfetti (reine CSS-Animation), XP zählt hoch, Pop/Wackeln beim Feedback. Bei „reduzierte Bewegung“ gibt es kein Konfetti, keine Animation und keinen Zähler.
 - Später denkbar: Maskottchen, Abzeichen, Herzen, Ranglisten (bewusst noch nicht gebaut).
 - Test: `app/ui-tests/gamification.mjs`.
-
-### Hauptnavigation in vier Bereichen (Issue #193)
-- Bereiche (`AREAS` in `app/ui/app.js`): **Lernen** (Heute, Lernen), **Inhalte** (Fächer mit Fachliste, Arbeiten), **Fortschritt** (neue Seite: Woche, Serie/XP, Schwachstellen), **Profil** (Einstellungen, Hilfe). Breit als Seitenleiste mit Gruppenüberschriften, schmal als Leiste unten ohne Überschriften; „Hilfe“ steht schmal im Menü oben.
-- Fachfunktionen (Material, Lernzettel, Üben, Chat) gehören zu „Inhalte“ und sind in drei Klicks erreichbar: Fächer → Fach → Tab. Zusätzlich über die Schnellsuche (Strg+K, jetzt auch Fortschritt und Arbeiten).
-- Der aktive Punkt trägt `aria-current="page"` (grün hinterlegt). Die Schwachstellen-Liste liegt in `app/ui/weak.js` und wird auf Heute und Fortschritt genutzt.
-- Test: `app/ui-tests/navigation.mjs`.
