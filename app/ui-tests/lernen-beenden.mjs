@@ -38,15 +38,22 @@ await page.waitForSelector("#reveal");
 await page.keyboard.press("Escape");
 await page.click("#end-yes");
 await page.waitForSelector(".pick");
-// Klick auf den aktiven Menüpunkt setzt zurück
+// Im Fokusmodus ist das Menü ausgeblendet (#196); die Ansicht lässt sich per Schnellsuche (Strg+K) oder Adresse wechseln.
+// Ein Wechsel auf den aktiven Bereich setzt zurück
 await page.click(".pick");
 await page.waitForSelector("#reveal");
-await page.click("#nav-lernen");
+assert.equal(await page.isVisible("#nav"), false);
+await page.evaluate(() => { location.hash = "#heute"; });
+await page.waitForSelector("#hero-go");
+await page.goto(`${t.base}/#lernen`);
 await page.waitForSelector(".pick");
 // Menüwechsel räumt die Tastenkürzel auf: Leertaste und Ziffern bewerten nichts mehr
 await page.click(".pick");
 await page.waitForSelector("#reveal");
-await page.click("#nav-einstellungen");
+await page.keyboard.press("Control+k");
+await page.waitForSelector("dialog#palette[open]");
+await page.keyboard.type("Einstellungen");
+await page.keyboard.press("Enter");
 await page.waitForSelector("h1:has-text('Einstellungen')");
 const before = await answers();
 await page.keyboard.press("Space");

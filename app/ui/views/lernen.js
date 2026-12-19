@@ -103,6 +103,14 @@ function browser(subjects) {
   return box;
 }
 
+/** Sofortige Rückmeldung zur eben bewerteten Karte: gewusst oder nicht, mit der Lösung, wenn sie nicht saß. */
+function resultStrip({ n, back }) {
+  const ok = n >= 2;
+  return h("div", { class: `last-result ${ok ? "ok" : "bad"}`, id: "last-result", role: "status" }, icon(ok ? "check" : "x"),
+    h("div", {}, h("b", {}, n >= 4 ? "Sofort gewusst" : n === 3 ? "Gewusst" : n === 2 ? "Gewusst, aber mühsam" : "Noch nicht gewusst"),
+      h("span", {}, ok ? " · die Karte kommt später wieder." : ` · richtig war: ${back} Die Karte kommt bald wieder.`)));
+}
+
 function empty(title, text, label, onclick) {
   return h("div", { class: "card empty" }, h("h2", {}, title), h("p", {}, text),
     label && h("button", { class: "primary", onclick }, label));
@@ -150,6 +158,7 @@ async function session(root, nav, home, subjectId) {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(SAVE_KEY)); } catch { /* egal */ }
   const resumed = saved?.subjectId === subjectId ? saved : null;
+  let prev = null; // Ergebnis der gerade bewerteten Karte, wird auf der nächsten Frage kurz erklärt (#196)
   let i = 0, shown = false, done = resumed?.done ?? 0, again = resumed?.again ?? 0, lastRated = null, typed = "", typeMode = sessionStorage.getItem("learnbro.lernen.type") === "1";
   const total = () => cards.length + (resumed?.done ?? 0);
   const persist = () => sessionStorage.setItem(SAVE_KEY, JSON.stringify({ subjectId, done, again }));
@@ -174,7 +183,7 @@ async function session(root, nav, home, subjectId) {
     // Feedback nach dem Prüfen: grün (eingetippt und richtig), rot (eingetippt, weicht ab) oder neutral (selbst bewerten).
     const match = typed && norm(typed) === norm(c.back);
     const tone = !shown ? "" : !typed ? "info" : match ? "ok" : "bad";
-    const title = tone === "ok" ? "Richtig!" : tone === "bad" ? "Nicht ganz. Vergleiche mit der Lösung" : "Lösung";
+    const title = tone === "ok" ? "Richtig!" : tone === "bad" ? "Nicht ganz. Vergleiche mit der Lösung" : "Lösung: wusstest du es?";
     root.append(
       h("div", { class: "lesson" },
         h("div", { class: "lesson-top" },
@@ -183,6 +192,7 @@ async function session(root, nav, home, subjectId) {
           h("span", { class: "hint lesson-count" }, `Karte ${Math.min(done + 1, total())} von ${total()}`),
           h("button", { class: "link", onclick: helpDialog, "aria-keyshortcuts": "?", title: "Tastenkürzel" }, "?")),
         h("div", { id: "endbar", class: "row", role: "alert" }),
+        !shown && prev && resultStrip(prev),
         h("section", { class: "card flash lesson-card" },
           h("div", { class: "side" }, "Frage"), h("p", { class: "text" }, c.front), answerBox,
           shown && typed && h("div", {}, h("div", { class: "side" }, "Deine Antwort"), h("p", { class: "text", id: "typed-out" }, typed),
@@ -234,6 +244,7 @@ async function session(root, nav, home, subjectId) {
     } catch (e) { toast(friendly(e)); return; }
     tick();
     lastRated = { index: i, token, n };
+    prev = { n, back: cards[i].back };
     done++; if (n === 1) again++;
     persist();
     i++; shown = false; typed = ""; draw();
@@ -243,7 +254,7 @@ async function session(root, nav, home, subjectId) {
     try { await call("study_undo", { cardId: cards[lastRated.index].id, undo: lastRated.token ?? null }); }
     catch (e) { toast(friendly(e)); return; }
     done--; if (lastRated.n === 1) again--;
-    i = lastRated.index; lastRated = null; shown = false; typed = ""; persist();
+    i = lastRated.index; lastRated = null; prev = null; shown = false; typed = ""; persist();
     toast("Bewertung zurückgenommen.");
     draw();
   };

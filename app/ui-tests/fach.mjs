@@ -44,6 +44,10 @@ assert.equal(await page.locator("#lernen-zettel").isHidden(), false);
 await page.click("#startstudy");
 await page.waitForSelector("#reveal");
 await page.screenshot({ path: `${out}/fach-karten.png` });
+// Im Fokusmodus ist das Menü ausgeblendet (#196), erst nach dem Beenden wieder da
+assert.equal(await page.isVisible("#nav-fach-s2"), false);
+await page.click("#end");
+await page.waitForSelector("#startstudy");
 // Zweites Fach
 await page.click("#nav-fach-s2");
 await page.waitForSelector("text=Wirtschaft (Testdaten)");
