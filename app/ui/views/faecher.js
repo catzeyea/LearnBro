@@ -1,5 +1,6 @@
 // Fächer: Liste mit Fortschritt, anlegen, umbenennen, löschen (nur leere Fächer).
 import { call, friendly, tzOffsetSecs } from "../api.js";
+import { emptyState } from "../components/ui.js";
 import { h, plural, toast } from "../dom.js";
 import { errorBox } from "../errors.js";
 
@@ -20,7 +21,7 @@ export async function render(root, nav) {
   input.addEventListener("input", () => input.classList.remove("invalid"));
   root.append(h("section", { class: "card" }, h("h2", {}, "Neues Fach"), h("div", { class: "row" }, input, h("button", { class: "primary", id: "addfach", onclick: add }, "Anlegen"))));
   if (home.subjects.length === 0) {
-    root.append(h("div", { class: "card empty" }, h("h2", {}, "Noch kein Fach"), h("p", {}, "Lege oben dein erstes Fach an oder importiere Material, dabei entsteht das Fach von selbst.")));
+    root.append(emptyState("Noch kein Fach", "Lege oben dein erstes Fach an oder importiere Material, dabei entsteht das Fach von selbst.", { label: "Fach anlegen", onclick: () => input.focus() }));
     return;
   }
   root.append(h("ul", { class: "sheetlist", id: "fachlist" }, home.subjects.map((s) => row(s, nav, root))));

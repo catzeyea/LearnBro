@@ -21,8 +21,14 @@ export function notice(kind, text, title) {
     icon(ic), h("div", {}, title && h("span", { class: "notice-title" }, title), text));
 }
 
-/** Leerzustand mit Erklärung und optionalem Knopf. */
-export const emptyState = (title, text, action) => h("div", { class: "card empty" }, h("h2", {}, title), h("p", {}, text), action);
+/** Leerzustand mit Erklärung und passender Aktion. `action` ist ein Element oder `{ label, onclick }` (wird ein primärer Knopf). */
+export function emptyState(title, text, action) {
+  const btn = action && !action.nodeType ? button(action.label, { variant: "primary", onclick: action.onclick }) : action;
+  return h("div", { class: "card empty" }, h("h2", {}, title), h("p", {}, text), btn || null);
+}
+
+/** Formularfeld mit sichtbarer Beschriftung und optionalem Hinweis. */
+export const field = (label, control, hint) => h("label", { class: "field" }, h("span", { class: "lbl" }, label), control, hint && h("small", { class: "hint" }, hint));
 
 /** Ladezustand: graue Platzhalter statt „Lade …“. Mit `aria-busy`, damit Screenreader es erfahren. */
 export const skeleton = (lines = 3) => h("div", { class: "skeleton-box", "aria-busy": "true", "aria-label": "Lädt" },
