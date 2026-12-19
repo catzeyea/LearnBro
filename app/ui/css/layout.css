@@ -5,6 +5,8 @@ nav { background: var(--panel); border-right: 1px solid var(--line); padding: va
 nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
 nav a { display: flex; gap: var(--space-10); align-items: center; padding: var(--space-6) var(--space-10); border-radius: var(--radius-md); color: var(--text); text-decoration: none; }
 nav a { border: var(--border-w) solid transparent; font-weight: 700; }
+.nav-help { display: none; }
+nav .nav-group { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: var(--space-12) var(--space-10) var(--space-4); list-style: none; }
 nav a:hover { background: var(--line); }
 nav a[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 nav .ico { width: 1.4em; text-align: center; }
@@ -23,7 +25,8 @@ main { min-width: 0; padding: var(--space-28) var(--space-36); max-width: 980px;
   #navlist { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: space-around; gap: 0; padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom)); background: var(--panel); border-top: var(--border-w) solid var(--line); }
   #navlist > li { flex: 1; min-width: 0; } #navlist .sublist, #navlist li:has(> .sublist) { display: none; }
   #navlist a { flex-direction: column; gap: 0; padding: var(--space-4) var(--space-2); font-size: var(--fs-xs); text-align: center; min-height: var(--tap); justify-content: center; }
-  nav #navlist li.bottom-start { margin: 0; padding: 0; border: 0; }
+  #navlist .nav-group, #navlist li:has(#nav-hilfe) { display: none; } /* Gruppen nur in der Seitenleiste; Hilfe steht schmal im Menü */
+  .nav-help { display: inline-flex; }
   #navlist .badge { position: absolute; top: 0; right: 14%; margin: 0; }
   #navlist a { position: relative; }
   main { padding: var(--space-20) var(--space-16) calc(var(--tap) + var(--space-36)); }

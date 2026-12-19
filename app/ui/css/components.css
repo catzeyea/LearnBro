@@ -121,7 +121,6 @@ button.pick[aria-pressed="true"] { border-color: var(--accent); background: var(
 ol.howto { padding-left: var(--space-22); display: grid; gap: var(--space-6); }
 #ki-tutorial .picker { margin: var(--space-12) 0; }
 #ki-tutorial .setup { border-top: 1px dashed var(--line); }
-#navlist li.bottom-start { margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--line); }
 
 /* ---- Design-System im Duolingo-Stil (Issue 185) ---- */
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
