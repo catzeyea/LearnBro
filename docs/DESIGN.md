@@ -279,6 +279,11 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Abschlussbildschirm mit Zusammenfassung (gelernt, gewusst, nochmal). Auf schmalen Fenstern ist die Navigationsleiste während der Lektion ausgeblendet (`body.lesson-mode`).
 - Test: `app/ui-tests/lektion.mjs`.
 
+### Sichtbarer Fortschritt und Motivation (Issue #198)
+- Auf einen Blick: Serie, XP und Tagesziel stehen als Statusleiste oben auf „Heute“ (#188). Neu: In der Fächertabelle zeigt ein Balken mit Prozentzahl je Fach den Anteil der Karten, die gerade nicht fällig sind. Fortschritt je Arbeitsthema bleibt in „Arbeiten“ (Ampel, #141) und als „Themen abgehakt“ auf „Heute“.
+- Erreicht eine Lektion das Tagesziel (`goalJustReached`, `app/ui/gamify.js`), erscheint einmal pro Tag eine kurze Bestätigungskarte mit Konfetti und Serie. Sie blendet sich nach etwa 5 Sekunden aus und lässt sich per „Weiter“, Esc oder sofort überspringen. Bei reduzierter Bewegung gibt es keine Animation, die Karte bleibt bis „Weiter“. Gemerkt wird nur der Tag (`lb.goal.gefeiert`).
+- Test: `app/ui-tests/tagesziel-feier.mjs`.
+
 ### Gamification (Issue 188)
 - `app/ui/gamify.js`: XP, Statusleiste und Animationen. XP gibt es für abgeschlossene Lektionen: 10 Grundpunkte, +2 je gewusster Karte, +1 je „Nochmal“-Karte. Der Stand liegt auf dem Gerät (localStorage `lb.xp`: gesamt und heute), nicht im Lernpaket.
 - Startseite: oben Serie (Tage in Folge, aus dem Kern, folgt der Einstellung „Lernserie anzeigen“), XP gesamt (+ heute) und Tagesziel.
