@@ -252,3 +252,10 @@ button.node:active:not(:disabled) { transform: translateY(var(--space-6)); box-s
 .confetti i:nth-child(n+8) { margin-left: 3%; animation-duration: 2.2s; }
 @keyframes fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } .feedback.bad, .feedback.ok, .lesson-done { animation: none; } }
+/* Fokussierter Lernmodus (Issue 196): Hauptnavigation weg, Ergebnis der letzten Karte */
+body.lesson-mode nav#nav { display: none; }
+body.lesson-mode .layout { grid-template-columns: minmax(0, 1fr); }
+body.lesson-mode main { margin: 0 auto; }
+.last-result { display: flex; gap: var(--space-10); align-items: flex-start; padding: var(--space-10) var(--space-14); border-radius: var(--radius-md); border: var(--border-w) solid currentColor; margin-bottom: var(--space-12); animation: rise var(--dur-base) ease-out; }
+.last-result.ok { background: var(--ok-bg); color: var(--good); } .last-result.bad { background: var(--bad-bg); color: var(--bad); }
+.last-result b, .last-result span { color: var(--text); } .last-result svg { flex: none; margin-top: var(--space-2); }

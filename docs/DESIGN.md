@@ -278,6 +278,8 @@ Quiz (Issue #176): Auf der Studio-Seite eines Fachs (`quiz.js`) lässt sich ein 
 - Nach dem Prüfen zeigt die Leiste Feedback mit der richtigen Lösung: grün (eingetippt und richtig), rot (eingetippt, weicht ab) oder blau (zum Selbstbewerten), darin die vier Bewertungsknöpfe. Tasten wie bisher (Leertaste, 1–4, Z, E, ?, Esc).
 - Abschlussbildschirm mit Zusammenfassung (gelernt, gewusst, nochmal). Auf schmalen Fenstern ist die Navigationsleiste während der Lektion ausgeblendet (`body.lesson-mode`).
 - Test: `app/ui-tests/lektion.mjs`.
+- Fokusmodus (Issue 196): Während einer Lektion ist die Hauptnavigation auf allen Breiten ausgeblendet (`body.lesson-mode nav#nav`); verlassen geht über X, Esc oder die Rückfrage („Beenden“ / „Weiterlernen“). Jede Bewertung wird sofort gespeichert, das Verlassen verliert also nichts.
+- Sofortige Rückmeldung: Beim Selbstbewerten fragt die Leiste „Lösung: wusstest du es?“. Nach der Bewertung erklärt ein Streifen über der nächsten Frage das Ergebnis (gewusst oder nicht, bei „Nochmal“ mit der richtigen Antwort); Rückgängig nimmt ihn zurück. Test: `app/ui-tests/lernmodus.mjs`.
 
 ### Gamification (Issue 188)
 - `app/ui/gamify.js`: XP, Statusleiste und Animationen. XP gibt es für abgeschlossene Lektionen: 10 Grundpunkte, +2 je gewusster Karte, +1 je „Nochmal“-Karte. Der Stand liegt auf dem Gerät (localStorage `lb.xp`: gesamt und heute), nicht im Lernpaket.
