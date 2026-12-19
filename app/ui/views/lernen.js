@@ -3,7 +3,7 @@ import { errorBox } from "../errors.js";
 import { h, plural, toast } from "../dom.js";
 import { panel } from "../erzeugen.js";
 import { aiTag } from "../ai-info.js";
-import { meter, skeleton } from "../components/ui.js";
+import { emptyState, meter, skeleton } from "../components/ui.js";
 import { icon } from "../icons.js";
 import { addXp, confetti, countUp, lessonXp } from "../gamify.js";
 import { LESSON_SIZE, recordLesson } from "../path-state.js";
@@ -103,10 +103,7 @@ function browser(subjects) {
   return box;
 }
 
-function empty(title, text, label, onclick) {
-  return h("div", { class: "card empty" }, h("h2", {}, title), h("p", {}, text),
-    label && h("button", { class: "primary", onclick }, label));
-}
+const empty = (title, text, label, onclick) => emptyState(title, text, label && { label, onclick });
 
 const GOALS = [["10", "10 Karten"], ["20", "20 Karten"], ["alle", "alle fälligen"]];
 const SAVE_KEY = "learnbro.lernen.session";
